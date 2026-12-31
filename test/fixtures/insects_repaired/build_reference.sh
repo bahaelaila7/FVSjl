@@ -1,8 +1,8 @@
 #!/bin/bash
 # build_reference.sh <v>: today's FVS<v> with the insect models linked as at bebb2771 and docs/patches/insects_*.patch
 # applied, static locals -> $INSREP/bin/FVS<v>_S. CR also gets the Douglas-fir beetle and KT every model, from the files written for NI, whose species KT has. Every other model that
-# a variant has hosts for is linked with the block data host_blockdata.py makes from data/insect_hosts.csv. It needs the FVS sources and objects of the strict build ($T), read only.
-v=$1; here=$(cd "$(dirname "$0")" && pwd); H=${INSREP:-/workspace/.fvsup/tmp/insrep}; T=/workspace/.fvsup/tmp/strict; W=$H/w_$v; SRC=$H/fix
+# a variant has hosts for is linked with the block data host_blockdata.py makes from data/insect_hosts.csv. It needs the FVS sources and objects of a build ($STRICT, or the strict one), read only.
+v=$1; here=$(cd "$(dirname "$0")" && pwd); H=${INSREP:-/workspace/.fvsup/tmp/insrep}; T=${STRICT:-/workspace/.fvsup/tmp/strict}; W=$H/w_$v; SRC=$H/fix
 rm -rf $W; mkdir -p $W/inc $W/obj $H/bin
 if [ ! -d $SRC ]; then
   mkdir -p $SRC/lpmpb $SRC/dftm $SRC/wsbwe $SRC/dfb; for d in lpmpb dftm wsbwe dfb; do cp $T/fvs/$d/*.* $SRC/$d/; done; mkdir $SRC/base; cp $T/fvs/base/fvs.f $SRC/base/
@@ -15,6 +15,7 @@ L=$(grep -E '/(dfb|dftm|lpmpb|wsbwe|wpbr)/' $W/x.txt | sed 's#^\.\./##; s#/src/#
 xl(){ git -C /workspace/ForestVegetationSimulator show bebb2771:bin/FVS$1x_sourceList.txt | tr -d '\r' | grep -E "/$2/" | sed 's#^\.\./##; s#/src/#/#'; }
 [ $v = cr ] && L="$L $(xl ie dfb | sed 's/dfblkdie/dfblkdcr/')"
 [ $v = kt ] && L="$L $(xl ie '(dfb|dftm|wpbr)' | sed 's/blkdie/blkd/') $(xl ci wsbwe | sed 's/bwebkci/bwebk/; s/bwebmsci/bwebms/')"
+[ $v = bc ] && L="$L $(xl ie dfb | sed 's/dfblkdie/dfblkdbc/; s,dfb/dfbin.f,metric/dfb/dfbin.f,') $(xl ci wsbwe | sed 's/bwebkci/bwebkbc/; s/bwebmsci/bwebmsbc/')"                     # the program of 2012 had it
 n=$(tr -d '\r' < $W/inc/PRGPRM.F77 | sed -n 's/.*(MAXSP *= *\([0-9]*\).*/\1/p' | head -1)
 for f in $(python3 $here/host_blockdata.py $SRC:$T/fvs $v $n $W/new); do                       # the models FVS has no block data for
   case $f in dfb/*) L="$L $(xl ie dfb | sed "s/dfblkdie/dfblkd$v/")";; dftm/*) L="$L $(xl ie dftm | sed "s/tminit/tminit$v/")";; lpmpb/*) L="$L $(xl ie lpmpb | sed "s/mpblkdie/mpblkd$v/")";;

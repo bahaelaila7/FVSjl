@@ -1,0 +1,51 @@
+--- a/ie/vols.f
++++ b/ie/vols.f
+@@ -205,7 +205,11 @@
+ !      WK1(I)=VM
+        MCFV(I)=MCF
+        IF(VARACD.EQ.'CS' .OR. VARACD.EQ.'LS' .OR. VARACD.EQ.'NE' .OR.
+-     > VARACD.EQ.'SN' .OR. LFIANVB) SCFV(I)=SCF
++     > VARACD.EQ.'SN' .OR. LFIANVB) THEN
++         SCFV(I)=SCF
++       ELSE
++         SCFV(I)=0.
++       ENDIF
+ 
+        IF(LFIANVB) THEN
+          READ(FIAJSP(ISPC),'(I4)')IFIASP
+@@ -266,6 +270,16 @@
+               CUBSAW_CARB(I) = CUBSAW_BIO(I)*CARBFACTOR
+             ENDIF
+           END SELECT
++       ELSE
++         ABVGRD_BIO(I) = 0.
++         MERCH_BIO(I) = 0.
++         CUBSAW_BIO(I) = 0.
++         FOLI_BIO(I) = 0.
++         ABVGRD_CARB(I) = 0.
++         MERCH_CARB(I) = 0.
++         CUBSAW_CARB(I) = 0.
++         FOLI_CARB(I) = 0.
++         CARB_FRAC(I) = 0.
+         ENDIF
+ 
+ C----------
+--- a/organon/vols.f
++++ b/organon/vols.f
+@@ -398,6 +398,16 @@
+               CUBSAW_CARB(I) = CUBSAW_BIO(I)*CARBFACTOR
+             ENDIF
+          END SELECT
++       ELSE
++         ABVGRD_BIO(I) = 0.
++         MERCH_BIO(I) = 0.
++         CUBSAW_BIO(I) = 0.
++         FOLI_BIO(I) = 0.
++         ABVGRD_CARB(I) = 0.
++         MERCH_CARB(I) = 0.
++         CUBSAW_CARB(I) = 0.
++         FOLI_CARB(I) = 0.
++         CARB_FRAC(I) = 0.
+       ENDIF
+ 
+ C----------

@@ -286,12 +286,11 @@ function bc_v2_crown_ratio_update!(s::StandState; fint::Float32 = 10.0f0, lstart
     dgsd = s.control.dg_sd
     # crown.f:580 (label 58, LSTART only) re-assigns the species-loop XCRCON = CRCON(ISPC) + CRLNCCF(ISPC)*LOG(MAX(0.01,RELDEN))
     # before its DUBSCR call, and XCRCON is NOT recomputed until the next DO 70 species: every later large tree of that
-    # species in IND1 order gets PCR from that V3-form value. CRLNCCF (/CRCOEFFS/) is set only by the V3 CRCONS branch
-    # (crown.f:687/717), so on a V2 stand it is 0, or what the last V3 stand of the run left (`bc_crlnccf_left`), and XCRCON becomes
-    # CRCON plus that term — the PARM(1..6) density terms drop.
+    # species in IND1 order gets PCR from that V3-form value. A V2 stand has no CRLNCCF, so XCRCON becomes CRCON — the PARM(1..6)
+    # density terms drop. (FVS sets CRLNCCF for a V3 stand only and keeps it for the next stands: docs/patches/bc_crown_v2_lnccf.patch.)
     # MEASURED (FVSbc_dbfix CROWN debug, V2 MSxk/01 FD stand): XCRCON 0.095 printed, then after the first D<3 DUBSCR
     # EXPPCR 1.221 = EXP(CRCON + tree terms) ⇒ ICRI 95.
-    xc_reset_sp = 0; crl = s.control.bc_crlnccf
+    xc_reset_sp = 0
     cur_year = current_cycle_year(s)   # canada/bc/crown.f:312-336 CRNMULT block overwrites CRNMLT/DLOW/DHI per species
     @inbounds for i in (lstart ? species_major_order(s) : (1:t.n))   # crown.f DO 70 ISPC / DO 60 I3: IND1 order at LSTART (the RANN draws)
         # crown.f DO 60 has no PROB guard: a record whose PROB this cycle's mortality drove to 0 (still in ITRN until
@@ -318,7 +317,7 @@ function bc_v2_crown_ratio_update!(s::StandState; fint::Float32 = 10.0f0, lstart
         (!lstart && (d - t.diam_growth[i]/bark) < 3f0) && continue   # backdated D<3in → keep (crown.f:440)
         prm = BC_CR_PARM[sp]
         crcon = BC_CR_CRHAB[sp][BC_CROWN_MAPHAB[sp][it]]     # crown's own MAPHAB(ITYPE,sp) (crown.f:652), NOT dgf's
-        xcrcon = xc_reset_sp == sp ? (isempty(crl) ? crcon : crcon + crl[sp] * flog(max(0.01f0, relden))) :   # crown.f:580 overwrite, see above
+        xcrcon = xc_reset_sp == sp ? crcon :   # crown.f:580 overwrite, see above
                  crcon + prm[1]*ba + prm[2]*ba*ba + prm[3]*lnba +
                  prm[4]*relden + prm[5]*relden*relden + prm[6]*lnrd
         pp = t.crown_ratio[i]; pp < 0.01f0 && (pp = 0.01f0)

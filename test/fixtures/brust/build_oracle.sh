@@ -13,9 +13,11 @@ ln -s "$T"/work/$v/obj/*.o "$W/obj/"
 for f in $L; do case $f in *.F77) cp "$T/fvs/$f" "$W/inc/";; esac; done
 for f in $L; do case $f in *.f)
   b=$(basename "$f" .f); [ -e "$W/obj/$b.o" ] || [ ! -f "$T/fvs/$f" ] || gfortran-16 $FL -I"$W/inc" "$T/fvs/$f" -o "$W/obj/$b.o";; esac; done
-if [ -e "$W/obj/brin.o" ]; then                  # the DEBUG text of BRIN: its format stops FVS (docs/patches/livecrash_brin_debug_format.patch)
-  tr -d '\r' < "$T/fvs/wpbr/brin.f" > "$W/brin.f"; patch -s "$W/brin.f" < "$(dirname "$0")/../../../docs/patches/livecrash_brin_debug_format.patch"
-  gfortran-16 $FL -I"$W/inc" "$W/brin.f" -o "$W/obj/brin.o"; fi
+# The corrections of docs/patches: the DEBUG text of BRIN, whose format stops FVS, and the repairs of the rust model (docs/FVS_SOURCE_BUGS.md). BRUST_PATCHES names others; "" is the unrepaired program.
+for q in livecrash_brin_debug_format ${BRUST_PATCHES-triple_central_record wpbr_brcsta_host_species wpbr_brstat_dbh wpbr_card_species_index wpbr_exspecs_units}; do
+  q="$(dirname "$0")/../../../docs/patches/$q.patch"; f=$(sed -n 's#^+++ b/##p' "$q" | tr -d '\r' | cut -f1); b=$(basename "$f" .f)
+  [ -e "$W/obj/$b.o" ] || continue; mkdir -p "$W/$(dirname "$f")"; [ -f "$W/$f" ] || tr -d '\r' < "$T/fvs/$f" > "$W/$f"
+  tr -d '\r' < "$q" | patch -s "$W/$f"; rm "$W/obj/$b.o"; gfortran-16 $FL -I"$W/inc" "$W/$f" -o "$W/obj/$b.o"; done
 for p in dfb/dfbgo:exdfb dftm/dftmgo:exdftm lpmpb/mpbgo:exmpb wsbwe/bwego:exbudl wpbr/brcank:exbrus; do
   if grep -q "^${p%%:*}\.f" <<<"$L"; then rm -f "$W/obj/${p##*:}.o"; fi; done
 printf '      SUBROUTINE PPECYC (I,L)\n      INTEGER I\n      LOGICAL L\n      L=.TRUE.\n      RETURN\n      END\n' > "$W/ppecyc.f"   # base/exppe.f of 2018

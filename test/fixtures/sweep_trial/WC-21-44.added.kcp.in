@@ -1,0 +1,8 @@
+CYCLEAT       2046.0
+RDIN
+RRTYPE             1
+SAREA            100
+RRDOUT
+BBOUT
+END
+TREELIST       0

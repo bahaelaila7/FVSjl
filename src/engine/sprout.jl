@@ -898,6 +898,10 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
     # The IND1 gradd.f:192 DENSE walked (BAAA/OVER for the ESTAB that follows): the SPESRT below re-sorts it. Not kept
     # across the room ESCPRS (the records it merges no longer index that DENSE).
     _dense_ind1 = (itrnrm >= 1 && t.n + itrnrm <= maxtre) ? collect(_ind1_order(s)) : Int32[]
+    if itrnrm >= 1 && t.n == 0                         # that DENSE had no tree: BAAA, OVER, BA, AVH and RMSQD are 0 for ESTAB, not those of the sprouts
+        s.estab.dense_snap = EstabDenseSnap(Int32[], Float32[], Float32[], Int32[], Int32[], 0f0, 0f0, 0f0,
+                                            s.variant isa Northeast ? zeros(Float32, 50) : Float32[], s.variant isa Olympic ? zeros(Float32, length(s.density.point_ba)) : Float32[])
+    end
     t.n + itrnrm > maxtre && escprs!(s, max(maxtre - itrnrm, trunc(Int, Float32(maxtre) * 0.4f0)); rank = 115, debug = tr0)
     tr && rpt(s, string("('", met, "IN ESUCKR: OPTS NTODO,ITRNRM=',I2,2X,", _estb_build(s.variant) ? "I2)" : "I4)"), length(ovr), itrnrm)
     mxrr = _rdescp(s)                                  # esuckr.f:193 RDESCP(MAXTRE, MXRR)
@@ -1026,10 +1030,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
             t.diam_growth[n] = 0f0; t.ht_growth[n] = 0f0; zero_prev!(t, n)
             t.cuft_vol[n]    = 0f0; t.merch_cuft_vol[n] = 0f0
             t.saw_cuft_vol[n] = 0f0; t.bdft_vol[n] = 0f0
-            # HT2TD(ITRN,·) is never written by esuckr.f (strp, estb): the slot keeps the 0 of the last VOLS (vols.f:86-104; MEASURED
-            # FVSoc_tiered 24061836010900) or, after an ESCPRS of this ESUCKR, what the TREDEL swap left there (MEASURED FVSls_up
-            # 1536031362290487, three SIMFIREs: 2052 QA suckers with Ht2TDCF up to 71 ft on 1.9 inch stems).
-            t.merch_top_cf[n] = t.stale_ht2cf[n]; t.merch_top_bf[n] = t.stale_ht2bf[n]
+            t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0     # no esuckr.f sets HT2TD: docs/patches/esuckr_ht2td_unset.patch
             t.defect[n]      = Int32(0); t.special[n] = Int32(0)
             t.cut_code[n]    = t.stale_cut[n]      # KUTKOD(ITRN) is not set: the slot's old code
             t.cull[n]        = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)

@@ -1,0 +1,22 @@
+cmd --keywordfile={v}_s.key
+stop 1 2000
+settree tpa mul 1.2 3 1
+settree dbh add 0.5 2 0
+stop 2 2000
+evmon bgmd bba btpa
+stop 3 2000
+evmon agmd aba
+stop 1 2010
+addtrees 5
+stop 2 2010
+evmon bgmd bba
+stop 3 2010
+evmon agmd aba
+svs cwdwt
+stop 1 2020
+evmon bgmd
+addtrees 3
+stop 3 2020
+svs cwdwt
+finish
+summary

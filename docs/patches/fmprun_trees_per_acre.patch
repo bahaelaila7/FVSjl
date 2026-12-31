@@ -1,0 +1,11 @@
+--- a/fire/base/fmprun.f
++++ b/fire/base/fmprun.f
+@@ -37,7 +37,7 @@
+       DO I=1,ITRN
+ 
+          IDC = DKRCLS(ISP(I))
+-         X = CTCRWN(I)*P2T
++         X = CTCRWN(I)*PROB(I)*P2T
+          CWD(1,10,2,IDC) = CWD(1,10,2,IDC) + (CROWNW(I,0) * X)
+          DO ISZ = 1,5
+             CWD(1,ISZ,2,IDC) = CWD(1,ISZ,2,IDC) + (CROWNW(I,ISZ) * X)

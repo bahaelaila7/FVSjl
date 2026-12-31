@@ -647,8 +647,9 @@ function fiavbc_fmsvol(s::StandState, sp::Int, d::Float32, h::Float32)
         kod = Int(s.plot.user_forest_code)
         ifs = (kod ÷ 100) - (kod ÷ 10000) * 100; idist = kod - (kod ÷ 100) * 100
         bfeq = isempty(c.sp_bf_vol_eq) ? s.species.vol_eq : c.sp_bf_vol_eq
-        _, bht1, _ = _R8CLARK_VOL(bfeq[sp], d, h, c.sp_bf_topd[sp], c.sp_top_diam[sp], c.sp_bf_stump[sp], "01";
-                                  intl_bf = ifs in (8, 9, 10) || (ifs == 12 && idist != 2), spflg = false)
+        bht1 = 0f0                                                         # a blank VEQNNB (BFVOLUME's method): no board call result
+        lv_veqnnb_blank(s, sp) || ((_, bht1, _) = _R8CLARK_VOL(bfeq[sp], d, h, c.sp_bf_topd[sp], c.sp_top_diam[sp], c.sp_bf_stump[sp], "01";
+                                  intl_bf = ifs in (8, 9, 10) || (ifs == 12 && idist != 2), spflg = false))
         bht1 < 10f0 && (v4 = 0f0)
     end
     tcf = max(v1, 0f0)
@@ -1021,7 +1022,9 @@ function _fiavbc_kernel_bf!(s::StandState; board_specs::Bool = true)
         fill!(c.sp_bf_defect, 0f0); fill!(c.sp_bf_form0, 0f0); fill!(c.sp_bf_form1, 1f0)
         t.defect[1:m] .= 0
         c.fvb.raw_bf = true; c.fvb.bf_mtops = topd
+        fill!(s.scratch.lv_vmax, 0f0)
         _compute_volumes_kernel!(s)
+        board_specs && natcrs_any(s) && natcrs_west!(s, econ_log_capture(s))      # METHB 9 and VOLEQNUM's board numbers
     finally
         c.fvb.raw_bf = false
         c.sp_top_diam .= topd; c.sp_stump_ht .= stmp
@@ -1030,20 +1033,22 @@ function _fiavbc_kernel_bf!(s::StandState; board_specs::Bool = true)
     return s
 end
 
+# The board method of BFVOLUME that is not NVEL's (legacy_vol.jl), behind the board gate (ie/vols.f:361-365).
+_fiavbc_board(s::StandState, sp::Int, d::Float32, h::Float32) =
+    west_bf_ok(s.control, sp, d) ? bfvol_legacy(s, sp, d, h) : 0f0
+
 # The common per-tree tail for the kernel builds: NVBC cubic + merch height + biomass, then the vols.f defect block.
 # `scfv0` (OC/OP, organon/vols.f): SCFV(I) keeps the value it held before VOLS (the cubic section never assigns it),
-# MCFV takes no cubic defect under LFIANVB (:452), SCFV the board defect unconditionally (:537/:540), and the
-# unsubscripted `CUBSAW_CARB = 0` (:357) zeroes the whole array at every record, so only the last record VOLS
-# processes keeps its sawlog carbon.
+# MCFV takes no cubic defect under LFIANVB (:452), SCFV the board defect unconditionally (:537/:540).
+# (`CUBSAW_CARB = 0` without a subscript, :357: docs/patches/organon_cubsaw_carb_subscript.patch.)
 function _fiavbc_override!(s::StandState; east::Bool, ecl = nothing, snap = nothing, scfv0 = nothing)
     t = s.trees; c = s.control
     organon = scfv0 !== nothing
-    last = 0
-    inv = c.fvb.nvols == 1                                     # the inventory VOLS (fvs.f:352 purges IREC2 after it)
     iregn = _natcrs_iregn(s)
     bio = zeros(Float32, 15)
     lft = ecl === nothing ? nothing : NTuple{2,Float32}[]
     lbv = any(!iszero, c.sp_bf_defect) || any(!iszero, c.sp_bf_form0) || any(!=(1f0), c.sp_bf_form1)
+    lv = lv_any(s); mst = west_merch(c)
     @inbounds for i in 1:(t.n + t.ndead)
         !(t.tpa[i] > 0f0) && continue                         # vols.f:130 IF(P.LE.0.0) GO TO 200 (IREC2 dead too)
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
@@ -1058,9 +1063,22 @@ function _fiavbc_override!(s::StandState; east::Bool, ecl = nothing, snap = noth
             t.merch_top_cf[i] = 0f0
         end
         tcf = max(v1, 0f0)
+        bf = t.bdft_vol[i]
+        lvb = lv && lv_board_legacy(s, sp)
+        if lvb                                                # BFVOL; NATCRS made its board call before it, on a blank VEQNNB: all 0
+            blank = lv_veqnnb_blank(s, sp)
+            if blank
+                t.merch_top_bf[i] = 0f0
+                itr == 8 && d >= c.sp_bf_dbhmin[sp] && (v4 = 0f0)
+            end
+            bf = _fiavbc_board(s, sp, d, h)
+            bfmax = blank || s.scratch.lv_vmax[i] <= 0f0 ? tcf : s.scratch.lv_vmax[i]
+            if tkill && bf > 0f0 && bfmax > 0f0
+                bf = bftopk(mst, sp, d, h, bf, bfmax, t.vol_bark[i] > 0f0 ? t.vol_bark[i] : variant_bratio(s, sp, d, h), Int(t.trunc[i]))
+            end
+        end
         mcf = d >= c.sp_dbh_min[sp] ? max(v4 + v7, 0f0) : 0f0
         scf = d >= c.sp_scf_dbhmin[sp] ? v4 : 0f0
-        bf = t.bdft_vol[i]
         organon && (scf = scfv0[i])
         _fiavbc_store_bio!(s, i, sp, d, live, bio) && (mcf = 0f0; scf = 0f0)
         # ie/vols.f:351-363 (organon/vols.f:473-477): D < BFMIND or D ≤ BFTOPD ⇒ label 100 (BFV = the board call's
@@ -1072,14 +1090,7 @@ function _fiavbc_override!(s::StandState; east::Bool, ecl = nothing, snap = noth
         end
         mcf, bf = _fiavbc_defect!(s, i, sp, d, tcf, mcf, scf, bf, east, lbv; organon = organon)
         ecl === nothing || _fiavbc_ecvol!(ecl, snap, i, bf, east ? scf : mcf, lft)
-        # Fortran order: live 1..ITRN, then the dead IREC2..MAXTRE = jl's dead partition reversed ⇒ the last record
-        # processed is the live one when no dead record has PROB > 0, else the lowest-index dead one. FVS's dead pass
-        # exists only at the inventory (fvs.f:352 IREC2 = MAXTP1 purges them; jl keeps its dead partition).
-        (i <= t.n || (last <= t.n && inv)) && (last = i)
-    end
-    if organon && last > 0                                     # organon/vols.f:357 CUBSAW_CARB = 0 (every element)
-        keep = t.cubsaw_carb[last]
-        fill!(t.cubsaw_carb, 0f0); t.cubsaw_carb[last] = keep
+        ecl === nothing || !lvb || i > ecl.log_nlive || !(bf > 0f0) || (ecl.tree_logs_bf[i] = NTuple{2,Float32}[])
     end
     return s
 end
@@ -1119,8 +1130,7 @@ function _fiavbc_sn!(s::StandState)
     _r8_intl = _iforst in (8, 9, 10) || (_iforst == 12 && _idist != 2)
     bfmin = c.sp_bf_dbhmin; bftop = c.sp_bf_topd; bfstm = c.sp_bf_stump; bfeq = c.sp_bf_vol_eq
     isempty(bfeq) && (bfeq = s.species.vol_eq)
-    merch = (stmp = c.sp_stump_ht, topd = c.sp_top_diam, scfstmp = c.sp_scf_stump, scftop = c.sp_scf_topd,
-             bftopd = bftop, bfstmp = bfstm)
+    merch = west_merch(c); lv = lv_any(s)
     lbv = any(!iszero, c.sp_bf_defect) || any(!iszero, c.sp_bf_form0) || any(!=(1f0), c.sp_bf_form1)
     bio = zeros(Float32, 15)
     vbbuf = Vector{Float32}(undef, 15); logbuf = Vector{Float32}(undef, 40)
@@ -1132,6 +1142,7 @@ function _fiavbc_sn!(s::StandState)
         live = (i > t.n || t.mort_code[i] >= 6) ? 'D' : 'L'
         tkill = h >= 4.5f0 && t.trunc[i] > 0
         tkill && (h = Float32(t.norm_ht[i]) / 100f0)
+        lvb = lv && lv_board_legacy(s, sp); intl9 = c.sp_methb[sp] == 9
         lbf, lft = econ_log_bufs(ecl)
         v1, v4, v7, ht1, ht2, prod, itr = fiavbc_natcrs_cf!(bio, s, i, sp, d, h, tkill, live, iregn; logs = lft)
         if d >= c.sp_dbh_min[sp]
@@ -1140,13 +1151,16 @@ function _fiavbc_sn!(s::StandState)
         end
         tcf = max(v1, 0f0)
         bfmax = 0f0; bbfv = 0f0
-        if d >= bfmin[sp]                                                  # fvsvol.f:356 BF section (BFPFLG = 0)
+        if d >= bfmin[sp] && lvb && lv_veqnnb_blank(s, sp)                 # the same on a blank VEQNNB: all 0
+            t.merch_top_bf[i] = 0f0
+            itr == 8 && (v4 = 0f0)
+        elseif d >= bfmin[sp]                                              # fvsvol.f:356 BF section (BFPFLG = 0)
             vb, bht1, _ = _R8CLARK_VOL(bfeq[sp], d, h, bftop[sp], c.sp_top_diam[sp], bfstm[sp], "01";
-                                        log_dib = lbf, intl_bf = _r8_intl, spflg = false, buf = vbbuf, logbuf = logbuf)
+                                        log_dib = lbf, intl_bf = _r8_intl || intl9, spflg = false, buf = vbbuf, logbuf = logbuf)
             t.merch_top_bf[i] = bht1 >= (8f0 + _R8_MRULES_TRIM) + bfstm[sp] ? bht1 : 0f0   # HT2TD(IT,1) = HT1PRD
             bfmax = vb[1]; bbfv = vb[10]
             if itr == 8 && bht1 < 10f0                                     # fvsvol.f:504-507
-                v4 = 0f0; bbfv = 0f0
+                v4 = 0f0; intl9 || (bbfv = 0f0)                            # TVOL(2), not TVOL(10)
             end
         end
         bfmax == 0f0 && (bfmax = tcf)                                      # IF(BFMAX.EQ.0) BFMAX=VMAX
@@ -1157,7 +1171,8 @@ function _fiavbc_sn!(s::StandState)
         # ie/vols.f:351-363: D < BFMIND or D ≤ BFTOPD ⇒ label 100 (BFV = BBFV) when SCFV > 0, else 150 (BFV = 0)
         bf = 0f0
         if !((d < bfmin[sp] || d <= bftop[sp]) && scf <= 0f0)
-            bf = bbfv
+            bf = lvb ? _fiavbc_board(s, sp, d, h) : bbfv
+            lvb && lbf !== nothing && empty!(lbf)
             if tkill && bfmax > 0f0                                        # vols.f:383 BFTOPK
                 bark = t.vol_bark[i] > 0f0 ? t.vol_bark[i] : bark_ratio(s.calib.bark_a, s.calib.bark_b, sp, d)
                 bf = bftopk(merch, sp, d, h, bf, bfmax, bark, Int(t.trunc[i]))
@@ -1288,6 +1303,7 @@ function fiavbc_trl_capture!(s::StandState, year::Integer, cycle::Integer)
     f = s.control.fvb
     f.trldb == 0 && return
     s.control.fia_nvb || (errgro!(s, 52); return)                 # dbs_fiavbc_trls.f:52-55
+    push!(f.called, :fiavbc_trl)
     t = s.trees; g = s.plot.gross_space
     for i in _ind1_order(s)
         i = Int(i)
@@ -1318,6 +1334,7 @@ function fiavbc_cut_capture!(s::StandState, prob0::AbstractVector{Float32}, yr::
         if !s.control.fia_nvb
             errgro!(s, 52)
         else
+            push!(f.called, :fiavbc_cut)
             for i in _ind1_order(s)
                 i = Int(i)
                 i <= length(prob0) || continue
@@ -1331,6 +1348,7 @@ function fiavbc_cut_capture!(s::StandState, prob0::AbstractVector{Float32}, yr::
         if !s.control.fia_nvb
             errgro!(s, 52)
         else
+            push!(f.called, :fiavbc_atr)
             for i in _ind1_order(s)
                 i = Int(i)
                 p = t.tpa[i] / g
@@ -1357,17 +1375,18 @@ const _FIAVBC_SUM_CREATE = "CREATE TABLE FVS_FIAVBC_Summary (CaseID text not nul
 """
     write_dbs_fiavbc!(dbpath, caseid, standid, tbl, rows)
 
-Append `rows` to one of FVS_FIAVBC_TreeList / _Summary / _CutList / _ATRTList (created on its first row, in the DDL of
-its Fortran writer). Each is written when FVS calls its writer (dbs_write!: DBS_FIAVBC_TRLS fvs.f:339/423, DBS_FIAVBC_CUTLST/
+Append `rows` to one of FVS_FIAVBC_TreeList / _Summary / _CutList / _ATRTList (created with the first call of its Fortran
+writer, trees or not, in that writer's DDL). Each is written when FVS calls its writer (dbs_write!: DBS_FIAVBC_TRLS fvs.f:339/423, DBS_FIAVBC_CUTLST/
 ATRTLS cuts.f:1739/1741, DBSCARBBIOSUMRY disply.f:428).
 """
 function write_dbs_fiavbc!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString,
-                           tbl::AbstractString, rows::AbstractVector)
-    isempty(rows) && return dbpath
+                           tbl::AbstractString, rows::AbstractVector; called::Bool = false)
+    isempty(rows) && !called && return dbpath
     db = _dbs_out_db(dbpath)
     try
         ddl = tbl == "FVS_FIAVBC_Summary" ? _FIAVBC_SUM_CREATE : "CREATE TABLE $tbl " * _FIAVBC_LIST_COLS
         _ensure_table!(db, replace(ddl, "CREATE TABLE " => "CREATE TABLE IF NOT EXISTS "; count = 1))
+        isempty(rows) && return dbpath
         n = length(first(rows)) + 2
         stmt = DBInterface.prepare(db, "INSERT INTO $tbl VALUES (" * join(fill("?", n), ",") * ")")
         for r in rows

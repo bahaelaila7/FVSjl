@@ -20,6 +20,7 @@ using Test, FVSjl, SQLite
 const _CRN_DIR = joinpath(@__DIR__, "..", "fixtures", "crnmult")
 const _CRN_SHIPPED = "/workspace/ForestVegetationSimulator/tests"
 const _CRN_TIERED = joinpath(@__DIR__, "..", "fixtures", "tiered")
+const _CRN_ONLY = Regex(get(ENV, "CRNMULT_ONLY", ""))      # CRNMULT_ONLY="^ls" runs a part
 _crn_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _crn_var(c) = c == "sn" ? FVSjl.Southern() : c == "ne" ? FVSjl.Northeast() : c == "cs" ? FVSjl.CentralStates() :
               c == "ls" ? FVSjl.LakeStates() : FVSjl.variant_from_code(uppercase(c))
@@ -46,6 +47,7 @@ end
 @testset "CRNMULT vs strict oracle: shipped t01 stand, .sum (22 variants)" begin
     for sav in sort(filter(f -> endswith(f, ".sum.save"), readdir(joinpath(_CRN_DIR, "shipped"))))
         v = replace(sav, ".sum.save" => "")
+        occursin(_CRN_ONLY, v) || continue
         key = _crn_shipped_key(v)
         key === nothing && (@test_skip "$v shipped fixture missing"; continue)
         @testset "$v" begin
@@ -64,6 +66,7 @@ end
 @testset "CRNMULT vs strict oracle: FIA stands, .sum (BC + western + SN)" begin
     for sav in sort(filter(f -> endswith(f, ".sum.save"), readdir(joinpath(_CRN_DIR, "fia"))))
         v, cn = split(replace(sav, ".sum.save" => ""), "_"; limit = 2)
+        occursin(_CRN_ONLY, v) || continue
         key = _crn_fia_key(v, cn)
         key === nothing && (@test_skip "$v $cn fixture missing"; continue)
         @testset "$v $cn" begin
@@ -94,10 +97,12 @@ function _crn_tl_csv(f)
     return out
 end
 
-@testset "CRNMULT vs strict oracle: tree-list crowns (NE shipped, ON FIA)" begin
+@testset "CRNMULT vs strict oracle: tree-list crowns (NE shipped, ON and LS FIA)" begin
     cases = [("ne_shipped", "ne", nothing), ("on_1803293564290487", "on", "1803293564290487"),
-             ("on_21047926010661", "on", "21047926010661")]
+             ("on_21047926010661", "on", "21047926010661"),
+             ("ls_103337570010661", "ls", "103337570010661")]     # a second card with a blank upper diameter keeps the 8 inches of the first; with 99 inches 128 of the 320 rows differ
     for (name, v, cn) in cases
+        occursin(_CRN_ONLY, name) || continue
         gold = joinpath(_CRN_DIR, "treelist", "$name.csv")
         out = joinpath(mktempdir(), "tl.db")
         key = if cn === nothing

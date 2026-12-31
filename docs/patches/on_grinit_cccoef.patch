@@ -1,0 +1,11 @@
+--- a/canada/on/grinit.f
++++ b/canada/on/grinit.f
+@@ -273,6 +273,8 @@
+       DBCN = ' '
+       SAMWT = -1E25
+       SLOPE = 5.0
++      CCCOEF=1.0
++      CCCOEF2=1.0
+       TLAT =  0.
+       TLONG = 0.
+       ISTATE = 0

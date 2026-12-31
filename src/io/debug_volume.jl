@@ -135,7 +135,7 @@ function dbg_vols!(s, wk5 = nothing)
     for k in 1:(t.n + t.ndead)
         live = k <= t.n
         i = live ? k : t.n + t.ndead + 1 - (k - t.n)                       # pass 2: IREC2..MAXTRE
-        it = live ? i : MAXTRE + 1 - (i - t.n)
+        it = live ? i : _dbg_maxtp1(v) - (i - t.n)
         p = t.tpa[i]; sp = Int(t.species[i])
         (sp < 1 || (live && p <= 0f0)) && continue
         d = t.dbh[i]; h = t.height[i]
@@ -202,6 +202,9 @@ function dbg_vols_del!(s, thresh::Float32)
         iv >= ir && break
         slot[iv], slot[ir] = slot[ir], slot[iv]; iv += 1; ir -= 1
     end
+    e = _mrep(s).e; s.control.cycle == 0 || delete!(e, :dg_del)                                    # DG of the records deleted in cycle 1 is that of DO 220 (dgdriv.f), not yet FVSjl's
+    s.control.cycle == 0 && !dbg_lstart(s) && s.variant isa Union{Southern,CentralStates,LakeStates,Northeast} &&
+        merge!(get!(() -> Dict{Int,Float32}(), e, :dg_del)::Dict{Int,Float32}, Dict{Int,Float32}(i => eastern_do220_dg(s, slot[i]) for i in n-k+1:n))
     for i in n-k+1:min(n, 10); m[_VOL10[i]] = t.cuft_vol[slot[i]]; m[_VOL10[i+10]] = t.bdft_vol[slot[i]]; end
     return
 end
@@ -210,16 +213,17 @@ const _VOL10 = Symbol[Symbol(p, i) for p in ("cfv", "bfv") for i in 1:10]
 # OMCCUR(7), OBFCUR(7): the per-acre totals of the end of the cycle before (fvs.f:246-248, gradd.f:317-319). BC and ON keep the merchantable
 # volume in WK1 and leave MCFV alone, so OMCCUR(7) is 0.
 _dbg_cur7(s) = (0f0, get(dbg_statics(s), :obfcur7, 0f0))
-function _dbg_cur7!(s)
+_dbg_cur7!(s) = (dbg_statics(s)[:obfcur7] = _obfcur7(s))
+function _obfcur7(s)::Float32
     t = s.trees; n = t.n; ind = zeros(Int32, n)
     n > 0 && rdpsrt!(n, t.dbh, ind, true)
-    dbg_statics(s)[:obfcur7] = pctile_total(n, ind, Float32[t.bdft_vol[i] * t.tpa[i] for i in 1:n])
+    return pctile_total(n, ind, Float32[t.bdft_vol[i] * t.tpa[i] for i in 1:n])
 end
 
 # MIN (canada/bc/min.f:98-156), which CFVOL of BC calls for a tree of 4.5 ft and more. Its headings say metric, its numbers are FVS's units.
 function dbg_min!(s, t::VolTree)
     (t.h >= 4.5f0 && dbg(s, "MIN")) || return
-    c = s.control; sp = t.sp; age = Int(s.plot.stand_age); sh = c.sp_stump_ht[sp]; td = c.sp_top_diam[sp]
+    c = s.control; sp = t.sp; age = stand_iage(s); sh = c.sp_stump_ht[sp]; td = c.sp_top_diam[sp]
     x = Float32(t.itrnc); x > 0f0 && (x = x / 100f0); x == 0f0 && (x = t.h)
     rpt(s, "(' Entering MIN')"); rpt(s, "(' Parameters:')")
     rpt(s, "(T8,'Input Species:',I10)", sp); rpt(s, "(T8,'Age:          ',I10)", age); rpt(s, "(T8,'FIZ:          ',I10)", 2)
@@ -256,10 +260,10 @@ the bole ends at, `nothing` for a whole tree; `dead`: LIVEDEAD, which counts und
 """
 function dbg_fmsvol!(s, sp::Int, d::Float32, h::Float32, xht::Union{Nothing,Float32} = nothing; dead::Bool = true)
     v = s.variant; f = s.control.fia_nvb; m = s.control.sp_methc[sp]
-    v isa Ontario && return
     k = xht !== nothing; it = m == 6 || m == 10 ? -1 : 0
     t = VolTree(it, sp, d, h, k, variant_bratio(s, sp, d, h), unsafe_trunc(Int, (k ? xht : h) * 100f0), !(f && dead), f ? (dead ? "D" : "L") : " ", 0)
     v isa BritishColumbia && return dbg_min!(s, t)
+    v isa Ontario && return _dbg_on_fmsvol!(s, t, m)
     it == -1 ? dbg_natcrs!(s, t; ctk = k, btk = false) : m == 5 || m == 8 ? _dbg_ocfvol!(s, t, k) : dbg_cfvol!(s, t)
     return
 end
@@ -450,6 +454,16 @@ function _dbg_gvrvol!(s, t::VolTree)
     end
     rptl(s, " TOTCU=", tot, " SAWCU=", saw, " SAWBF=", bf)
     rptl(s, " RETURNING VN,VMAX,VM,BBFV= ", tot, tot, saw, bf)
+end
+
+"The volume call of FMSVOL in Ontario (fire/base/fmsvol.f:132-141): record 0, whose IMC is `ocfvol_imc0`."
+function _dbg_on_fmsvol!(s, t::VolTree, m)
+    V = dbg(s, "VARVOL")
+    (m == 6 || m == 10) && return (V && _dbg_on_natcrs!(s, t); nothing)
+    m == 5 || m == 8 || return (dbg_cfvol!(s, t); nothing)
+    V && rptl(s, "IN VARVOL, OCFVOL")
+    m == 5 ? (V && _dbg_gvrvol!(s, t)) : t.d < s.control.sp_dbh_min[t.sp] || _dbg_on_kernel!(s, V, dbg(s, "VOLONT"), t, ocfvol_imc0(s), "")
+    return
 end
 
 "The volume calls of canada/on/vols.f for one tree. Returns the VN that the closing line prints."

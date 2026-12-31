@@ -30,13 +30,14 @@ function dbg_sstage!(s, iba::Int; after_cuts::Bool = false, ffe::Bool = false, t
     t = s.trees; gap, ssd, saw, ccmin, tpamin, pct = Float32.(thresh); cc = Float32(s.control.cc_coef)
     rpt(s, "(' IN SSTAGE, IBA, ICYCLE=',2I5)", iba, dbg_icyc(s))
     list = after_cuts ? _cuts_entry_order(t) : collect(1:t.n); n = length(list)
-    prb = Float32[t.tpa[i] for i in list]; ht = Float32[t.height[i] for i in list]; dbh = Float32[t.dbh[i] for i in list]; icr = [Int(t.crown_pct[i]) for i in list]
+    prb = Float32[t.tpa[i] for i in list]; ht = Float32[t.height[i] for i in list]; dbh = Float32[t.dbh[i] for i in list]; icr = [Int(ffe ? fm_icr(s, i) : t.crown_pct[i]) for i in list]
     idx = Int[]; tprob = 0f0
     for i in 1:n
         tprob += prb[i]; prb[i] > 0.00001f0 && push!(idx, i)
         rpt(s, "(' IN SSTAGE. I, DBH, HT, TMPICR, TMPPRB= ',I4,F9.3,F9.3,I4,F9.5)", i, dbh[i], ht[i], icr[i], prb[i])
     end
     r = structure_class(s; thresh, after_cuts, ffe, trace = false)
+    ffe && s.density.sdi_cycle == s.control.cycle && (tprob = s.density.tprobac)      # DENSE's TPROB, as in structure_class
     last() = ffe || rpt(s, "(' IN SSTAGE. ISTRCL & DBHDOM= ',I2,F9.1)", r.class, r.strdbh)
     nt = length(idx); nt == 0 && return last()
     wk6 = zeros(Float32, n)
@@ -84,7 +85,8 @@ function dbg_sstage!(s, iba::Int; after_cuts::Bool = false, ffe::Bool = false, t
         if !(ns == 0 && tprob < tpamin)
             kept = ffe && s.density.sdi_cycle == s.control.cycle; xsdi = 0f0
             (ns <= 1 && ssd <= Float32(r.strdbh) < saw) && (xsdi = kept ? s.density.sdiac : stand_sdi_reineke(s))
-            xb = kept ? s.density.atsdix : stand_sdimax(s)
+            fin = !ffe && !after_cuts && s.control.cycle >= s.control.ncycle_eff && s.density.btsdix > 0f0     # as in structure_class
+            xb = kept ? s.density.atsdix : fin ? s.density.btsdix : sdical_xmax(s)
             rpt(s, "(' IN SSTAGE. TMPSSD,TMPSAW,TMPPCT,XSDI,XBAMAX= ',F9.1,F9.1,F9.1,F9.1,F9.1)", ssd, saw, pct, xsdi, xb)
             rpt(s, "(' IN SSTAGE. TMPTPA,TMPCCM,TMPGAP= ',F9.1,F9.1,F9.1)", tpamin, ccmin, gap)
         end
@@ -132,6 +134,7 @@ const _EV_KEYNAME = Dict(v => k for (k, v) in sort!(collect(_ALGKEY); rev = true
 # ALGKEY for a token, after EVMKV has made an unknown name a variable
 function _dbg_token(s, tok::AbstractString)::Int
     k = get(_ALGKEY, tok, 0); k == 0 || return k
+    s.control.ev_x.ppe !== nothing && haskey(_EV_PPE4, tok) && return 400 + Int(_EV_PPE4[tok])
     v = _ev_alpha_const(tok, s)
     if v !== nothing
         n = Int(v); return n > 0 ? -n : -n <= length(s.control.sp_group_names) && s.control.sp_group_names[-n] == tok ? -1000 + n : -2000 + n
@@ -146,16 +149,25 @@ ALGCMP (algcmp.f) with its instructions, constants and lines (`D` = the DEBUG it
 up to the error if there is one. With the report on they are also kept for ALGEVL's text under each of `nodes`, the compiled expression; the constants take their places in PARMS. Called after `ev_compile`, whose result
 the engine uses.
 """
-function algcmp_code!(s, D::Bool, expr::AbstractString, lif::Bool, nodes...)
+function algcmp_code!(s, D::Bool, expr::AbstractString, lif::Bool, nodes...; tab = nothing, names = s)
     o = _opcom(s); e = _ev_code!(s); out = Int[]
-    c = collect(uppercase(expr)); n = length(c); st = Int[]; lstone = true; i = 1; top0 = e.itoprm; loc = e.icod
-    put!() = (for (j, x) in enumerate(out); loc + j - 1 <= _OP_MAXCOD && (e.cod[loc+j-1] = x); end)
-    fail() = (e.itoprm = top0; o === nothing || (o.itoprm = top0); put!(); 0)
+    c = collect(uppercase(expr)); n = length(c); st = Int[]; lstone = true; i = 1; top0 = e.itoprm; loc = tab === nothing ? e.icod : tab.icod
+    maxcod = tab === nothing ? _OP_MAXCOD : 300; con0 = tab === nothing ? 0 : length(tab.con)
+    put!() = tab !== nothing ? nothing : (for (j, x) in enumerate(out); loc + j - 1 <= _OP_MAXCOD && (e.cod[loc+j-1] = x); end)
+    fail() = tab !== nothing ? (resize!(tab.con, con0); 0) : (e.itoprm = top0; o === nothing || (o.itoprm = top0); put!(); 0)
     function token!(tok, num::Bool)
         D && rpt(s, "(A20)", rpad(tok, 20))
         if num
             '.' in tok || (tok *= ".")
             v = tryparse(Float32, tok); v === nothing && return false
+            if tab !== nothing                                           # PPE's tables (hvin.f): constants from the first place on, 8001…
+                length(tab.con) >= 200 && return false
+                nc = findfirst(==(v), tab.con); nc === nothing && (push!(tab.con, v); nc = length(tab.con))
+                push!(st, 8000 + nc)
+                D && rpt(s, "(' ILCONS=',I4,'; ITCONS=',I4,'; CONSTS(',I4,') = ',E15.7,'; CTOK= ',A20,'; ISTACK(',I4,')=',I7)", length(tab.con) + 1, -1, nc, v,
+                         rpad(tok, 20), length(st), st[end])
+                lstone = false; return true
+            end
             o !== nothing && o.impl > e.itoprm && return false
             k = findfirst(j -> e.con[j] == v, _OP_MAXPRM:-1:e.itoprm+1)
             if k === nothing
@@ -168,8 +180,8 @@ function algcmp_code!(s, D::Bool, expr::AbstractString, lif::Bool, nodes...)
                      rpad(tok, 20), length(st), st[end])
             lstone = false
         else
-            k = _dbg_token(s, tok)                                       # 500: no number here
-            k == 500 && !_ev_known(s, tok) && return false               # EVMKV: its table is full (algcmp.f:414, GOTO 470); SELECTED and the like are known
+            k = _dbg_token(names, tok)                                       # 500: no number here
+            k == 500 && !_ev_known(names, tok) && return false               # EVMKV: its table is full (algcmp.f:414, GOTO 470); SELECTED and the like are known
             push!(st, k); lstone = 1 <= k <= 9
         end
         return true
@@ -242,11 +254,14 @@ function algcmp_code!(s, D::Bool, expr::AbstractString, lif::Bool, nodes...)
     end
     length(tmp) > 50 && return fail()
     for j in length(tmp):-1:1; tmp[j] == -10001 && return fail(); emit!(tmp[j]); end
-    (nc > 0 || loc + length(out) > _OP_MAXCOD) && return fail()
+    (nc > 0 || loc + length(out) > maxcod) && return fail()
     push!(out, 0)
     lif && count(x -> 4 <= x <= 9, out) - 1 != count(x -> 2 <= x <= 3, out) && return fail()
     D && rpt(s, "(/,'LEAVING ALGCMP, IOPCOD(',I5,' TO',I5,') ='/((10I7)))", loc, loc + length(out) - 1, out...)
-    loc + length(out) > _OP_MAXCOD && return fail()    # algcmp.f:730
+    loc + length(out) > maxcod && return fail()    # algcmp.f:730
+    if tab !== nothing
+        tab.icod = loc + length(out); foreach(x -> tab.codes[x] = (loc, out), nodes); return loc
+    end
     put!(); e.icod = loc + length(out)
     o === nothing || (o.icod = e.icod; for x in nodes; o.codes[x] = (loc, out); end)
     return loc
@@ -259,8 +274,6 @@ mutable struct DbgAlg
     codes::Vector{Int}; loc::Int; pc::Int
 end
 _dbg_lreg(s) = (l = s.control.ev_x.lreg; while length(l) < 400; push!(l, false); end; l)     # LREG (COMMON /OPCOM/)
-"The code that the event of a failed IF runs, for the lines of ALGEVL and EVMON."
-dbg_left_codes!(s, n::EvLeft) = (o = _opcom(s); o === nothing || (o.codes[n] = (n.loc, push!(_ev_left_codes(s, n.loc), 0))); nothing)
 
 "The trace of one ALGEVL call for the expression `n`, or nothing; `alg` = the DEBUG argument."
 function dbg_algevl_open!(s, n, alg::Bool)
@@ -286,7 +299,7 @@ _dbg_instr(t::DbgAlg) = t.pc <= length(t.codes) ? t.codes[t.pc] : 0
 function dbg_ldx_in!(m, nx::Int)
     t = m.tr::DbgAlg; t.ldx || return
     k = _dbg_instr(t); rpt(t.s, "(/' IN EVLDX, INSTR=',I6,'; NXLDX=',I3)", k, nx)
-    if 1000 < k < (_metric_variant(t.s.variant) ? 7000 : 9000)
+    if 1000 < k < 9000
         rptl(t.s, "IN EVLDX, XLDREG(1)=PARMS(", k - 1000, ")", _opcom(t.s).parms[k-1000])
     elseif k < 1000
         rpt(t.s, "(' IN EVLDX, I, J=',2I4)", k % 100, k ÷ 100)
@@ -346,10 +359,10 @@ function dbg_evtstv_open!(s, iuserv::Int, phase::Int)
     iuserv <= 0 && phase == 1 && !dbg(s, "EVTSTV") && return dbg_rdcls2!(s, 0, 0f0, 999f0, 1, 0)                     # evtstv.f:294
     dbg(s, "EVTSTV") || return
     dn = _ev_dense(s; cycle0 = dbg_icyc(s) <= 1); m = dbg_saved(s)
-    iuserv > 1 ? (dn = get(m, :evtstv_dense, dn)) : (m[:evtstv_dense] = dn)                                             # FMMAIN: DENSE has not run since
+    iuserv > 1 ? (dn = get(m, :evtstv_dense, merge(dn, (ba = s.plot.basal_area, rmsqd = s.plot.qmd)))) : (m[:evtstv_dense] = dn)                                             # FMMAIN: DENSE has not run since
     rpt(s, "(' IN EVTSTV,IUSERV=',I4,' ICYC=',I4,' GROSPC=',F5.3,' BA=',F7.3,' RMSQD=',F6.3)", iuserv, dbg_icyc(s), s.plot.gross_space, dn.ba, dn.rmsqd)
     if iuserv <= 0 && phase == 1
-        yr = Int(current_cycle_year(s)); y1 = Int(s.control.cycle_year[1]); iage = Int(s.plot.stand_age)
+        yr = Int(current_cycle_year(s)); y1 = Int(s.control.cycle_year[1]); iage = stand_iage(s)
         rpt(s, "(' IN EVTSTV,IPHASE,ICYC=',2I4)", phase, dbg_icyc(s))
         rptl(s, " ICYC,IAGE,IY(ICYC),IY(1),TSTV102= ", dbg_icyc(s), iage, yr, y1, Float32(iage + yr - y1))
     end
@@ -358,11 +371,12 @@ function dbg_evtstv_open!(s, iuserv::Int, phase::Int)
 end
 _dbg_t(d, j::Int, n::Int) = Float32[get(d, _DBG_TSTV[j][i], 0f0) for i in 1:n]
 function dbg_evtstv_g1!(s, yr::Int)
-    dbg(s, "EVTSTV") || return
-    c = s.control; d = c.ev_tstv; ic = dbg_icyc(s); y1 = Int(c.cycle_year[1]); iage = Int(s.plot.stand_age); sv = dbg_saved(s)
+    dbg_any(s) || return
+    on = dbg(s, "EVTSTV")                                                                            # AGELST and the like live on in cycles without DEBUG
+    c = s.control; d = c.ev_tstv; ic = dbg_icyc(s); y1 = Int(c.cycle_year[1]); iage = stand_iage(s); sv = dbg_saved(s)
     t = _dbg_t(d, 1, 50); t[19] = t[45] = t[47] = t[36] = 0f0
     ic < 1 && (t[13] = t[15] = t[16] = t[50] = 0f0)
-    rpt(s, "(' TSTV1='/10(I3,E11.3))", Iterators.flatten(enumerate(t))...)
+    on && rpt(s, "(' TSTV1='/10(I3,E11.3))", Iterators.flatten(enumerate(t))...)
     ic < 1 && return
     ios(j, i) = _ev_iosum(s, ic, i, j); age = d["AGE"]; mai = get(d, "MAI", 0f0)
     if ic == 1                                                                                       # evtstv.f:360-381
@@ -372,20 +386,20 @@ function dbg_evtstv_g1!(s, yr::Int)
     end
     last = get(sv, :agelst, 0f0)::Float32; tot = get(sv, :totrem, 0f0)::Float32; new = get(sv, :newstd, 0)::Int; flg = get(sv, :maiflg, 0)::Int
     zero_ = age - Float32(yr - Int(cycle_year_at(c, ic - 2))); age < last && (tot = 0f0)
-    rptl(s, " AGE,AGELST,TOTREM= ", age, last, tot)
-    rptl(s, " ICYC,IAGE,MAIFLG,NEWSTD,VARACD= ", ic, iage, flg, new, c.variant_code)
+    on && rptl(s, " AGE,AGELST,TOTREM= ", age, last, tot)
+    on && rptl(s, " ICYC,IAGE,MAIFLG,NEWSTD,VARACD= ", ic, iage, flg, new, c.variant_code)
     if zero_ == 0f0 || (flg == 1 && new != 1)
         new == 0 && (flg = 1)
     else
         cv = Float32(ios(5, ic)); age > last && (tot = Float32(ios(9, ic - 1)) + tot)
-        rptl(s, " CURVOL,TOTREM,AGE,BCYMAI= ", cv, tot, age, mai)
+        on && rptl(s, " CURVOL,TOTREM,AGE,BCYMAI= ", cv, tot, age, mai)
     end
     t2 = get(sv, :tstv2, zeros(Float32, 14))::Vector{Float32}
-    rptl(s, " TSTV205,TSTV206,TSTV214,TSTV209= ", t2[5], t2[6], t2[14], t2[9])
+    on && rptl(s, " TSTV205,TSTV206,TSTV214,TSTV209= ", t2[5], t2[6], t2[14], t2[9])
     t2[5] == 0f0 && t2[6] == 0f0 && t2[14] == 0f0 && t2[9] > 0f0 && (new = 1; tot = 0f0)
     zero_ == 0f0 && d["BTPA"] == 0f0 && (new = 1)
     sv[:agelst] = age; sv[:totrem] = tot; sv[:newstd] = new; sv[:maiflg] = flg
-    rpt(s, "(' TSTV3(1/12)=',12E10.3)", _dbg_t(d, 3, 12)...)
+    on && rpt(s, "(' TSTV3(1/12)=',12E10.3)", _dbg_t(d, 3, 12)...)
     return
 end
 function dbg_evtstv_g2!(s)
@@ -404,10 +418,13 @@ function dbg_evtstv_first!(s)
     keep = (c.ev_tstv, c.ev_tstv_cycle, c.ev_sumf, ex.rows, ex.cur, ex.ifmyr1, ex.salv, ex.cutrecs, ex.wk2cut, ex.bccfsp, ex.cut, ex.dist, ex.sstv, p.computed_age)
     c.ev_tstv = Dict{String,Float32}(); c.ev_sumf = copy(c.ev_sumf); ex.rows = copy(ex.rows); ex.cutrecs = copy(ex.cutrecs)
     ex.dist = copy(ex.dist); ex.sstv = copy(ex.sstv)
+    fs = s.fire; snags = fs === nothing ? nothing : fs.snags; fs === nothing || (fs.snags = SnagList())      # NSNAG is 0 until GRINCR's FMSDIT (fmsdit.f:135)
     try
-        dbg_evtstv_open!(s, -1, 1); _ev_load_g1!(s, 1, y); dbg_evtstv_g1!(s, y)
+        dbg_evtstv_open!(s, -1, 1); _ev_load_g1!(s, 1, y); c.ev_tstv["SILVAHFT"] = 0f0      # ISILFT is 0 before GRINCR's SILFTY (grincr.f:232)
+        dbg_evtstv_g1!(s, y)
     finally
         (c.ev_tstv, c.ev_tstv_cycle, c.ev_sumf, ex.rows, ex.cur, ex.ifmyr1, ex.salv, ex.cutrecs, ex.wk2cut, ex.bccfsp, ex.cut, ex.dist, ex.sstv, p.computed_age) = keep
+        fs === nothing || (fs.snags = snags)
     end
     return
 end
@@ -464,8 +481,10 @@ function dbg_evmon_sched!(s, i::Int, ien::Int, link::Int, ng::Int, k::Int, label
     rpt(s, "(' IN EVMON: IEVLST(1:3,',I3,')= ',3I4)", i, ien, link, ng)
     skip && return
     if link > 0 && c.lbsets
-        sl = something(c.stand_labels, String[]); set = join(sl, ", "); rpt(s, "(/' IN EVMON: LENSLS=',I5,' SLSET= ',A)", length(set), set)
-        if label !== nothing
+        sl = something(c.stand_labels, get(_mrep(s).e, :slset, nothing), String[]); set = join(sl, ", ")
+        label = label === nothing || isempty(label) ? sl : label                          # LBDSET gave it the stand's labels (lbdset.f:86-92)
+        rpt(s, "(/' IN EVMON: LENSLS=',I5,' SLSET= ',A)", length(set), set)
+        if !isempty(label)
             rpt(s, "(' IN EVMON: IALNK=',I3,' AGLSET=',A)", link, join(label, ", "))
             any(in(sl), label) || return
         end

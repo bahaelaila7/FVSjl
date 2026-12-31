@@ -10,14 +10,19 @@ _tr_mis(s)::Bool = dbg_any(s) && _dm_report_variant(s.variant)       # the varia
 # misin.f:120 and :578
 function _tr_misin(s, enter::Bool)
     (_tr_mis(s) && dbg(s, "MISIN", 0)) || return
+    p = s.plot
+    enter && !s.control.habtyp_done && (_mrep(s).e[:misin_itype] = p.rd_itype3 ? 3 : _grinit_itype(s.variant))
     enter ? rpt(s, "(' Begin MISIN: Cycle, ITYPE = ',I5,A)", 0, "\x03"^5) :
         rpt(s, s.variant isa BritishColumbia ? "(' End MISIN: Cycle = ',I5)" : "('End MISIN: Cycle = ',I5)", 0)
 end
+"ITYPE before the first HABTYP ({v}/grinit.f; e.g. em/grinit.f:214)."
+_grinit_itype(v)::Int = v isa EasternMontana ? 29 : v isa Kootenai ? 17 : v isa Union{InlandEmpire,CentralIdaho,BritishColumbia} ? 4 : 0
 # ITYPE of that line: HABTYP has set it from the stand record that came before the card; here it is known after SITSET (BC: 4 of grinit.f, BECSET comes later)
 function _tr_misin_itype(s)
     m = _mrep(s); (_tr_mis(s) && dbg(s, "MISIN", 0)) || return
     v = s.variant; p = s.plot
-    k = v isa BritishColumbia ? 4 : v isa CentralIdaho ? ci_itype(p, false) : v isa BlueMountains ? bm_cur_itype(p) : cur_itype(p)
+    k0 = pop!(m.e, :misin_itype, nothing)
+    k = k0 !== nothing ? k0 : v isa BritishColumbia ? 4 : v isa CentralIdaho ? ci_itype(p, false) : v isa BlueMountains ? bm_cur_itype(p) : cur_itype(p)
     o = m.sec === nothing ? m.out : m.sec.base
     x = replace(String(take!(o)), "\x03"^5 => lpad(k, 5)); write(o, x)
     return
@@ -73,7 +78,8 @@ end
 @inline _tr_mdg(s, i::Integer, m::Float32)::Float32 = (dbg_any(s) && _tr_misdgf(s, Int(i), m); m)
 function _tr_misdgf(s, i::Int, m::Float32)
     (_tr_mis(s) && dbg(s, "MISDGF")) || return
-    ic = dbg_icyc(s); t = s.trees
+    ic = dbg_icyc(s); t = s.trees; q = get(_mrep(s).e, :mdg_hold, nothing)
+    q === nothing || return push!(get!(() -> Float32[], q::Dict{Int,Vector{Float32}}, i), m)
     rpt(s, "(' Begin MISDGF: Cycle = ',I5)", ic)
     rpt(s, "(' End MISDGF: Cycle, Tree record, IMIST, SPC, MISDGF = ',I5,I7,I3,I5,F6.2)", ic, i, t.dmr[i], t.species[i], m)
 end
@@ -82,13 +88,20 @@ end
 function _tr_mishgf(s, i::Int, m::Float32)
     (_tr_mis(s) && dbg(s, "MISHGF")) || return
     _mrep(s).e[:tr_mishgf_i] = i
-    dbg(s, "HTGF") ? _tr_mishgf1(s, i, m) : push!(get!(() -> Tuple{Int,Float32}[], _mrep(s).e, :tr_mishgf_l)::Vector{Tuple{Int,Float32}}, (i, m))
+    dbg(s, "HTGF") && !(s.variant isa OregonCoast) ? _tr_mishgf1(s, i, m) : push!(get!(() -> Tuple{Int,Float32}[], _mrep(s).e, :tr_mishgf_l)::Vector{Tuple{Int,Float32}}, (i, m))
     return
 end
 function _tr_mishgf1(s, i::Int, m::Float32)
     ic = dbg_icyc(s); t = s.trees; e = _mrep(s).e
     rpt(s, "(' Begin MISHGF: Cycle = ',I5,' MISCYC = ',L)", ic, get(e, :tr_mishgf, -1) == ic); e[:tr_mishgf] = ic
     rpt(s, "(' End MISHGF: Cycle, Tree record, IMIST, SPC, MISHGF = ',I5,I7,I3,I5,F6.2)", ic, i, t.dmr[i], t.species[i], m)
+end
+"OC grows its records in one loop of DGDRIV: the lines of record `i`, kept there, behind its lines of HTGF (oc/htgf.f:266)."
+function _tr_mishgf_of!(s, i::Int)
+    l = get(_mrep(s).e, :tr_mishgf_l, nothing); l === nothing && return
+    k = findfirst(x -> x[1] == i, l::Vector{Tuple{Int,Float32}}); k === nothing && return
+    _tr_mishgf1(s, l[k]...); deleteat!(l, k)
+    return
 end
 "A record whose increment is 0 reaches MISHGF as well (ut/htgf.f and tt/htgf.f label 201, cr/htgf.f label 161)."
 function _tr_mishgf0(s, i::Int)

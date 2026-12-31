@@ -43,7 +43,6 @@ CI's /PLOT/ ITYPE = NIHMAP(ICINDX) (ci/habtyp.f:83-88; `habitat_input` holds ICI
 """
 function ci_itype(p::PlotData, itype3::Bool)::Int
     itype3 && return 3
-    p.ci_itype > 0 && return Int(p.ci_itype)
     ic = Int(p.habitat_input)
     return (1 <= ic <= 130) ? Int(CI_NIHMAP[ic]) : 1
 end
@@ -152,9 +151,6 @@ function ci_site_index_setup!(s::StandState)
     # no / unresolved habitat ⇒ ci/grinit.f:202-203 ICINDX=21, ITYPE=4 (habitat 260 — "HABITAT TYPE MAPPED TO 260").
     icindx, itype = ci_habtyp(kodtyp)
     (icindx < 1 || icindx > 130) && (icindx = 21)
-    if s.control.ev_x.setsite_hab > 0                     # `_setsite_card_index!`: ICINDX is the card's, ITYPE stays the stand's
-        p.ci_itype = Int32(itype); icindx = Int(s.control.ev_x.setsite_hab)
-    end
     p.habitat_input = Int32(icindx)                       # DG reads ICHBCL(ICINDX) ← stash ICINDX here
     ci_sitset!(s, icindx, ifor)
     # The CRATET 50-yr-base site adjust (ci_cratet_site_adjust!) runs from setup_growth! (CRATET time, NOTRE-expanded PROB).

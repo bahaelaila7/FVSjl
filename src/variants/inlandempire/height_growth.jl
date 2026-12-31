@@ -169,11 +169,10 @@ function ie_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
     @inbounds for i in 1:nlive
         t.tpa[i] <= 0.0f0 && continue
         sp = Int(t.species[i])
-        u = nlive + 2i - 1
         if sp == 15 || sp == 16
-            # PI/JU (ie/htgf.f:155-157 GO TO 30): HTG(ITFN)/HTG(ITFN+1) are never written, so REGENT's blend and TRIPLE
-            # read what the slots held — TREDEL's leftover HTG, 0 for a slot never used.
-            htgU[i] = t.stale_htg[u]; htgL[i] = t.stale_htg[u + 1]; htg_copy[i] = true
+            # PI/JU (ie/htgf.f:155-157 GO TO 30): REGENT gives the height growth; HTGF leaves HTG(I) = 0, and here the copies too (FVS
+            # does not set them: docs/patches/ie_em_htgf_juniper_copies.patch).
+            htgU[i] = 0f0; htgL[i] = 0f0; htg_copy[i] = true
             continue
         end
         # NI-section only (htgf.f: sp13/17-22 → TEMHTG copies, htgf_triple_cap!).
@@ -187,9 +186,9 @@ function ie_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
         xht = active_multiplier(ctl, :htg, sp, cur_year)
         cap = ctl.sp_size_cap[sp, 4]
         # :321-324 / :337-339 (the lower copy scales before its floor), each capped (:328-331 / :343-346) against
-        # HT(ITFN) — the copy's future slot, stale until TRIPLE writes it
-        htgU[i] = htgf_cap(ni_copy_htg(dgU[i], con, hdgcof, IE_HTBIAS, scale, xht, true), t.stale_ht[u], cap)
-        htgL[i] = htgf_cap(ni_copy_htg(dgL[i], con, hdgcof, IE_HTBIAS, scale, xht, false), t.stale_ht[u + 1], cap)
+        # the height of its record (FVS reads HT(ITFN), not written yet: docs/patches/htgf_size_cap_copies.patch)
+        htgU[i] = htgf_cap(ni_copy_htg(dgU[i], con, hdgcof, IE_HTBIAS, scale, xht, true), t.height[i], cap)
+        htgL[i] = htgf_cap(ni_copy_htg(dgL[i], con, hdgcof, IE_HTBIAS, scale, xht, false), t.height[i], cap)
         htg_copy[i] = true
     end
     return s

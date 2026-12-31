@@ -449,7 +449,7 @@ function _nvb_board(d::Float32, h::Float32, vtotib::Float32, stump::Float32, bft
     vob, aob, bob, rat = ob
     ht2 = stump; vol2 = 0f0
     @inbounds for i in 1:numseg
-        ht2 += _NVB_R3_TRIM + loglen[i]
+        ht2 = ht2 + _NVB_R3_TRIM + loglen[i]
         dibs = _nint(_nvb_diaatht(vob, aob, bob, h, ht2) * rat)
         # nsvb.f:1176-1181 NVB_CalcLOGVOL: COR='Y' → LOGV·10 (decimal-C); COR='N' → ANINT(LOGV)
         logv = _scrib(dibs, loglen[i], cor)
@@ -472,7 +472,7 @@ function _nvb_board(d::Float32, h::Float32, vtotib::Float32, stump::Float32, bft
     loglt, nt = _nvb_segmnt(opt, _NVB_R3_EVOD, lmt, _NVB_R3_MAXLEN, minlen, _NVB_R3_TRIM, nt)
     numseg + nt > 20 && return vol2
     @inbounds for i in 1:nt
-        ht2 += _NVB_R3_TRIM + loglt[i]
+        ht2 = ht2 + _NVB_R3_TRIM + loglt[i]
         dibs = _nint(_nvb_diaatht(vob, aob, bob, h, ht2) * rat)
         logv = _scrib(dibs, loglt[i], cor)
         push!(logs, (Float32(dibs), cor == 'Y' ? logv * 10f0 : Float32(round(logv, RoundNearestTiesAway))))

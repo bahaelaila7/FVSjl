@@ -408,7 +408,8 @@ function bmcwin!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
         c.cw_iyr1 = iyr
         if _wwpb_gpget2!(c.cw_prms, p.gp, 305, c.cw_iyr1, 7)   # :108 (NPRMS 4, MAXPRM 7 into PRMS(4))
             c.cw_iyr2 = c.cw_iyr1 + trunc(Int, c.cw_prms[1]) - 1
-            c.cw_mwinht = c.cw_prms[2]; c.cw_thresh = c.cw_prms[3]; c.cw_crash = c.cw_prms[4]
+            c.cw_mwinht = trunc(c.cw_prms[2]);                   # MWINHT is not declared in bmcwin.f: INTEGER
+             c.cw_thresh = c.cw_prms[3]; c.cw_crash = c.cw_prms[4]
             _bmt(c, "(/' BMCWIN: MICYC=', I5,' IYR1=',I5,' IYR2=',I5,' CRASH=',F7.4,' THRESH=',F7.4)", c.micyc, c.cw_iyr1, c.cw_iyr2, c.cw_prms[4], c.cw_prms[3])
             c.cw_iyr2 = _wwpb_refile!(c, c.cw_prms, 4, c.cw_iyr2, 305; tr = _BM_NEXT("IN BMCWIN:  WINDTHROW HAS BEEN"; e = "DURATION WILL BE ',F5.0,' NEW IYR2="))
         end
@@ -1520,7 +1521,7 @@ function bmfire!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
     end
     for iag in 1:5                                                   # DO 100 (SMALL/LARGE never reset)
         c.fi_small = c.fi_small + st.ddwp[1, iag]
-        c.fi_large = c.fi_large + st.ddwp[2, iag]
+        c.fi_large = trunc(c.fi_large + st.ddwp[2, iag])               # LARGE is not declared in bmfire.f: INTEGER, cut off at each addition
     end
     small = c.fi_small; large = c.fi_large
     fmd = st.habtyp <= 0 ? 8 : st.habtyp < 400 ? 9 : 8

@@ -1,0 +1,26 @@
+--- a/canada/on/dgf.f
++++ b/canada/on/dgf.f
+@@ -54,6 +54,7 @@
+       REAL BBAL(MAXEQ), BHT(MAXEQ), BSI(MAXEQ), BBA(MAXEQ)
+       REAL BDBHQ(MAXEQ), BAGS(MAXEQ), B95(MAXEQ)
+       REAL BARK,D,SI,DELD,DGLN,DIAGR,DDS
++      REAL TBARK(MAXTRE)
+       REAL DBHM,SIM,BAM,QMDM,BALM,HTM
+       REAL AGSBAM,X,A1,A2,BAM2,BAM3,BB
+       REAL PHWBAM
+@@ -362,6 +363,7 @@
+           BARK=BRATIO(ISPC,D,HT(I))
+           DIAGR=(D-DIAM(I))*BARK
+           TEMD(I) = DIAGR
++          TBARK(I) = BARK
+ 
+ C     FINAL ASSIGNMENT OF DDS AND WK2() IS NOW DONE AT THE END, TO ALLOW
+ C     FOR MODIFICATION OF DIAMETER GROWTH PREDCITION (DIAGR) FOR THE HYBRID
+@@ -549,6 +551,7 @@
+         DO 304 I3=I1,I2
+           I=IND1(I3)
+           DIAGR = TEMD(I)
++          BARK = TBARK(I)
+           IF(DEBUG)
+      &      WRITE(JOSTND,*)' I,DIAM,DIAGR,BARK= ',
+      &      I,DIAM(I),DIAGR,BARK

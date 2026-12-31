@@ -116,7 +116,7 @@ function crown_ratio_update!(s::StandState, ::EasternMontana; fint::Float32 = 10
     p, t = s.plot, s.trees
     if t.n == 0
         # em/crown.f:138 IF((ITRN.LE.0).AND.(IREC2.LT.MAXTP1)) GO TO 74: an all-dead inventory still dubs the dead records' crowns.
-        lstart && _em_dead_crown_dub!(s, p.basal_area, _em_rmai(s), s.control.dg_sd)
+        lstart && _em_dead_crown_dub!(s, p.basal_area, p.mai_adj, s.control.dg_sd)
         return s
     end
     itype = con_itype(p); it = (1 <= itype <= 30) ? itype : 1   # CRCONS (em/crown.f:678), RCON-time
@@ -131,7 +131,7 @@ function crown_ratio_update!(s::StandState, ::EasternMontana; fint::Float32 = 10
     ba_a = s.calib.bark_a; ba_b = s.calib.bark_b
     P = EM_CRPARM
     sdiac = crown_sdi                                  # SDIAC (pre-growth Reineke SDI) for RELSDI
-    rmai_v = _em_rmai(s)                                # DUBSCR RMAI (em/maical.f)
+    rmai_v = p.mai_adj                                # DUBSCR RMAI (em/maical.f)
     # crown.f ISORT: whole-stand descending-DBH rank on the CURRENT DBH (grown at cycling, as-read
     # at LSTART) — shared crown_isort, see crown_init.jl.
     isort = crown_isort(s; lstart = lstart)

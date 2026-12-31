@@ -22,7 +22,8 @@ exists, or is absent. Cases:
              Stand 2 has no FFE (no FMMAIN EVTSTV retry): a thin-year CutList snapshot is first seen in EVMON phase 2.
     python3 make_goldens.py [/path/to/oracles [/path/to/FVSsn_rvalfix]]
 Writes <case>.snap: one line per snapshot table, `<name>\\t<rows>` (each row's columns '|'-joined, NULL as 'NULL', rows
-sorted and ' ; '-joined). test/integration/test_dbs_timing.jl dumps FVSjl's output DB alike and compares."""
+sorted and ' ; '-joined). test/integration/test_dbs_timing.jl dumps FVSjl's output DB alike and compares.
+sn_pct is a value of the repaired reference (test/harness/sweep/reference; dbsprssql_event_monitor_names)."""
 import os, shutil, sqlite3, subprocess, sys, tempfile
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))

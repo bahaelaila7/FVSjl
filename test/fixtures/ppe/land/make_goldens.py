@@ -4,10 +4,12 @@
 EC cases: FVSppe, the East Cascades program of 2014 (last source with PPE, parent of commit bc6e2377), built privately with three
 repairs: EVALSO gets LKECHO (evtact.f), PPAUSE writes what PPEGET reads (ppause.f), fmpphv.f is back. v_<variant>_* : the programs of the
 other variants, FVSpp<variant>, from the same tree. q8b restores the run that q8 pauses, so it runs in the same directory.
+PPE_PROGRAMS=<folder>: other programs, with the same names; the goldens are those of the programs with the corrections of docs/patches that concern landscape runs
+(opexpn_iseqdn, evtact_branch_weight, ppevmi_growth_period, unapplied_ppevmi_option_pointers), test/harness/sweep/landscape.py, and with SDICAL adding the trees in the order of today's FVS (vbase/sdical.f, IND1), which changes one digit in x.
 c1 has CHEAPO and CALBSTAT cards, c1.f13 is their file; c2 has them on unit 17. q6 and q7 are the same key file; q7 also has the program that sends activities back (tools2).
 """
 import glob,os,shutil,subprocess,sys
-H=os.path.dirname(os.path.abspath(__file__)); W=os.environ.get('PPEGOLD','/workspace/.postswap/ppe1227/gold'); P='/workspace/.fvsup/tmp/ppe1227'
+H=os.path.dirname(os.path.abspath(__file__)); W=os.environ.get('PPEGOLD','/workspace/.postswap/ppe1227/gold'); P=os.environ.get('PPE_PROGRAMS','/workspace/.fvsup/tmp/ppe1227')
 cases=sys.argv[1:] or sorted(os.path.basename(f)[:-4] for f in glob.glob(H+'/*.key'))
 for c in cases:
     w=f'{W}/{c}'; v=c.split('_')[1] if c.startswith('v_') else ''

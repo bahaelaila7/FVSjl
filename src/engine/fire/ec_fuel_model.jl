@@ -11,13 +11,8 @@
 # 5-yr post-activity fuel jump (`_ffe_afwt!`). Resolved by `_fmdyn` over EC's 13-model
 # XPTS (identical to WC's). Values verbatim from ec/fmcfmd.f + ec/fmcba.f (MAPDRY via ec_moist).
 #
-# NOTE on QMD (ec/fmcfmd.f:171-176): the Fortran loop `DO J=1,ITRN ... FMPROB(I)*DBH(I)*DBH(I)` indexes the
-# leftover `I` (=ICLSS+1=14 after the EQWT-init loop), NOT `J` — record 14's FMPROB·D² added ITRN times, so QMD is
-# (to Float32 accumulation) DBH(14). Ported as written (FVSec_up 15279268010497 SIMFIRE 2020: the intended stand QMD
-# put 6% on model 8, live burned model 5 alone ⇒ 2030 BA 8 vs 7; all 63 EC SIMFIRE digs closed). jl's record order is
-# FVS's; with ITRN < 14 slot 14 is beyond the live list but still holds what was last stored there (COMMON arrays):
-# FMPROB(14) from the last FMSDIT/FMMAIN/FMCMPR that reached it (TreeList.fm_prob, FMTDEL copies), DBH(14) from the
-# TREDEL that vacated it (TreeList.stale_dbh; TREMOV swaps) — 0 only for a slot never used (fminit.f:947, .bss).
+# QMD (ec/fmcfmd.f:171-176) is that of the stand. Stock FVS uses the index I in the loop over J, which is 14 after the loop before, so its QMD is
+# the diameter of record 14: docs/patches/ec_fmcfmd_qmd.patch.
 # =============================================================================
 
 # ec/fmcfmd.f cover-metagroup enums (PARAMETER block, fmcfmd.f:69-95).
@@ -44,14 +39,8 @@ function ec_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     stndba = 0f0
     @inbounds for sp in 1:nsp; stndba += fmtba[sp]; end
 
-    # QMD (ec/fmcfmd.f:171-176): `DO J=1,ITRN; X1=X1+FMPROB(I)*DBH(I)*DBH(I); Y1=Y1+FMPROB(I)` indexes the
-    # leftover I = ICLSS+1 = 14 of the EQWT-init DO loop (fmcfmd.f:163-165), not J — record 14 added ITRN times.
-    # ITRN < 14: FMPROB(14)/DBH(14) are the slot's leftovers (fm_prob: last FFE store; stale_dbh: TREDEL's swap).
-    x1 = 0f0; y1 = 0f0
-    p14, d14 = t.n >= 14 ? (t.tpa[14], t.dbh[14]) : (t.fm_prob[14], t.stale_dbh[14])
-    @inbounds for _ in 1:t.n
-        x1 += p14 * d14 * d14; y1 += p14
-    end
+    x1 = 0f0; y1 = 0f0                                         # QMD, ec/fmcfmd.f:171-176
+    @inbounds for j in 1:t.n; x1 += t.tpa[j] * t.dbh[j] * t.dbh[j]; y1 += t.tpa[j]; end
     qmd = y1 > 0f0 ? sqrt(x1 / y1) : 0f0
 
     # FMSSTAGE structure class → LSNGL (ec/fmcfmd.f:188-198): 0,1,2,5 single-stratum; 3,4,6 multi.

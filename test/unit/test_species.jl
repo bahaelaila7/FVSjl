@@ -33,6 +33,8 @@ end
     @test resolve_species("131", v, sp, co)   == (Int32(13), Int32(2))
     # SPCTRN crosswalk: "BF" (balsam fir, not an SN species) → SN target FR → idx 1
     @test resolve_species("BF", v, sp, co)[1]    == Int32(1)
+    # the FIA code without its leading zero
+    @test resolve_species("10", v, sp, co)    == (Int32(1), Int32(2))
     # PLANTS "2TREE" → SN target OT → idx 90 (catch-all other)
     @test resolve_species("2TREE", v, sp, co)[1] == Int32(90)
     # blank code → OT
@@ -107,6 +109,11 @@ end
             idx = resolve_species(code, var, sp, co)[1]
             @test strip(sp.alpha[idx]) == exp
         end
+    end
+    # a blank code is OT in the metric variants too, not the first species without an FIA code
+    for v in (FVSjl.Ontario(), FVSjl.BritishColumbia())
+        s = StandState(v); init_blockdata!(s, s.variant); r(c) = resolve_species(c, s.variant, s.species, s.coef)
+        @test r("") == r("OT") == ((v isa FVSjl.Ontario ? Int32(49) : Int32(14)), Int32(1))
     end
     # every western variant ships the full 442-row table (empties/subsets are the bug)
     for v in (FVSjl.BlueMountains(), FVSjl.CentralCalifornia(), FVSjl.CentralIdaho(),

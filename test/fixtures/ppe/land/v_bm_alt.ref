@@ -1,0 +1,2164 @@
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+                                      PARALLEL PROCESSING EXTENSION -- VERSION 1.0
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: e.key
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+ STARTYR    MASTER STARTING YEAR= 1990
+
+ MSTRINT    ALL MASTER CYCLES;  PERIOD LENGTH=  5
+
+ MSTRCYCS   NUMBER OF MASTER CYCLES=  4
+
+ CMUNIT     STANDS WITH THE SAME MANAGEMENT IDENTIFICATIONS ARE SELECTED AS A UNIT.
+
+ NBDENEFF   THE GROWTH OF EACH STAND IS PARTILY DEPENDENT ON THE STAND DENSITY OF IT'S NEIGHBORS.
+            CALCULATIONS ASSUME ALL STANDS ARE HEXAGONS OF    0.5 ACRES.
+            THE "EXACT" OPTION HAS BEEN TURNED OFF.
+
+ RDACCESS   READ THE ROAD DISTANCE FILE FROM DATA SET REFERENCE NUMBER =   15
+            DISTANCES ARE SCALED BY  0.100000E+01
+                4 STAND LOCATION RECORDS WERE READ.
+
+ MSPOLICY   DEFINE MULTISTAND TREATMENT POLICY 1.   REPORTS WILL BE GENERATED FOR THIS POLICY.
+            MACHINE READABLE OUTPUT WILL BE WRITTEN TO DATA SET REFERENCE NUMBER   7
+
+           MSPLABEL= ALL
+           TARGET= 150
+           PRIORITY= 10-RDACCESS
+           CREDIT= BBA-ABA
+
+END
+
+ ADDSTAND   ADD ONE STAND TO THE DATA BASE.
+
+STDIDENT
+           STAND ID= STAND1                                                case
+
+MGMTID
+           MANAGEMENT ID= U1
+
+NOAUTOES   TALLIES AND INGROWTH WILL NOT BE ADDED AUTOMATICALLY.
+           NO SPROUTING WILL BE SIMULATED.
+
+NOTRIPLE
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     0; NON-STOCKABLE PLOTS=    11; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+           SEE "OPTIONS SELECTED BY DEFAULT" FOR FINAL DESIGN VALUES.
+
+           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS CWG113
+
+STDINFO    FOREST-LOCATION CODE=     616; HABITAT TYPE= 79; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0; REFERENCE CODE=
+
+INVYEAR    INVENTORY YEAR= 1990
+
+SDIMAX
+
+           MAXIMUM PERMISSABLE STAND DENSITY INDEX WILL BE CHANGED FOR ALL SPECIES ; MAX SDI=  600.
+           PERCENT OF MAX SDI TO INVOKE DENSITY RELATED MORTALITY= 55.0; PERCENT OF MAX SDI WHERE STAND REACHES MAX DENSITY= 85.0
+
+NUMCYCLE   NUMBER OF CYCLES=  4
+
+SPLABEL    STAND POLICY LABEL SET:
+           ALL
+
+IF         MINIMUM DELAY TIME BETWEEN RESPONSES TO THE EVENT =     1
+
+           CYCLE EQ 1
+
+THEN       ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINBBA    DATE/CYCLE=    1; RESIDUAL=   60.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ALSOTRY    ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINATA    DATE/CYCLE=    1; RESIDUAL=   90.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ALSOTRY    ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINBBA    DATE/CYCLE=    1; RESIDUAL=   40.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ENDIF      ACTIVITIES WHICH FOLLOW WILL BE SCHEDULED.
+
+TREEFMT
+          (T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,
+          T52,I2,T66,5I1,T54,7I1,T75,F3.0)
+
+TREEDATA   DATA SET REFERENCE NUMBER=  2
+
+ECHOSUM    SUMMARY OUTPUT WILL BE WRITTEN TO FILE REFERENCED BY NUMBER  4
+
+PROCESS    PROCESS THE STAND.
+
+********   FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.
+                            PLOT COUNT=  11; NONSTOCKABLE COUNT=   1
+
+********   FVS35 WARNING:  THE NUMBER OF NONSTOCKABLE PLOTS EQUALS THE TOTAL NUMBER OF PLOTS.
+                            NUMBER OF NONSTOCKABLE PLOTS SET TO ZERO.
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=    11; NON-STOCKABLE PLOTS=    11; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+STDINFO    FOREST-LOCATION CODE=     616; HABITAT TYPE= 79; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0;  REFERENCE CODE=
+
+SPECIES      WP      WL      DF      GF      MH      WJ      LP      ES      AF      PP
+SDI MAX     600.    600.    600.    600.    600.    600.    600.    600.    600.    600.
+
+SPECIES      WB      LM      PY      YC      AS      CW      OS      OH
+SDI MAX     600.    600.    600.    600.    600.    600.    600.    600.
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT
+------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- ------- ---------- ----------
+  WP    616BEHW119 616BEHW119   WL    616BEHW073 616BEHW073   DF    I11FW2W202 I11FW2W202   GF    I11FW2W017 I11FW2W017
+  MH    616BEHW264 616BEHW264   WJ    616BEHW064 616BEHW064   LP    616BEHW108 616BEHW108   ES    616BEHW093 616BEHW093
+  AF    616BEHW019 616BEHW019   PP    I11FW2W122 I11FW2W122   WB    616BEHW101 616BEHW101   LM    616BEHW113 616BEHW113
+  PY    616BEHW231 616BEHW231   YC    616BEHW042 616BEHW042   AS    616BEHW746 616BEHW746   CW    616BEHW747 616BEHW747
+  OS    616BEHW298 616BEHW298   OH    616BEHW998 616BEHW998
+
+SITECODE   SITE INDEX INFORMATION:
+            WP=   58.;  WL=   59.;  DF=   56.;  GF=   52.;  MH=   24.;  WJ=   10.;  LP=   76.;  ES=   80.; AF=   80.
+            PP=   80.;  WB=   26.;  LM=   24.;  PY=   80.;  YC=   80.;  AS=   35.;  CW=   80.;  OS=   80.; OH=   80.
+           SITE SPECIES=PP CODE=   10
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=     105;   2=     101;   3=     102;   4=     103;   5=     104;   6=     106;   7=     107;   8=     108;   9=     109
+ 10=     110;  11=     111
+
+********   WARNING:  3 ACTIVITY GROUP(S) HAD NO LABEL AND WERE ASSIGNED THE STAND POLICY LABEL SET.
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+                                                     ACTIVITY SCHEDULE
+
+STAND ID= STAND1                        MGMT ID= U1                          case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  PARAMETERS:
+-----  ----  ---------  --------  ----  ------------------------------------------------------------------------------------------
+
+   1   1990
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+CALIBRATION STATISTICS:
+
+
+                                                 LP    DF    PP    WL    ES
+                                                ----  ----  ----  ----  ----
+
+NUMBER OF RECORDS PER SPECIES                      5     8     6     6     4
+
+NUMBER OF RECORDS CODED AS RECENT MORTALITY        1     0     0     0     0
+
+NUMBER OF RECORDS WITH MISSING HEIGHTS             1     0     0     0     0
+
+NUMBER OF RECORDS WITH BROKEN OR DEAD TOPS         0     1     1     0     0
+
+NUMBER OF RECORDS WITH MISSING CROWN RATIOS        0     0     0     0     0
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE DIAMETER INCREMENT MODEL                       3     4     4     5     2
+
+RATIO OF STANDARD ERRORS
+(INPUT DBH GROWTH DATA : MODEL)                 1.00  1.00  1.00  1.64  1.00
+
+WEIGHT GIVEN TO THE INPUT GROWTH DATA WHEN
+DBH GROWTH MODEL SCALE FACTORS WERE COMPUTED    0.00  0.00  0.00  0.50  0.00
+
+INITIAL SCALE FACTORS FOR THE
+DBH INCREMENT MODEL                             1.00  1.00  1.00  1.03  1.00
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE SMALL TREE HEIGHT INCREMENT MODEL             0     3     0     0     1
+
+INITIAL SCALE FACTORS FOR THE SMALL TREE
+HEIGHT INCREMENT MODEL                          1.00  1.00  1.00  1.00  1.00
+
+NUMBER OF RECORDS WITH MISTLETOE                   4     8     5     6     4
+
+
+ SUMMARY UP TO MASTER STARTING YEAR:
+
+STAND ID: STAND1                        MGMT ID: U1                          case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  63  5.1  1610  1073  5474     0     0     0     0  77  184  97  63  5.1       0    0     0     0.0 321 23
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+                                      PARALLEL PROCESSING EXTENSION -- VERSION 1.0
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: e.key
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+ ADDSTAND   ADD ONE STAND TO THE DATA BASE.
+
+REWIND     DATA SET REFERENCE NUMBER=  2
+
+STDIDENT
+           STAND ID= STAND2                                                case
+
+MGMTID
+           MANAGEMENT ID= U1
+
+NOAUTOES   TALLIES AND INGROWTH WILL NOT BE ADDED AUTOMATICALLY.
+           NO SPROUTING WILL BE SIMULATED.
+
+NOTRIPLE
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     0; NON-STOCKABLE PLOTS=     8; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+           SEE "OPTIONS SELECTED BY DEFAULT" FOR FINAL DESIGN VALUES.
+
+           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS CWG113
+
+STDINFO    FOREST-LOCATION CODE=     616; HABITAT TYPE= 79; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0; REFERENCE CODE=
+
+INVYEAR    INVENTORY YEAR= 1990
+
+SDIMAX
+
+           MAXIMUM PERMISSABLE STAND DENSITY INDEX WILL BE CHANGED FOR ALL SPECIES ; MAX SDI=  600.
+           PERCENT OF MAX SDI TO INVOKE DENSITY RELATED MORTALITY= 55.0; PERCENT OF MAX SDI WHERE STAND REACHES MAX DENSITY= 85.0
+
+NUMCYCLE   NUMBER OF CYCLES=  4
+
+SPLABEL    STAND POLICY LABEL SET:
+           ALL
+
+IF         MINIMUM DELAY TIME BETWEEN RESPONSES TO THE EVENT =     1
+
+           CYCLE EQ 1
+
+THEN       ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINBBA    DATE/CYCLE=    1; RESIDUAL=   60.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ALSOTRY    ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINATA    DATE/CYCLE=    1; RESIDUAL=   90.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ALSOTRY    ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINBBA    DATE/CYCLE=    1; RESIDUAL=   40.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ENDIF      ACTIVITIES WHICH FOLLOW WILL BE SCHEDULED.
+
+TREEFMT
+          (T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,
+          T52,I2,T66,5I1,T54,7I1,T75,F3.0)
+
+TREEDATA   DATA SET REFERENCE NUMBER=  2
+
+ECHOSUM    SUMMARY OUTPUT WILL BE WRITTEN TO FILE REFERENCED BY NUMBER  4
+
+PROCESS    PROCESS THE STAND.
+
+********   FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.
+                            PLOT COUNT=  11; NONSTOCKABLE COUNT=   1
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=    11; NON-STOCKABLE PLOTS=     8; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  0.273
+           STAND ATTRIBUTES ARE CALCULATED PER ACRE OF STOCKABLE AREA.  STAND STATISTICS
+           IN SUMMARY TABLE ARE MULTIPLIED BY 0.273 TO INCLUDE TOTAL STAND AREA.
+
+STDINFO    FOREST-LOCATION CODE=     616; HABITAT TYPE= 79; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0;  REFERENCE CODE=
+
+SPECIES      WP      WL      DF      GF      MH      WJ      LP      ES      AF      PP
+SDI MAX     600.    600.    600.    600.    600.    600.    600.    600.    600.    600.
+
+SPECIES      WB      LM      PY      YC      AS      CW      OS      OH
+SDI MAX     600.    600.    600.    600.    600.    600.    600.    600.
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT
+------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- ------- ---------- ----------
+  WP    616BEHW119 616BEHW119   WL    616BEHW073 616BEHW073   DF    I11FW2W202 I11FW2W202   GF    I11FW2W017 I11FW2W017
+  MH    616BEHW264 616BEHW264   WJ    616BEHW064 616BEHW064   LP    616BEHW108 616BEHW108   ES    616BEHW093 616BEHW093
+  AF    616BEHW019 616BEHW019   PP    I11FW2W122 I11FW2W122   WB    616BEHW101 616BEHW101   LM    616BEHW113 616BEHW113
+  PY    616BEHW231 616BEHW231   YC    616BEHW042 616BEHW042   AS    616BEHW746 616BEHW746   CW    616BEHW747 616BEHW747
+  OS    616BEHW298 616BEHW298   OH    616BEHW998 616BEHW998
+
+SITECODE   SITE INDEX INFORMATION:
+            WP=   58.;  WL=   59.;  DF=   56.;  GF=   52.;  MH=   24.;  WJ=   10.;  LP=   76.;  ES=   80.; AF=   80.
+            PP=   80.;  WB=   26.;  LM=   24.;  PY=   80.;  YC=   80.;  AS=   35.;  CW=   80.;  OS=   80.; OH=   80.
+           SITE SPECIES=PP CODE=   10
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=     105;   2=     101;   3=     102;   4=     103;   5=     104;   6=     106;   7=     107;   8=     108;   9=     109
+ 10=     110;  11=     111
+
+********   WARNING:  3 ACTIVITY GROUP(S) HAD NO LABEL AND WERE ASSIGNED THE STAND POLICY LABEL SET.
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+                                                     ACTIVITY SCHEDULE
+
+STAND ID= STAND2                        MGMT ID= U1                          case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  PARAMETERS:
+-----  ----  ---------  --------  ----  ------------------------------------------------------------------------------------------
+
+   1   1990
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+CALIBRATION STATISTICS:
+
+
+                                                 LP    DF    PP    WL    ES
+                                                ----  ----  ----  ----  ----
+
+NUMBER OF RECORDS PER SPECIES                      5     8     6     6     4
+
+NUMBER OF RECORDS CODED AS RECENT MORTALITY        1     0     0     0     0
+
+NUMBER OF RECORDS WITH MISSING HEIGHTS             1     0     0     0     0
+
+NUMBER OF RECORDS WITH BROKEN OR DEAD TOPS         0     1     1     0     0
+
+NUMBER OF RECORDS WITH MISSING CROWN RATIOS        0     0     0     0     0
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE DIAMETER INCREMENT MODEL                       3     4     4     5     2
+
+RATIO OF STANDARD ERRORS
+(INPUT DBH GROWTH DATA : MODEL)                 1.00  1.00  1.00  1.78  1.00
+
+WEIGHT GIVEN TO THE INPUT GROWTH DATA WHEN
+DBH GROWTH MODEL SCALE FACTORS WERE COMPUTED    0.00  0.00  0.00  0.87  0.00
+
+INITIAL SCALE FACTORS FOR THE
+DBH INCREMENT MODEL                             1.00  1.00  1.00  1.52  1.00
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE SMALL TREE HEIGHT INCREMENT MODEL             0     3     0     0     1
+
+INITIAL SCALE FACTORS FOR THE SMALL TREE
+HEIGHT INCREMENT MODEL                          1.00  1.00  1.00  1.00  1.00
+
+NUMBER OF RECORDS WITH MISTLETOE                   4     8     5     6     4
+
+***************
+***************
+WARNING: INITIAL STAND STOCKING OF   1965.5 TREES/ACRE IS MORE THAN 5% ABOVE THE UPPER LIMIT OF   1481.8 TREES/ACRE.
+         UPPER LIMIT IS BASED ON A SDI MAXIMUM OF      600.0 AND AN UPPER BOUND OF  85.0 PERCENT OF MAXIMUM.
+         MAXIMUM SDI BEING RESET TO     796.2 FOR FURTHER PROCESSING.
+***************
+***************
+
+
+
+
+ SUMMARY UP TO MASTER STARTING YEAR:
+
+STAND ID: STAND2                        MGMT ID: U1                          case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  69  5.1  1610  1073  5474     0     0     0     0  77  184  97  69  5.1       0    0     0     0.0 321 21
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+                                      PARALLEL PROCESSING EXTENSION -- VERSION 1.0
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: e.key
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+ ADDSTAND   ADD ONE STAND TO THE DATA BASE.
+
+REWIND     DATA SET REFERENCE NUMBER=  2
+
+STDIDENT
+           STAND ID= STAND3                                                case
+
+MGMTID
+           MANAGEMENT ID= U2
+
+NOAUTOES   TALLIES AND INGROWTH WILL NOT BE ADDED AUTOMATICALLY.
+           NO SPROUTING WILL BE SIMULATED.
+
+NOTRIPLE
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     0; NON-STOCKABLE PLOTS=    14; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+           SEE "OPTIONS SELECTED BY DEFAULT" FOR FINAL DESIGN VALUES.
+
+           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS CWG113
+
+STDINFO    FOREST-LOCATION CODE=     616; HABITAT TYPE= 79; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0; REFERENCE CODE=
+
+INVYEAR    INVENTORY YEAR= 1990
+
+SDIMAX
+
+           MAXIMUM PERMISSABLE STAND DENSITY INDEX WILL BE CHANGED FOR ALL SPECIES ; MAX SDI=  600.
+           PERCENT OF MAX SDI TO INVOKE DENSITY RELATED MORTALITY= 55.0; PERCENT OF MAX SDI WHERE STAND REACHES MAX DENSITY= 85.0
+
+NUMCYCLE   NUMBER OF CYCLES=  4
+
+SPLABEL    STAND POLICY LABEL SET:
+           ALL
+
+IF         MINIMUM DELAY TIME BETWEEN RESPONSES TO THE EVENT =     1
+
+           CYCLE EQ 1
+
+THEN       ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINBBA    DATE/CYCLE=    1; RESIDUAL=   60.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ALSOTRY    ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINATA    DATE/CYCLE=    1; RESIDUAL=   90.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ALSOTRY    ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINBBA    DATE/CYCLE=    1; RESIDUAL=   40.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ENDIF      ACTIVITIES WHICH FOLLOW WILL BE SCHEDULED.
+
+TREEFMT
+          (T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,
+          T52,I2,T66,5I1,T54,7I1,T75,F3.0)
+
+TREEDATA   DATA SET REFERENCE NUMBER=  2
+
+ECHOSUM    SUMMARY OUTPUT WILL BE WRITTEN TO FILE REFERENCED BY NUMBER  4
+
+PROCESS    PROCESS THE STAND.
+
+********   FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.
+                            PLOT COUNT=  11; NONSTOCKABLE COUNT=   1
+
+********   FVS35 WARNING:  THE NUMBER OF NONSTOCKABLE PLOTS EQUALS THE TOTAL NUMBER OF PLOTS.
+                            NUMBER OF NONSTOCKABLE PLOTS SET TO ZERO.
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=    11; NON-STOCKABLE PLOTS=    14; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+STDINFO    FOREST-LOCATION CODE=     616; HABITAT TYPE= 79; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0;  REFERENCE CODE=
+
+SPECIES      WP      WL      DF      GF      MH      WJ      LP      ES      AF      PP
+SDI MAX     600.    600.    600.    600.    600.    600.    600.    600.    600.    600.
+
+SPECIES      WB      LM      PY      YC      AS      CW      OS      OH
+SDI MAX     600.    600.    600.    600.    600.    600.    600.    600.
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT
+------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- ------- ---------- ----------
+  WP    616BEHW119 616BEHW119   WL    616BEHW073 616BEHW073   DF    I11FW2W202 I11FW2W202   GF    I11FW2W017 I11FW2W017
+  MH    616BEHW264 616BEHW264   WJ    616BEHW064 616BEHW064   LP    616BEHW108 616BEHW108   ES    616BEHW093 616BEHW093
+  AF    616BEHW019 616BEHW019   PP    I11FW2W122 I11FW2W122   WB    616BEHW101 616BEHW101   LM    616BEHW113 616BEHW113
+  PY    616BEHW231 616BEHW231   YC    616BEHW042 616BEHW042   AS    616BEHW746 616BEHW746   CW    616BEHW747 616BEHW747
+  OS    616BEHW298 616BEHW298   OH    616BEHW998 616BEHW998
+
+SITECODE   SITE INDEX INFORMATION:
+            WP=   58.;  WL=   59.;  DF=   56.;  GF=   52.;  MH=   24.;  WJ=   10.;  LP=   76.;  ES=   80.; AF=   80.
+            PP=   80.;  WB=   26.;  LM=   24.;  PY=   80.;  YC=   80.;  AS=   35.;  CW=   80.;  OS=   80.; OH=   80.
+           SITE SPECIES=PP CODE=   10
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=     105;   2=     101;   3=     102;   4=     103;   5=     104;   6=     106;   7=     107;   8=     108;   9=     109
+ 10=     110;  11=     111
+
+********   WARNING:  3 ACTIVITY GROUP(S) HAD NO LABEL AND WERE ASSIGNED THE STAND POLICY LABEL SET.
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+                                                     ACTIVITY SCHEDULE
+
+STAND ID= STAND3                        MGMT ID= U2                          case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  PARAMETERS:
+-----  ----  ---------  --------  ----  ------------------------------------------------------------------------------------------
+
+   1   1990
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+CALIBRATION STATISTICS:
+
+
+                                                 LP    DF    PP    WL    ES
+                                                ----  ----  ----  ----  ----
+
+NUMBER OF RECORDS PER SPECIES                      5     8     6     6     4
+
+NUMBER OF RECORDS CODED AS RECENT MORTALITY        1     0     0     0     0
+
+NUMBER OF RECORDS WITH MISSING HEIGHTS             1     0     0     0     0
+
+NUMBER OF RECORDS WITH BROKEN OR DEAD TOPS         0     1     1     0     0
+
+NUMBER OF RECORDS WITH MISSING CROWN RATIOS        0     0     0     0     0
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE DIAMETER INCREMENT MODEL                       3     4     4     5     2
+
+RATIO OF STANDARD ERRORS
+(INPUT DBH GROWTH DATA : MODEL)                 1.00  1.00  1.00  1.64  1.00
+
+WEIGHT GIVEN TO THE INPUT GROWTH DATA WHEN
+DBH GROWTH MODEL SCALE FACTORS WERE COMPUTED    0.00  0.00  0.00  0.50  0.00
+
+INITIAL SCALE FACTORS FOR THE
+DBH INCREMENT MODEL                             1.00  1.00  1.00  1.03  1.00
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE SMALL TREE HEIGHT INCREMENT MODEL             0     3     0     0     1
+
+INITIAL SCALE FACTORS FOR THE SMALL TREE
+HEIGHT INCREMENT MODEL                          1.00  1.00  1.00  1.00  1.00
+
+NUMBER OF RECORDS WITH MISTLETOE                   4     8     5     6     4
+
+
+ SUMMARY UP TO MASTER STARTING YEAR:
+
+STAND ID: STAND3                        MGMT ID: U2                          case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  63  5.1  1610  1073  5474     0     0     0     0  77  184  97  63  5.1       0    0     0     0.0 321 23
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+                                      PARALLEL PROCESSING EXTENSION -- VERSION 1.0
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: e.key
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+ ADDSTAND   ADD ONE STAND TO THE DATA BASE.
+
+REWIND     DATA SET REFERENCE NUMBER=  2
+
+STDIDENT
+           STAND ID= STAND4                                                case
+
+MGMTID
+           MANAGEMENT ID= NONE
+
+NOAUTOES   TALLIES AND INGROWTH WILL NOT BE ADDED AUTOMATICALLY.
+           NO SPROUTING WILL BE SIMULATED.
+
+NOTRIPLE
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     0; NON-STOCKABLE PLOTS=     6; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+           SEE "OPTIONS SELECTED BY DEFAULT" FOR FINAL DESIGN VALUES.
+
+           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS CWG113
+
+STDINFO    FOREST-LOCATION CODE=     616; HABITAT TYPE= 79; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0; REFERENCE CODE=
+
+INVYEAR    INVENTORY YEAR= 1990
+
+SDIMAX
+
+           MAXIMUM PERMISSABLE STAND DENSITY INDEX WILL BE CHANGED FOR ALL SPECIES ; MAX SDI=  600.
+           PERCENT OF MAX SDI TO INVOKE DENSITY RELATED MORTALITY= 55.0; PERCENT OF MAX SDI WHERE STAND REACHES MAX DENSITY= 85.0
+
+NUMCYCLE   NUMBER OF CYCLES=  4
+
+SPLABEL    STAND POLICY LABEL SET:
+           ALL
+
+IF         MINIMUM DELAY TIME BETWEEN RESPONSES TO THE EVENT =     1
+
+           CYCLE EQ 1
+
+THEN       ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINBBA    DATE/CYCLE=    1; RESIDUAL=   60.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ALSOTRY    ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINATA    DATE/CYCLE=    1; RESIDUAL=   90.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ALSOTRY    ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINBBA    DATE/CYCLE=    1; RESIDUAL=   40.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ENDIF      ACTIVITIES WHICH FOLLOW WILL BE SCHEDULED.
+
+TREEFMT
+          (T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,
+          T52,I2,T66,5I1,T54,7I1,T75,F3.0)
+
+TREEDATA   DATA SET REFERENCE NUMBER=  2
+
+ECHOSUM    SUMMARY OUTPUT WILL BE WRITTEN TO FILE REFERENCED BY NUMBER  4
+
+PROCESS    PROCESS THE STAND.
+
+********   FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.
+                            PLOT COUNT=  11; NONSTOCKABLE COUNT=   1
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=    11; NON-STOCKABLE PLOTS=     6; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  0.455
+           STAND ATTRIBUTES ARE CALCULATED PER ACRE OF STOCKABLE AREA.  STAND STATISTICS
+           IN SUMMARY TABLE ARE MULTIPLIED BY 0.455 TO INCLUDE TOTAL STAND AREA.
+
+STDINFO    FOREST-LOCATION CODE=     616; HABITAT TYPE= 79; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0;  REFERENCE CODE=
+
+SPECIES      WP      WL      DF      GF      MH      WJ      LP      ES      AF      PP
+SDI MAX     600.    600.    600.    600.    600.    600.    600.    600.    600.    600.
+
+SPECIES      WB      LM      PY      YC      AS      CW      OS      OH
+SDI MAX     600.    600.    600.    600.    600.    600.    600.    600.
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT
+------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- ------- ---------- ----------
+  WP    616BEHW119 616BEHW119   WL    616BEHW073 616BEHW073   DF    I11FW2W202 I11FW2W202   GF    I11FW2W017 I11FW2W017
+  MH    616BEHW264 616BEHW264   WJ    616BEHW064 616BEHW064   LP    616BEHW108 616BEHW108   ES    616BEHW093 616BEHW093
+  AF    616BEHW019 616BEHW019   PP    I11FW2W122 I11FW2W122   WB    616BEHW101 616BEHW101   LM    616BEHW113 616BEHW113
+  PY    616BEHW231 616BEHW231   YC    616BEHW042 616BEHW042   AS    616BEHW746 616BEHW746   CW    616BEHW747 616BEHW747
+  OS    616BEHW298 616BEHW298   OH    616BEHW998 616BEHW998
+
+SITECODE   SITE INDEX INFORMATION:
+            WP=   58.;  WL=   59.;  DF=   56.;  GF=   52.;  MH=   24.;  WJ=   10.;  LP=   76.;  ES=   80.; AF=   80.
+            PP=   80.;  WB=   26.;  LM=   24.;  PY=   80.;  YC=   80.;  AS=   35.;  CW=   80.;  OS=   80.; OH=   80.
+           SITE SPECIES=PP CODE=   10
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=     105;   2=     101;   3=     102;   4=     103;   5=     104;   6=     106;   7=     107;   8=     108;   9=     109
+ 10=     110;  11=     111
+
+********   WARNING:  3 ACTIVITY GROUP(S) HAD NO LABEL AND WERE ASSIGNED THE STAND POLICY LABEL SET.
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+                                                     ACTIVITY SCHEDULE
+
+STAND ID= STAND4                        MGMT ID= NONE                        case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  PARAMETERS:
+-----  ----  ---------  --------  ----  ------------------------------------------------------------------------------------------
+
+   1   1990
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+CALIBRATION STATISTICS:
+
+
+                                                 LP    DF    PP    WL    ES
+                                                ----  ----  ----  ----  ----
+
+NUMBER OF RECORDS PER SPECIES                      5     8     6     6     4
+
+NUMBER OF RECORDS CODED AS RECENT MORTALITY        1     0     0     0     0
+
+NUMBER OF RECORDS WITH MISSING HEIGHTS             1     0     0     0     0
+
+NUMBER OF RECORDS WITH BROKEN OR DEAD TOPS         0     1     1     0     0
+
+NUMBER OF RECORDS WITH MISSING CROWN RATIOS        0     0     0     0     0
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE DIAMETER INCREMENT MODEL                       3     4     4     5     2
+
+RATIO OF STANDARD ERRORS
+(INPUT DBH GROWTH DATA : MODEL)                 1.00  1.00  1.00  1.73  1.00
+
+WEIGHT GIVEN TO THE INPUT GROWTH DATA WHEN
+DBH GROWTH MODEL SCALE FACTORS WERE COMPUTED    0.00  0.00  0.00  0.65  0.00
+
+INITIAL SCALE FACTORS FOR THE
+DBH INCREMENT MODEL                             1.00  1.00  1.00  1.20  1.00
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE SMALL TREE HEIGHT INCREMENT MODEL             0     3     0     0     1
+
+INITIAL SCALE FACTORS FOR THE SMALL TREE
+HEIGHT INCREMENT MODEL                          1.00  1.00  1.00  1.00  1.00
+
+NUMBER OF RECORDS WITH MISTLETOE                   4     8     5     6     4
+
+
+ SUMMARY UP TO MASTER STARTING YEAR:
+
+STAND ID: STAND4                        MGMT ID: NONE                        case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  66  5.1  1610  1073  5474     0     0     0     0  77  184  97  66  5.1       0    0     0     0.0 321 22
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+                                      PARALLEL PROCESSING EXTENSION -- VERSION 1.0
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: e.key
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+ ADDSTAND   ADD ONE STAND TO THE DATA BASE.
+
+REWIND     DATA SET REFERENCE NUMBER=  2
+
+STDIDENT
+           STAND ID= STAND5                                                case
+
+MGMTID
+           MANAGEMENT ID= U2
+
+NOAUTOES   TALLIES AND INGROWTH WILL NOT BE ADDED AUTOMATICALLY.
+           NO SPROUTING WILL BE SIMULATED.
+
+NOTRIPLE
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     0; NON-STOCKABLE PLOTS=    20; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+           SEE "OPTIONS SELECTED BY DEFAULT" FOR FINAL DESIGN VALUES.
+
+           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS CWG113
+
+STDINFO    FOREST-LOCATION CODE=     616; HABITAT TYPE= 79; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0; REFERENCE CODE=
+
+INVYEAR    INVENTORY YEAR= 1990
+
+SDIMAX
+
+           MAXIMUM PERMISSABLE STAND DENSITY INDEX WILL BE CHANGED FOR ALL SPECIES ; MAX SDI=  600.
+           PERCENT OF MAX SDI TO INVOKE DENSITY RELATED MORTALITY= 55.0; PERCENT OF MAX SDI WHERE STAND REACHES MAX DENSITY= 85.0
+
+NUMCYCLE   NUMBER OF CYCLES=  4
+
+SPLABEL    STAND POLICY LABEL SET:
+           ALL
+
+IF         MINIMUM DELAY TIME BETWEEN RESPONSES TO THE EVENT =     1
+
+           CYCLE EQ 1
+
+THEN       ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINBBA    DATE/CYCLE=    1; RESIDUAL=   60.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ALSOTRY    ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINATA    DATE/CYCLE=    1; RESIDUAL=   90.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ALSOTRY    ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINBBA    DATE/CYCLE=    1; RESIDUAL=   40.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ENDIF      ACTIVITIES WHICH FOLLOW WILL BE SCHEDULED.
+
+TREEFMT
+          (T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,
+          T52,I2,T66,5I1,T54,7I1,T75,F3.0)
+
+TREEDATA   DATA SET REFERENCE NUMBER=  2
+
+ECHOSUM    SUMMARY OUTPUT WILL BE WRITTEN TO FILE REFERENCED BY NUMBER  4
+
+PROCESS    PROCESS THE STAND.
+
+********   FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.
+                            PLOT COUNT=  11; NONSTOCKABLE COUNT=   1
+
+********   FVS35 WARNING:  THE NUMBER OF NONSTOCKABLE PLOTS EQUALS THE TOTAL NUMBER OF PLOTS.
+                            NUMBER OF NONSTOCKABLE PLOTS SET TO ZERO.
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=    11; NON-STOCKABLE PLOTS=    20; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+STDINFO    FOREST-LOCATION CODE=     616; HABITAT TYPE= 79; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0;  REFERENCE CODE=
+
+SPECIES      WP      WL      DF      GF      MH      WJ      LP      ES      AF      PP
+SDI MAX     600.    600.    600.    600.    600.    600.    600.    600.    600.    600.
+
+SPECIES      WB      LM      PY      YC      AS      CW      OS      OH
+SDI MAX     600.    600.    600.    600.    600.    600.    600.    600.
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT
+------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- ------- ---------- ----------
+  WP    616BEHW119 616BEHW119   WL    616BEHW073 616BEHW073   DF    I11FW2W202 I11FW2W202   GF    I11FW2W017 I11FW2W017
+  MH    616BEHW264 616BEHW264   WJ    616BEHW064 616BEHW064   LP    616BEHW108 616BEHW108   ES    616BEHW093 616BEHW093
+  AF    616BEHW019 616BEHW019   PP    I11FW2W122 I11FW2W122   WB    616BEHW101 616BEHW101   LM    616BEHW113 616BEHW113
+  PY    616BEHW231 616BEHW231   YC    616BEHW042 616BEHW042   AS    616BEHW746 616BEHW746   CW    616BEHW747 616BEHW747
+  OS    616BEHW298 616BEHW298   OH    616BEHW998 616BEHW998
+
+SITECODE   SITE INDEX INFORMATION:
+            WP=   58.;  WL=   59.;  DF=   56.;  GF=   52.;  MH=   24.;  WJ=   10.;  LP=   76.;  ES=   80.; AF=   80.
+            PP=   80.;  WB=   26.;  LM=   24.;  PY=   80.;  YC=   80.;  AS=   35.;  CW=   80.;  OS=   80.; OH=   80.
+           SITE SPECIES=PP CODE=   10
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=     105;   2=     101;   3=     102;   4=     103;   5=     104;   6=     106;   7=     107;   8=     108;   9=     109
+ 10=     110;  11=     111
+
+********   WARNING:  3 ACTIVITY GROUP(S) HAD NO LABEL AND WERE ASSIGNED THE STAND POLICY LABEL SET.
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+                                                     ACTIVITY SCHEDULE
+
+STAND ID= STAND5                        MGMT ID= U2                          case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  PARAMETERS:
+-----  ----  ---------  --------  ----  ------------------------------------------------------------------------------------------
+
+   1   1990
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+CALIBRATION STATISTICS:
+
+
+                                                 LP    DF    PP    WL    ES
+                                                ----  ----  ----  ----  ----
+
+NUMBER OF RECORDS PER SPECIES                      5     8     6     6     4
+
+NUMBER OF RECORDS CODED AS RECENT MORTALITY        1     0     0     0     0
+
+NUMBER OF RECORDS WITH MISSING HEIGHTS             1     0     0     0     0
+
+NUMBER OF RECORDS WITH BROKEN OR DEAD TOPS         0     1     1     0     0
+
+NUMBER OF RECORDS WITH MISSING CROWN RATIOS        0     0     0     0     0
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE DIAMETER INCREMENT MODEL                       3     4     4     5     2
+
+RATIO OF STANDARD ERRORS
+(INPUT DBH GROWTH DATA : MODEL)                 1.00  1.00  1.00  1.64  1.00
+
+WEIGHT GIVEN TO THE INPUT GROWTH DATA WHEN
+DBH GROWTH MODEL SCALE FACTORS WERE COMPUTED    0.00  0.00  0.00  0.50  0.00
+
+INITIAL SCALE FACTORS FOR THE
+DBH INCREMENT MODEL                             1.00  1.00  1.00  1.03  1.00
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE SMALL TREE HEIGHT INCREMENT MODEL             0     3     0     0     1
+
+INITIAL SCALE FACTORS FOR THE SMALL TREE
+HEIGHT INCREMENT MODEL                          1.00  1.00  1.00  1.00  1.00
+
+NUMBER OF RECORDS WITH MISTLETOE                   4     8     5     6     4
+
+
+ SUMMARY UP TO MASTER STARTING YEAR:
+
+STAND ID: STAND5                        MGMT ID: U2                          case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  63  5.1  1610  1073  5474     0     0     0     0  77  184  97  63  5.1       0    0     0     0.0 321 23
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+                                      PARALLEL PROCESSING EXTENSION -- VERSION 1.0
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: e.key
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+ PROJECT    THERE ARE    5 STANDS TO PROJECT.
+
+********   FVS21 ERROR:  AN EXPRESSION WAS INCORRECTLY COMPUTED; ANSWER IS IGNORED.
+
+
+ YEAR= 1990  MASTER CYCLE= 1  POLICY= 1  TARGETED RESOURCE=  0.1500000E+03  MSPLABEL= ALL
+ ------------------------------------------------------------  ------------------------------------------------------------
+ STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT
+ -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------
+ STAND3                     U2   0.9500E+01 0.1739E+02   YES   STAND2                     U1   0.9000E+01 0.6103E+02   YES
+ STAND5                     U2   0.8000E+01 0.1739E+02   YES   STAND1                     U1   0.7000E+01 0.1739E+02   NO
+
+ SELECTED RESOURCE= 0.9581254E+02  NON-SELECTED RESOURCE SUPPLY= 0.1739206E+02  TOTAL= 0.1132046E+03  PERCENT OF TARGET=  75.5
+
+
+ YEAR= 1995  MASTER CYCLE= 2  POLICY= 1  TARGETED RESOURCE=  0.1500000E+03  MSPLABEL= ALL
+ ------------------------------------------------------------  ------------------------------------------------------------
+ STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT
+ -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------
+ STAND3                     U2   0.9500E+01 0.0000E+00   NO    STAND3                     U2   0.9500E+01 0.0000E+00   NO
+ STAND3                     U2   0.9500E+01 0.0000E+00   NO    STAND2                     U1   0.9000E+01 0.0000E+00   NO
+ STAND2                     U1   0.9000E+01 0.0000E+00   NO    STAND2                     U1   0.9000E+01 0.0000E+00   NO
+ STAND5                     U2   0.8000E+01 0.0000E+00   NO    STAND5                     U2   0.8000E+01 0.0000E+00   NO
+ STAND5                     U2   0.8000E+01 0.0000E+00   NO    STAND1                     U1   0.7000E+01 0.0000E+00   NO
+ STAND1                     U1   0.7000E+01 0.0000E+00   NO    STAND1                     U1   0.7000E+01 0.0000E+00   NO
+
+ SELECTED RESOURCE= 0.0000000E+00  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.0000000E+00  PERCENT OF TARGET=   0.0
+
+
+ YEAR= 2000  MASTER CYCLE= 3  POLICY= 1  TARGETED RESOURCE=  0.1500000E+03  MSPLABEL= ALL
+ ------------------------------------------------------------  ------------------------------------------------------------
+ STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT
+ -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------
+ STAND3                     U2   0.9500E+01 0.0000E+00   NO    STAND3                     U2   0.9500E+01 0.0000E+00   NO
+ STAND3                     U2   0.9500E+01 0.0000E+00   NO    STAND2                     U1   0.9000E+01 0.0000E+00   NO
+ STAND2                     U1   0.9000E+01 0.0000E+00   NO    STAND2                     U1   0.9000E+01 0.0000E+00   NO
+ STAND5                     U2   0.8000E+01 0.0000E+00   NO    STAND5                     U2   0.8000E+01 0.0000E+00   NO
+ STAND5                     U2   0.8000E+01 0.0000E+00   NO    STAND1                     U1   0.7000E+01 0.0000E+00   NO
+ STAND1                     U1   0.7000E+01 0.0000E+00   NO    STAND1                     U1   0.7000E+01 0.0000E+00   NO
+
+ SELECTED RESOURCE= 0.0000000E+00  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.0000000E+00  PERCENT OF TARGET=   0.0
+
+
+ YEAR= 2005  MASTER CYCLE= 4  POLICY= 1  TARGETED RESOURCE=  0.1500000E+03  MSPLABEL= ALL
+ ------------------------------------------------------------  ------------------------------------------------------------
+ STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT
+ -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------
+ STAND3                     U2   0.9500E+01 0.0000E+00   NO    STAND3                     U2   0.9500E+01 0.0000E+00   NO
+ STAND3                     U2   0.9500E+01 0.0000E+00   NO    STAND2                     U1   0.9000E+01 0.0000E+00   NO
+ STAND2                     U1   0.9000E+01 0.0000E+00   NO    STAND2                     U1   0.9000E+01 0.0000E+00   NO
+ STAND5                     U2   0.8000E+01 0.0000E+00   NO    STAND5                     U2   0.8000E+01 0.0000E+00   NO
+ STAND5                     U2   0.8000E+01 0.0000E+00   NO    STAND1                     U1   0.7000E+01 0.0000E+00   NO
+ STAND1                     U1   0.7000E+01 0.0000E+00   NO    STAND1                     U1   0.7000E+01 0.0000E+00   NO
+
+ SELECTED RESOURCE= 0.0000000E+00  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.0000000E+00  PERCENT OF TARGET=   0.0
+
+ ----------------------------------------------------------------------------------------------------------------------------------
+
+
+----------------------------------------------------------------------------------------------------------------------------
+                              DWARF MISTLETOE INFECTION AND MORTALITY STATISTICS SUMMARY TABLE
+                                         (BY SPECIES; TOP 4 MOST INFECTED SPECIES)
+----------------------------------------------------------------------------------------------------------------------------
+
+Stand ID: STAND1                       Management Code: U1     Revision code: 991201
+
+DMRs and DMIs calculated for trees with DBH >= 1.0
+MEAN DMR = Average dwarf mistletoe rating for all trees of that species.
+MEAN DMI = Average dwarf mistletoe rating for infected-only trees of that species.
+
+                                         TPA INFECTED       TPA MORTALITY         % TPA           % TPA        COMPOSITION
+YEAR    MEAN DMR        MEAN DMI           WITH DM             FROM DM           INFECTED       MORTALITY    OF STAND (%TPA)
+---- --------------- --------------- ------------------- ------------------- --------------- --------------- ---------------
+      DF  WL  ES  PP  DF  WL  ES  PP  DF   WL   ES   PP   DF   WL   ES   PP   DF  WL  ES  PP  DF  WL  ES  PP  DF  WL  ES  PP
+     --- --- --- --- --- --- --- --- ---- ---- ---- ---- ---- ---- ---- ---- --- --- --- --- --- --- --- --- --- --- --- ---
+1990 2.7 4.5 3.6 3.8 2.7 4.5 3.6 3.8  106   80   74   56    8   16    0   10  57  49  73 100   4  10   0  18  35  30  19  10
+1995 3.3 4.4 0.0 3.9 3.3 4.4 0.0 3.9   23   43    0   50    1    4    0    5 100 100   0 100   4   8   0  10  16  30   0  35
+1995 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0    0    0    0    0    1    0    0    0   0   0   0   0   1   0   0   0  70   0  30   0
+1995 3.0 6.0 0.0 4.4 3.0 6.0 0.0 4.4   24    5    0   17    1    1    0    2 100 100   0 100   3  11   0  12  32   7   0  23
+2000 3.7 4.3 0.0 4.1 3.7 4.3 0.0 4.1   22   40    0   45    1    3    0    4 100 100   0 100   5   8   0  10  17  30   0  33
+2000 3.0 0.0 3.0 0.0 3.0 0.0 3.0 0.0   61    0   27    0    1    0    0    0 100   0 100   0   2   0   0   0  69   0  31   0
+2000 2.9 6.0 0.0 4.9 2.9 6.0 0.0 4.9   23    4    0   15    1    0    0    2 100 100   0 100   3  11   0  11  33   6   0  21
+2005 4.2 4.6 0.0 4.9 4.2 4.6 0.0 4.9   21   36    0   38    1    3    0    5 100 100   0 100   6   8   0  13  17  30   0  31
+2005 4.0 0.0 3.0 0.0 4.0 0.0 3.0 0.0   58    0   27    0    3    0    0    0 100   0 100   0   5   0   0   0  68   0  32   0
+2005 3.1 6.0 0.0 5.4 3.1 6.0 0.0 5.4   22    4    0   13    1    0    0    2 100 100   0 100   4  11   0  14  34   6   0  20
+2010 4.3 4.5 0.0 5.1 4.3 4.5 0.0 5.1   20   33    0   33    1    3    0    4 100 100   0 100   6   8   0  13  18  30   0  29
+2010 4.0 0.0 3.0 0.0 4.0 0.0 3.0 0.0   55    0   27    0    3    0    0    0 100   0 100   0   5   0   0   0  67   0  33   0
+2010 3.2 6.0 0.0 5.4 3.2 6.0 0.0 5.4   21    3    0   11    1    0    0    1 100 100   0 100   4  11   0  13  35   6   0  18
+
+
+----------------------------------------------------------------------------------------------------------------------------
+                        DWARF MISTLETOE INFECTION AND MORTALITY STATISTICS SUMMARY TABLE
+                                          (STAND COMPOSITE; PER ACRE)
+----------------------------------------------------------------------------------------------------------------
+
+Stand ID: STAND1                       Management Code: U1     Revision code: 991201
+
+DMRs and DMIs calculated for trees with DBH >= 1.0
+MEAN DMR = Average dwarf mistletoe rating for all trees in the stand.              * --WARNING-- Calculation may
+MEAN DMI = Average dwarf mistletoe rating for infected-only trees in the stand.         include nonhost species.
+
+               START OF CYCLE        DM INFECTION         DM MORTALITY
+             ------------------   ------------------   ------------------                               *
+             TREES   BA    VOL    TREES   BA    VOL    TREES   BA    VOL    %TPA  %VOL   %TPA  %VOL   MEAN  MEAN
+YEAR   AGE   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT    INF   INF   MORT  MORT    DMR   DMI
+----   ---   -----  ----  -----   -----  ----  -----   -----  ----  -----   ----  ----   ----  ----   ----  ----
+1990    60     536    77   1610     345    77   1610      36     8    173     64   100      7    11    3.6   3.6
+1995    65     145    64   1503     145    64   1503      10     4     95    100   100      7     6    3.9   3.9
+1995    65      89     0      0       0     0      0       1     0      0      0     0      0     0    0.0   0.0
+1995    65      74    42   1095      74    42   1095       4     2     57    100   100      6     5    4.0   4.0
+2000    70     133    67   1641     133    67   1641      10     4     97    100   100      7     6    4.1   4.1
+2000    70      88     2     13      88     2     13       1     0      0    100   100      2     2    3.0   3.0
+2000    70      69    44   1202      69    44   1202       4     2     55    100   100      5     5    4.1   4.1
+2005    75     121    68   1758     121    68   1758      10     4    113    100   100      8     6    4.6   4.6
+2005    75      85     4     31      85     4     31       3     0      1    100   100      3     4    3.7   3.7
+2005    75      65    46   1327      65    46   1327       4     2     62    100   100      6     5    4.2   4.2
+2010    80     111    68   1870     111    68   1870       9     4    116    100   100      8     6    4.8   4.8
+2010    80      82     6     56      82     6     56       3     0      2    100   100      3     4    3.7   3.7
+2010    80      61    47   1451      61    47   1451       3     2     66    100   100      6     5    4.4   4.4
+
+
+----------------------------------------------------------------------------------------------------------------------------
+                              DWARF MISTLETOE INFECTION AND MORTALITY STATISTICS SUMMARY TABLE
+                                         (BY SPECIES; TOP 4 MOST INFECTED SPECIES)
+----------------------------------------------------------------------------------------------------------------------------
+
+Stand ID: STAND2                       Management Code: U1     Revision code: 991201
+
+DMRs and DMIs calculated for trees with DBH >= 1.0
+MEAN DMR = Average dwarf mistletoe rating for all trees of that species.
+MEAN DMI = Average dwarf mistletoe rating for infected-only trees of that species.
+
+                                         TPA INFECTED       TPA MORTALITY         % TPA           % TPA        COMPOSITION
+YEAR    MEAN DMR        MEAN DMI           WITH DM             FROM DM           INFECTED       MORTALITY    OF STAND (%TPA)
+---- --------------- --------------- ------------------- ------------------- --------------- --------------- ---------------
+      DF  WL  ES  PP  DF  WL  ES  PP  DF   WL   ES   PP   DF   WL   ES   PP   DF  WL  ES  PP  DF  WL  ES  PP  DF  WL  ES  PP
+     --- --- --- --- --- --- --- --- ---- ---- ---- ---- ---- ---- ---- ---- --- --- --- --- --- --- --- --- --- --- --- ---
+1990 2.7 4.5 3.6 3.8 2.7 4.5 3.6 3.8  390  293  270  206   29   58    0   36  57  49  73 100   4  10   0  18  35  30  19  10
+1995 3.7 6.0 0.0 0.0 3.7 6.0 0.0 0.0   47   18    0    0    2    2    0    0 100 100   0   0   5  11   0   0  57  22   0   0
+1995 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0    0    0    0    0    0    0    0    0   0   0   0   0   0   0   0   0   0   0 100   0
+1995 2.0 6.0 0.0 0.0 2.0 6.0 0.0 0.0   15   18    0    0    0    2    0    0 100 100   0   0   1  11   0   0  29  36   0   0
+2000 3.7 6.0 0.0 0.0 3.7 6.0 0.0 0.0   45   16    0    0    2    2    0    0 100 100   0   0   5  11   0   0  57  21   0   0
+2000 0.0 0.0 3.0 0.0 0.0 0.0 3.0 0.0    0    0   90    0    0    0    0    0   0   0 100   0   0   0   0   0   0   0 100   0
+2000 3.0 6.0 0.0 0.0 3.0 6.0 0.0 0.0   15   16    0    0    0    2    0    0 100 100   0   0   2  11   0   0  30  33   0   0
+2005 4.0 6.0 0.0 0.0 4.0 6.0 0.0 0.0   42   14    0    0    3    2    0    0 100 100   0   0   6  11   0   0  57  20   0   0
+2005 0.0 0.0 3.0 0.0 0.0 0.0 3.0 0.0    0    0   90    0    0    0    0    0   0   0 100   0   0   0   0   0   0   0 100   0
+2005 3.0 6.0 0.0 0.0 3.0 6.0 0.0 0.0   14   14    0    0    0    2    0    0 100 100   0   0   2  11   0   0  31  31   0   0
+2010 4.5 6.0 0.0 0.0 4.5 6.0 0.0 0.0   39   13    0    0    3    1    0    0 100 100   0   0   7  11   0   0  57  19   0   0
+2010 0.0 0.0 3.0 0.0 0.0 0.0 3.0 0.0    0    0   90    0    0    0    0    0   0   0 100   0   0   0   0   0   0   0 100   0
+2010 4.0 6.0 0.0 0.0 4.0 6.0 0.0 0.0   14   13    0    0    1    1    0    0 100 100   0   0   4  11   0   0  32  30   0   0
+
+
+----------------------------------------------------------------------------------------------------------------------------
+                        DWARF MISTLETOE INFECTION AND MORTALITY STATISTICS SUMMARY TABLE
+                                          (STAND COMPOSITE; PER ACRE)
+----------------------------------------------------------------------------------------------------------------
+
+Stand ID: STAND2                       Management Code: U1     Revision code: 991201
+
+DMRs and DMIs calculated for trees with DBH >= 1.0
+MEAN DMR = Average dwarf mistletoe rating for all trees in the stand.              * --WARNING-- Calculation may
+MEAN DMI = Average dwarf mistletoe rating for infected-only trees in the stand.         include nonhost species.
+
+               START OF CYCLE        DM INFECTION         DM MORTALITY
+             ------------------   ------------------   ------------------                               *
+             TREES   BA    VOL    TREES   BA    VOL    TREES   BA    VOL    %TPA  %VOL   %TPA  %VOL   MEAN  MEAN
+YEAR   AGE   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT    INF   INF   MORT  MORT    DMR   DMI
+----   ---   -----  ----  -----   -----  ----  -----   -----  ----  -----   ----  ----   ----  ----   ----  ----
+1990    60    1966   284   5903    1266   284   5903     130    31    635     64   100      7    11    3.6   3.6
+1995    65      84    62   1783      84    62   1783       5     3     96    100   100      6     5    4.3   4.3
+1995    65      90     0      0       0     0      0       0     0      0      0     0      0     0    0.0   0.0
+1995    65      51    42   1308      51    42   1308       3     2     61    100   100      5     5    3.8   3.8
+2000    70      79    63   1911      79    63   1911       5     3     99    100   100      6     5    4.2   4.2
+2000    70      90     1      2      90     1      2       0     0      0    100   100      0     0    3.0   3.0
+2000    70      49    44   1420      49    44   1420       3     2     68    100   100      5     5    4.0   4.0
+2005    75      73    65   2039      73    65   2039       5     4    114    100   100      7     6    4.4   4.4
+2005    75      90     2      9      90     2      9       0     0      0    100   100      0     0    3.0   3.0
+2005    75      46    46   1554      46    46   1554       2     2     71    100   100      5     5    3.9   3.9
+2010    80      68    65   2149      68    65   2149       5     4    124    100   100      7     6    4.6   4.6
+2010    80      90     4     21      90     4     21       0     0      0    100   100      0     0    3.0   3.0
+2010    80      43    47   1679      43    47   1679       2     2     84    100   100      6     5    4.2   4.2
+
+
+----------------------------------------------------------------------------------------------------------------------------
+                              DWARF MISTLETOE INFECTION AND MORTALITY STATISTICS SUMMARY TABLE
+                                         (BY SPECIES; TOP 4 MOST INFECTED SPECIES)
+----------------------------------------------------------------------------------------------------------------------------
+
+Stand ID: STAND3                       Management Code: U2     Revision code: 991201
+
+DMRs and DMIs calculated for trees with DBH >= 1.0
+MEAN DMR = Average dwarf mistletoe rating for all trees of that species.
+MEAN DMI = Average dwarf mistletoe rating for infected-only trees of that species.
+
+                                         TPA INFECTED       TPA MORTALITY         % TPA           % TPA        COMPOSITION
+YEAR    MEAN DMR        MEAN DMI           WITH DM             FROM DM           INFECTED       MORTALITY    OF STAND (%TPA)
+---- --------------- --------------- ------------------- ------------------- --------------- --------------- ---------------
+      DF  WL  ES  PP  DF  WL  ES  PP  DF   WL   ES   PP   DF   WL   ES   PP   DF  WL  ES  PP  DF  WL  ES  PP  DF  WL  ES  PP
+     --- --- --- --- --- --- --- --- ---- ---- ---- ---- ---- ---- ---- ---- --- --- --- --- --- --- --- --- --- --- --- ---
+1990 2.7 4.5 3.6 3.8 2.7 4.5 3.6 3.8  106   80   74   56    8   16    0   10  57  49  73 100   4  10   0  18  35  30  19  10
+1995 3.3 4.4 0.0 3.9 3.3 4.4 0.0 3.9   23   43    0   50    1    4    0    5 100 100   0 100   4   8   0  10  16  30   0  35
+1995 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0    0    0    0    0    1    0    0    0   0   0   0   0   1   0   0   0  70   0  30   0
+1995 3.0 6.0 0.0 4.4 3.0 6.0 0.0 4.4   24    5    0   17    1    1    0    2 100 100   0 100   3  11   0  12  32   7   0  23
+2000 3.7 4.3 0.0 4.1 3.7 4.3 0.0 4.1   22   40    0   45    1    3    0    4 100 100   0 100   5   8   0  10  17  30   0  33
+2000 3.0 0.0 3.0 0.0 3.0 0.0 3.0 0.0   61    0   27    0    1    0    0    0 100   0 100   0   2   0   0   0  69   0  31   0
+2000 2.9 6.0 0.0 4.9 2.9 6.0 0.0 4.9   23    4    0   15    1    0    0    2 100 100   0 100   3  11   0  11  33   6   0  21
+2005 4.2 4.6 0.0 4.9 4.2 4.6 0.0 4.9   21   36    0   38    1    3    0    5 100 100   0 100   6   8   0  13  17  30   0  31
+2005 4.0 0.0 3.0 0.0 4.0 0.0 3.0 0.0   58    0   27    0    3    0    0    0 100   0 100   0   5   0   0   0  68   0  32   0
+2005 3.1 6.0 0.0 5.4 3.1 6.0 0.0 5.4   22    4    0   13    1    0    0    2 100 100   0 100   4  11   0  14  34   6   0  20
+2010 4.3 4.5 0.0 5.1 4.3 4.5 0.0 5.1   20   33    0   33    1    3    0    4 100 100   0 100   6   8   0  13  18  30   0  29
+2010 4.0 0.0 3.0 0.0 4.0 0.0 3.0 0.0   55    0   27    0    3    0    0    0 100   0 100   0   5   0   0   0  67   0  33   0
+2010 3.2 6.0 0.0 5.4 3.2 6.0 0.0 5.4   21    3    0   11    1    0    0    1 100 100   0 100   4  11   0  13  35   6   0  18
+
+
+----------------------------------------------------------------------------------------------------------------------------
+                        DWARF MISTLETOE INFECTION AND MORTALITY STATISTICS SUMMARY TABLE
+                                          (STAND COMPOSITE; PER ACRE)
+----------------------------------------------------------------------------------------------------------------
+
+Stand ID: STAND3                       Management Code: U2     Revision code: 991201
+
+DMRs and DMIs calculated for trees with DBH >= 1.0
+MEAN DMR = Average dwarf mistletoe rating for all trees in the stand.              * --WARNING-- Calculation may
+MEAN DMI = Average dwarf mistletoe rating for infected-only trees in the stand.         include nonhost species.
+
+               START OF CYCLE        DM INFECTION         DM MORTALITY
+             ------------------   ------------------   ------------------                               *
+             TREES   BA    VOL    TREES   BA    VOL    TREES   BA    VOL    %TPA  %VOL   %TPA  %VOL   MEAN  MEAN
+YEAR   AGE   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT    INF   INF   MORT  MORT    DMR   DMI
+----   ---   -----  ----  -----   -----  ----  -----   -----  ----  -----   ----  ----   ----  ----   ----  ----
+1990    60     536    77   1610     345    77   1610      36     8    173     64   100      7    11    3.6   3.6
+1995    65     145    64   1503     145    64   1503      10     4     95    100   100      7     6    3.9   3.9
+1995    65      89     0      0       0     0      0       1     0      0      0     0      0     0    0.0   0.0
+1995    65      74    42   1095      74    42   1095       4     2     57    100   100      6     5    4.0   4.0
+2000    70     133    67   1641     133    67   1641      10     4     97    100   100      7     6    4.1   4.1
+2000    70      88     2     13      88     2     13       1     0      0    100   100      2     2    3.0   3.0
+2000    70      69    44   1202      69    44   1202       4     2     55    100   100      5     5    4.1   4.1
+2005    75     121    68   1758     121    68   1758      10     4    113    100   100      8     6    4.6   4.6
+2005    75      85     4     32      85     4     32       3     0      1    100   100      3     4    3.7   3.7
+2005    75      65    46   1327      65    46   1327       4     2     62    100   100      6     5    4.2   4.2
+2010    80     111    68   1870     111    68   1870       9     4    116    100   100      8     6    4.8   4.8
+2010    80      82     6     61      82     6     61       3     0      3    100   100      3     4    3.7   3.7
+2010    80      61    47   1451      61    47   1451       3     2     66    100   100      6     5    4.4   4.4
+
+
+----------------------------------------------------------------------------------------------------------------------------
+                              DWARF MISTLETOE INFECTION AND MORTALITY STATISTICS SUMMARY TABLE
+                                         (BY SPECIES; TOP 4 MOST INFECTED SPECIES)
+----------------------------------------------------------------------------------------------------------------------------
+
+Stand ID: STAND4                       Management Code: NONE   Revision code: 991201
+
+DMRs and DMIs calculated for trees with DBH >= 1.0
+MEAN DMR = Average dwarf mistletoe rating for all trees of that species.
+MEAN DMI = Average dwarf mistletoe rating for infected-only trees of that species.
+
+                                         TPA INFECTED       TPA MORTALITY         % TPA           % TPA        COMPOSITION
+YEAR    MEAN DMR        MEAN DMI           WITH DM             FROM DM           INFECTED       MORTALITY    OF STAND (%TPA)
+---- --------------- --------------- ------------------- ------------------- --------------- --------------- ---------------
+      DF  WL  ES  PP  DF  WL  ES  PP  DF   WL   ES   PP   DF   WL   ES   PP   DF  WL  ES  PP  DF  WL  ES  PP  DF  WL  ES  PP
+     --- --- --- --- --- --- --- --- ---- ---- ---- ---- ---- ---- ---- ---- --- --- --- --- --- --- --- --- --- --- --- ---
+1990 2.7 4.5 3.6 3.8 2.7 4.5 3.6 3.8  234  176  162  124   17   35    0   22  57  49  73 100   4  10   0  18  35  30  19  10
+1995 3.6 6.0 0.0 0.0 3.6 6.0 0.0 0.0   43   11    0    0    2    1    0    0 100 100   0   0   5  11   0   0  45  11   0   0
+1995 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0    0    0    0    0    0    0    0    0   0   0   0   0   1   0   0   0  33   0  67   0
+1995 4.0 6.0 0.0 0.0 4.0 6.0 0.0 0.0   35   11    0    0    2    1    0    0 100 100   0   0   5  11   0   0  62  19   0   0
+2000 3.5 6.0 0.0 0.0 3.5 6.0 0.0 0.0   41   10    0    0    2    1    0    0 100 100   0   0   5  11   0   0  45  11   0   0
+2000 3.0 0.0 3.0 0.0 3.0 0.0 3.0 0.0   29    0   60    0    1    0    0    0 100   0 100   0   2   0   0   0  33   0  67   0
+2000 3.9 6.0 0.0 0.0 3.9 6.0 0.0 0.0   33   10    0    0    2    1    0    0 100 100   0   0   5  11   0   0  62  18   0   0
+2005 3.7 6.0 0.0 0.0 3.7 6.0 0.0 0.0   39    9    0    0    2    1    0    0 100 100   0   0   4  11   0   0  45  10   0   0
+2005 4.0 0.0 3.0 0.0 4.0 0.0 3.0 0.0   28    0   60    0    1    0    0    0 100   0 100   0   5   0   0   0  32   0  68   0
+2005 4.2 6.0 0.0 0.0 4.2 6.0 0.0 0.0   31    9    0    0    2    1    0    0 100 100   0   0   6  11   0   0  62  17   0   0
+2010 3.6 6.0 0.0 0.0 3.6 6.0 0.0 0.0   38    8    0    0    2    1    0    0 100 100   0   0   4  11   0   0  45   9   0   0
+2010 4.0 0.0 3.0 0.0 4.0 0.0 3.0 0.0   26    0   60    0    1    0    0    0 100   0 100   0   5   0   0   0  31   0  69   0
+2010 4.7 6.0 0.0 0.0 4.7 6.0 0.0 0.0   29    8    0    0    2    1    0    0 100 100   0   0   8  11   0   0  62  17   0   0
+
+
+----------------------------------------------------------------------------------------------------------------------------
+                        DWARF MISTLETOE INFECTION AND MORTALITY STATISTICS SUMMARY TABLE
+                                          (STAND COMPOSITE; PER ACRE)
+----------------------------------------------------------------------------------------------------------------
+
+Stand ID: STAND4                       Management Code: NONE   Revision code: 991201
+
+DMRs and DMIs calculated for trees with DBH >= 1.0
+MEAN DMR = Average dwarf mistletoe rating for all trees in the stand.              * --WARNING-- Calculation may
+MEAN DMI = Average dwarf mistletoe rating for infected-only trees in the stand.         include nonhost species.
+
+               START OF CYCLE        DM INFECTION         DM MORTALITY
+             ------------------   ------------------   ------------------                               *
+             TREES   BA    VOL    TREES   BA    VOL    TREES   BA    VOL    %TPA  %VOL   %TPA  %VOL   MEAN  MEAN
+YEAR   AGE   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT    INF   INF   MORT  MORT    DMR   DMI
+----   ---   -----  ----  -----   -----  ----  -----   -----  ----  -----   ----  ----   ----  ----   ----  ----
+1990    60    1179   170   3542     759   170   3542      78    18    381     64   100      7    11    3.6   3.6
+1995    65      96    63   1810      96    63   1810       4     3     81    100   100      5     4    3.8   3.8
+1995    65      90     0      0       0     0      0       0     0      0      0     0      0     0    0.0   0.0
+1995    65      57    41   1175      57    41   1175       3     2     65    100   100      6     6    4.4   4.4
+2000    70      92    65   1992      92    65   1992       4     3     86    100   100      5     4    3.8   3.8
+2000    70      89     1      7      89     1      7       1     0      0    100   100      1     2    3.0   3.0
+2000    70      54    42   1257      54    42   1257       3     2     67    100   100      6     5    4.3   4.3
+2005    75      88    69   2209      88    69   2209       4     3     93    100   100      4     4    4.0   4.0
+2005    75      88     3     20      88     3     20       1     0      1    100   100      2     3    3.3   3.3
+2005    75      50    43   1340      50    43   1340       3     2     76    100   100      7     6    4.5   4.5
+2010    80      84    72   2401      84    72   2401       4     3     97    100   100      4     4    3.9   3.9
+2010    80      86     5     40      86     5     40       1     0      1    100   100      1     3    3.3   3.3
+2010    80      46    43   1406      46    43   1406       3     3     86    100   100      7     6    4.8   4.8
+
+
+----------------------------------------------------------------------------------------------------------------------------
+                              DWARF MISTLETOE INFECTION AND MORTALITY STATISTICS SUMMARY TABLE
+                                         (BY SPECIES; TOP 4 MOST INFECTED SPECIES)
+----------------------------------------------------------------------------------------------------------------------------
+
+Stand ID: STAND5                       Management Code: U2     Revision code: 991201
+
+DMRs and DMIs calculated for trees with DBH >= 1.0
+MEAN DMR = Average dwarf mistletoe rating for all trees of that species.
+MEAN DMI = Average dwarf mistletoe rating for infected-only trees of that species.
+
+                                         TPA INFECTED       TPA MORTALITY         % TPA           % TPA        COMPOSITION
+YEAR    MEAN DMR        MEAN DMI           WITH DM             FROM DM           INFECTED       MORTALITY    OF STAND (%TPA)
+---- --------------- --------------- ------------------- ------------------- --------------- --------------- ---------------
+      DF  WL  ES  PP  DF  WL  ES  PP  DF   WL   ES   PP   DF   WL   ES   PP   DF  WL  ES  PP  DF  WL  ES  PP  DF  WL  ES  PP
+     --- --- --- --- --- --- --- --- ---- ---- ---- ---- ---- ---- ---- ---- --- --- --- --- --- --- --- --- --- --- --- ---
+1990 2.7 4.5 3.6 3.8 2.7 4.5 3.6 3.8  106   80   74   56    8   16    0   10  57  49  73 100   4  10   0  18  35  30  19  10
+1995 3.3 4.4 0.0 3.9 3.3 4.4 0.0 3.9   23   43    0   50    1    4    0    5 100 100   0 100   4   8   0  10  16  30   0  35
+1995 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0    0    0    0    0    1    0    0    0   0   0   0   0   1   0   0   0  70   0  30   0
+1995 3.0 6.0 0.0 4.4 3.0 6.0 0.0 4.4   24    5    0   17    1    1    0    2 100 100   0 100   3  11   0  12  32   7   0  23
+2000 3.7 4.3 0.0 4.1 3.7 4.3 0.0 4.1   22   40    0   45    1    3    0    4 100 100   0 100   5   8   0  10  17  30   0  33
+2000 3.0 0.0 3.0 0.0 3.0 0.0 3.0 0.0   61    0   27    0    1    0    0    0 100   0 100   0   2   0   0   0  69   0  31   0
+2000 2.9 6.0 0.0 4.9 2.9 6.0 0.0 4.9   23    4    0   15    1    0    0    2 100 100   0 100   3  11   0  11  33   6   0  21
+2005 4.2 4.6 0.0 4.9 4.2 4.6 0.0 4.9   21   36    0   38    1    3    0    5 100 100   0 100   6   8   0  13  17  30   0  31
+2005 4.0 0.0 3.0 0.0 4.0 0.0 3.0 0.0   58    0   27    0    3    0    0    0 100   0 100   0   5   0   0   0  68   0  32   0
+2005 3.1 6.0 0.0 5.4 3.1 6.0 0.0 5.4   22    4    0   13    1    0    0    2 100 100   0 100   4  11   0  14  34   6   0  20
+2010 4.3 4.5 0.0 5.1 4.3 4.5 0.0 5.1   20   33    0   33    1    3    0    4 100 100   0 100   6   8   0  13  18  30   0  29
+2010 4.0 0.0 3.0 0.0 4.0 0.0 3.0 0.0   55    0   27    0    3    0    0    0 100   0 100   0   5   0   0   0  67   0  33   0
+2010 3.2 6.0 0.0 5.4 3.2 6.0 0.0 5.4   21    3    0   11    1    0    0    1 100 100   0 100   4  11   0  13  35   6   0  18
+
+
+----------------------------------------------------------------------------------------------------------------------------
+                        DWARF MISTLETOE INFECTION AND MORTALITY STATISTICS SUMMARY TABLE
+                                          (STAND COMPOSITE; PER ACRE)
+----------------------------------------------------------------------------------------------------------------
+
+Stand ID: STAND5                       Management Code: U2     Revision code: 991201
+
+DMRs and DMIs calculated for trees with DBH >= 1.0
+MEAN DMR = Average dwarf mistletoe rating for all trees in the stand.              * --WARNING-- Calculation may
+MEAN DMI = Average dwarf mistletoe rating for infected-only trees in the stand.         include nonhost species.
+
+               START OF CYCLE        DM INFECTION         DM MORTALITY
+             ------------------   ------------------   ------------------                               *
+             TREES   BA    VOL    TREES   BA    VOL    TREES   BA    VOL    %TPA  %VOL   %TPA  %VOL   MEAN  MEAN
+YEAR   AGE   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT    INF   INF   MORT  MORT    DMR   DMI
+----   ---   -----  ----  -----   -----  ----  -----   -----  ----  -----   ----  ----   ----  ----   ----  ----
+1990    60     536    77   1610     345    77   1610      36     8    173     64   100      7    11    3.6   3.6
+1995    65     145    64   1503     145    64   1503      10     4     95    100   100      7     6    3.9   3.9
+1995    65      89     0      0       0     0      0       1     0      0      0     0      0     0    0.0   0.0
+1995    65      74    42   1095      74    42   1095       4     2     57    100   100      6     5    4.0   4.0
+2000    70     133    67   1641     133    67   1641      10     4     97    100   100      7     6    4.1   4.1
+2000    70      88     2     13      88     2     13       1     0      0    100   100      2     2    3.0   3.0
+2000    70      69    44   1202      69    44   1202       4     2     55    100   100      5     5    4.1   4.1
+2005    75     121    68   1758     121    68   1758      10     4    113    100   100      8     6    4.6   4.6
+2005    75      85     4     32      85     4     32       3     0      1    100   100      3     4    3.7   3.7
+2005    75      65    46   1327      65    46   1327       4     2     62    100   100      6     5    4.2   4.2
+2010    80     111    68   1870     111    68   1870       9     4    116    100   100      8     6    4.8   4.8
+2010    80      82     6     61      82     6     61       3     0      3    100   100      3     4    3.7   3.7
+2010    80      61    47   1451      61    47   1451       3     2     66    100   100      6     5    4.4   4.4
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+                                      PARALLEL PROCESSING EXTENSION -- VERSION 1.0
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: e.key
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+ YIELDS     PROCESS YIELD TABLES.
+ ----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+ NOTE:  PROCESSING STAND NUMBER:    1 STAND ID: STAND1                      MGMT ID (AS INPUT): U1
+        PPE STAND WEIGHTING FACTOR:   0.1000000E+01
+ STAND:    1 NODE 1 BRANCH 1
+
+ MULTISTAND POLICY LABELS: ALL
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND1                        MGMT ID: U1                          case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  63  5.1  1610  1073  5474   379   247     0     0  60  118  67  63  8.4       5   47    19    17.9 321 23
+1995  65   145  64  122  69  68  9.0  1503  1215  6076     0     0     0     0  64  122  69  68  9.0       5   48    20    18.7 221 14
+2000  70   133  67  124  70  72  9.6  1641  1508  7664     0     0     0     0  67  124  70  72  9.6       5   47    23    21.5 221 14
+2005  75   121  68  123  70  76 10.1  1758  1602  8022     0     0     0     0  68  123  70  76 10.1       5   46    24    21.4 221 14
+2010  80   111  68  122  69  80 10.6  1870  1719  8630     0     0     0     0  68  122  69  80 10.6       0    0     0    21.5 221 14
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND1                        MGMT ID= U1                          case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINBBA   1991  DONE IN 1990               60.00      1.00      0.00    999.00      0.00    999.00
+
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+ NOTE:  PROCESSING STAND NUMBER:    1 STAND ID: STAND1                      MGMT ID (AS INPUT): U1
+        PPE STAND WEIGHTING FACTOR:   0.1000000E+01
+ STAND:    1 NODE 1 BRANCH 2
+
+ MULTISTAND POLICY LABELS: ALL
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND1                        MGMT ID: U1                          case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  63  5.1  1610  1073  5474   446  1610  1073  5474   0    0   0   2  0.1       5    0     0    17.9 321 23
+1995  65    89   0    2   1   8  0.8     0     0     0     0     0     0     0   0    2   1   8  0.8       5    3     0    16.5 999 55
+2000  70    88   2    6   8  13  1.9    13     0     0     0     0     0     0   2    6   8  13  1.9       5    4     0    15.3 999 55
+2005  75    85   4   11  12  18  2.8    31     0     0     0     0     0     0   4   11  12  18  2.8       5    5     0    14.3 999 55
+2010  80    82   6   16  15  24  3.7    56     0     0     0     0     0     0   6   16  15  24  3.7       0    0     0    13.4 999 55
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND1                        MGMT ID= U1                          case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINATA   1991  DONE IN 1990               90.00      1.00      0.00    999.00      0.00    999.00
+
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+ NOTE:  PROCESSING STAND NUMBER:    1 STAND ID: STAND1                      MGMT ID (AS INPUT): U1
+        PPE STAND WEIGHTING FACTOR:   0.1000000E+01
+ STAND:    1 NODE 1 BRANCH 3
+
+ MULTISTAND POLICY LABELS: ALL
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND1                        MGMT ID: U1                          case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  63  5.1  1610  1073  5474   458   626   159   919  40   74  45  63  9.7       5   33    11    17.9 321 23
+1995  65    74  42   76  47  68 10.2  1095   974  4735     0     0     0     0  42   76  47  68 10.2       5   33    12    17.4 201 14
+2000  70    69  44   78  48  72 10.8  1202  1114  5510     0     0     0     0  44   78  48  72 10.8       5   37    12    18.2 201 14
+2005  75    65  46   80  49  75 11.4  1327  1229  6049     0     0     0     0  46   80  49  75 11.4       5   38    13    18.5 201 14
+2010  80    61  47   81  50  79 11.9  1451  1342  6846     0     0     0     0  47   81  50  79 11.9       0    0     0    18.8 201 14
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND1                        MGMT ID= U1                          case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINBBA   1991  DONE IN 1990               40.00      1.00      0.00    999.00      0.00    999.00
+
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+ NOTE:  PROCESSING STAND NUMBER:    2 STAND ID: STAND2                      MGMT ID (AS INPUT): U1
+        PPE STAND WEIGHTING FACTOR:   0.1000000E+01
+ STAND:    2 NODE 1 BRANCH 1
+
+ MULTISTAND POLICY LABELS: ALL
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND2                        MGMT ID: U1                          case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  69  5.1  1610  1073  5474   512  1172   651  3399  16   29  19  69 11.1       5   14     5    17.9 321 21
+1995  65    23  17   29  19  74 11.7   486   441  2074     0     0     0     0  17   29  19  74 11.7       5   12     5    16.8 201 14
+2000  70    21  17   29  19  78 12.2   521   508  2550     0     0     0     0  17   29  19  78 12.2       5   13     6    16.6 201 14
+2005  75    20  18   29  19  82 12.7   556   522  2589     0     0     0     0  18   29  19  82 12.7       5   13     7    15.6 201 14
+2010  80    19  18   29  19  85 13.3   586   551  2783     0     0     0     0  18   29  19  85 13.3       0    0     0    15.0 201 14
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND2                        MGMT ID= U1                          case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINBBA   1991  DONE IN 1990               60.00      1.00      0.00    999.00      0.00    999.00
+
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+ NOTE:  PROCESSING STAND NUMBER:    2 STAND ID: STAND2                      MGMT ID (AS INPUT): U1
+        PPE STAND WEIGHTING FACTOR:   0.1000000E+01
+ STAND:    2 NODE 1 BRANCH 2
+
+ MULTISTAND POLICY LABELS: ALL
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND2                        MGMT ID: U1                          case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  69  5.1  1610  1073  5474   512  1610  1073  5474   0    0   0   2  0.1       5    0     0    17.9 321 21
+1995  65    25   0    0   0   5  0.4     0     0     0     0     0     0     0   0    0   0   5  0.4       5    0     0    16.5 999 55
+2000  70    25   0    1   1   8  1.2     1     0     0     0     0     0     0   0    1   1   8  1.2       5    0     0    15.3 999 55
+2005  75    25   1    2   2  11  2.0     2     0     0     0     0     0     0   1    2   2  11  2.0       5    1     0    14.3 999 55
+2010  80    25   1    3   2  14  2.7     6     0     0     0     0     0     0   1    3   2  14  2.7       0    0     0    13.4 999 55
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND2                        MGMT ID= U1                          case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINATA   1991  DONE IN 1990               90.00      1.00      0.00    999.00      0.00    999.00
+
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+ NOTE:  PROCESSING STAND NUMBER:    2 STAND ID: STAND2                      MGMT ID (AS INPUT): U1
+        PPE STAND WEIGHTING FACTOR:   0.1000000E+01
+ STAND:    2 NODE 1 BRANCH 3
+
+ MULTISTAND POLICY LABELS: ALL
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND2                        MGMT ID: U1                          case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  69  5.1  1610  1073  5474   521  1298   761  3911  11   19  11  69 11.6       5   12     3    17.9 321 21
+1995  65    14  12   19  11  74 12.3   357   328  1561     0     0     0     0  12   19  11  74 12.3       5   10     4    16.8 201 14
+2000  70    13  12   20  12  78 12.9   387   382  1946     0     0     0     0  12   20  12  78 12.9       5   11     4    16.3 201 14
+2005  75    13  12   20  12  82 13.5   424   410  2078     0     0     0     0  12   20  12  82 13.5       5   11     4    15.6 201 14
+2010  80    12  13   21  12  85 14.1   458   432  2228     0     0     0     0  13   21  12  85 14.1       0    0     0    14.9 201 14
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND2                        MGMT ID= U1                          case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINBBA   1991  DONE IN 1990               40.00      1.00      0.00    999.00      0.00    999.00
+
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+ NOTE:  PROCESSING STAND NUMBER:    3 STAND ID: STAND3                      MGMT ID (AS INPUT): U2
+        PPE STAND WEIGHTING FACTOR:   0.1000000E+01
+ STAND:    3 NODE 1 BRANCH 1
+
+ MULTISTAND POLICY LABELS: ALL
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND3                        MGMT ID: U2                          case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  63  5.1  1610  1073  5474   379   247     0     0  60  118  67  63  8.4       5   47    19    17.9 321 23
+1995  65   145  64  122  69  68  9.0  1503  1215  6076     0     0     0     0  64  122  69  68  9.0       5   48    20    18.7 221 14
+2000  70   133  67  124  70  72  9.6  1641  1508  7664     0     0     0     0  67  124  70  72  9.6       5   47    23    21.5 221 14
+2005  75   121  68  123  70  76 10.1  1758  1602  8022     0     0     0     0  68  123  70  76 10.1       5   46    24    21.4 221 14
+2010  80   111  68  122  69  80 10.6  1870  1719  8630     0     0     0     0  68  122  69  80 10.6       0    0     0    21.5 221 14
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND3                        MGMT ID= U2                          case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINBBA   1991  DONE IN 1990               60.00      1.00      0.00    999.00      0.00    999.00
+
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+ NOTE:  PROCESSING STAND NUMBER:    3 STAND ID: STAND3                      MGMT ID (AS INPUT): U2
+        PPE STAND WEIGHTING FACTOR:   0.1000000E+01
+ STAND:    3 NODE 1 BRANCH 2
+
+ MULTISTAND POLICY LABELS: ALL
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND3                        MGMT ID: U2                          case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  63  5.1  1610  1073  5474   446  1610  1073  5474   0    0   0   2  0.1       5    0     0    17.9 321 23
+1995  65    89   0    2   1   8  0.8     0     0     0     0     0     0     0   0    2   1   8  0.8       5    3     0    16.5 999 55
+2000  70    88   2    6   8  13  1.9    13     0     0     0     0     0     0   2    6   8  13  1.9       5    4     0    15.3 999 55
+2005  75    85   4   11  12  18  2.8    32     0     0     0     0     0     0   4   11  12  18  2.8       5    6     0    14.3 999 55
+2010  80    82   6   17  15  24  3.7    61     0     0     0     0     0     0   6   17  15  24  3.7       0    0     0    13.4 999 55
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND3                        MGMT ID= U2                          case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINATA   1991  DONE IN 1990               90.00      1.00      0.00    999.00      0.00    999.00
+
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+ NOTE:  PROCESSING STAND NUMBER:    3 STAND ID: STAND3                      MGMT ID (AS INPUT): U2
+        PPE STAND WEIGHTING FACTOR:   0.1000000E+01
+ STAND:    3 NODE 1 BRANCH 3
+
+ MULTISTAND POLICY LABELS: ALL
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND3                        MGMT ID: U2                          case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  63  5.1  1610  1073  5474   458   626   159   919  40   74  45  63  9.7       5   33    11    17.9 321 23
+1995  65    74  42   76  47  68 10.2  1095   974  4735     0     0     0     0  42   76  47  68 10.2       5   33    12    17.4 201 14
+2000  70    69  44   78  48  72 10.8  1202  1114  5510     0     0     0     0  44   78  48  72 10.8       5   37    12    18.2 201 14
+2005  75    65  46   80  49  75 11.4  1327  1229  6049     0     0     0     0  46   80  49  75 11.4       5   38    13    18.5 201 14
+2010  80    61  47   81  50  79 11.9  1451  1342  6846     0     0     0     0  47   81  50  79 11.9       0    0     0    18.8 201 14
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND3                        MGMT ID= U2                          case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINBBA   1991  DONE IN 1990               40.00      1.00      0.00    999.00      0.00    999.00
+
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+ NOTE:  PROCESSING STAND NUMBER:    4 STAND ID: STAND4                      MGMT ID (AS INPUT): NONE
+        PPE STAND WEIGHTING FACTOR:   0.1000000E+01
+ STAND:    4 NODE 1 BRANCH 1
+
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND4                        MGMT ID: NONE                        case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  66  5.1  1610  1073  5474   490   872   368  2042  27   49  31  66 10.4       5   24     7    17.9 321 22
+1995  65    44  28   50  32  70 10.9   823   754  3613     0     0     0     0  28   50  32  70 10.9       5   24     8    17.3 201 14
+2000  70    42  30   52  33  73 11.4   905   863  4240     0     0     0     0  30   52  33  73 11.4       5   28     8    17.6 201 14
+2005  75    40  31   53  34  77 12.0  1004   957  4716     0     0     0     0  31   53  34  77 12.0       5   26     8    17.7 201 14
+2010  80    38  33   55  35  80 12.5  1092  1035  5275     0     0     0     0  33   55  35  80 12.5       0    0     0    17.5 201 14
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND4                        MGMT ID= NONE                        case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINBBA   1991  DONE IN 1990               60.00      1.00      0.00    999.00      0.00    999.00
+
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+ NOTE:  PROCESSING STAND NUMBER:    4 STAND ID: STAND4                      MGMT ID (AS INPUT): NONE
+        PPE STAND WEIGHTING FACTOR:   0.1000000E+01
+ STAND:    4 NODE 1 BRANCH 2
+
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND4                        MGMT ID: NONE                        case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  66  5.1  1610  1073  5474   495  1610  1073  5474   0    0   0   2  0.1       5    0     0    17.9 321 22
+1995  65    41   0    1   0   7  0.7     0     0     0     0     0     0     0   0    1   0   7  0.7       5    1     0    16.5 999 55
+2000  70    40   1    2   3  12  1.6     3     0     0     0     0     0     0   1    2   3  12  1.6       5    1     0    15.3 999 55
+2005  75    40   1    4   4  16  2.4     9     0     0     0     0     0     0   1    4   4  16  2.4       5    2     0    14.3 999 55
+2010  80    39   2    6   5  21  3.2    18     0     0     0     0     0     0   2    6   5  21  3.2       0    0     0    13.4 999 55
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND4                        MGMT ID= NONE                        case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINATA   1991  DONE IN 1990               90.00      1.00      0.00    999.00      0.00    999.00
+
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+ NOTE:  PROCESSING STAND NUMBER:    4 STAND ID: STAND4                      MGMT ID (AS INPUT): NONE
+        PPE STAND WEIGHTING FACTOR:   0.1000000E+01
+ STAND:    4 NODE 1 BRANCH 3
+
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND4                        MGMT ID: NONE                        case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  66  5.1  1610  1073  5474   508  1125   609  3203  18   32  21  66 11.0       5   15     5    17.9 321 22
+1995  65    26  19   32  21  70 11.5   534   487  2300     0     0     0     0  19   32  21  70 11.5       5   13     6    16.9 201 14
+2000  70    24  19   33  21  73 12.0   571   543  2723     0     0     0     0  19   33  21  73 12.0       5   14     7    16.5 201 14
+2005  75    23  19   33  22  77 12.5   609   573  2841     0     0     0     0  19   33  22  77 12.5       5   14     8    15.8 201 14
+2010  80    21  20   32  21  81 13.1   639   596  2999     0     0     0     0  20   32  21  81 13.1       0    0     0    15.1 201 14
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND4                        MGMT ID= NONE                        case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINBBA   1991  DONE IN 1990               40.00      1.00      0.00    999.00      0.00    999.00
+
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+ NOTE:  PROCESSING STAND NUMBER:    5 STAND ID: STAND5                      MGMT ID (AS INPUT): U2
+        PPE STAND WEIGHTING FACTOR:   0.1000000E+01
+ STAND:    5 NODE 1 BRANCH 1
+
+ MULTISTAND POLICY LABELS: ALL
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND5                        MGMT ID: U2                          case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  63  5.1  1610  1073  5474   379   247     0     0  60  118  67  63  8.4       5   47    19    17.9 321 23
+1995  65   145  64  122  69  68  9.0  1503  1215  6076     0     0     0     0  64  122  69  68  9.0       5   48    20    18.7 221 14
+2000  70   133  67  124  70  72  9.6  1641  1508  7664     0     0     0     0  67  124  70  72  9.6       5   47    23    21.5 221 14
+2005  75   121  68  123  70  76 10.1  1758  1602  8022     0     0     0     0  68  123  70  76 10.1       5   46    24    21.4 221 14
+2010  80   111  68  122  69  80 10.6  1870  1719  8630     0     0     0     0  68  122  69  80 10.6       0    0     0    21.5 221 14
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND5                        MGMT ID= U2                          case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINBBA   1991  DONE IN 1990               60.00      1.00      0.00    999.00      0.00    999.00
+
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+ NOTE:  PROCESSING STAND NUMBER:    5 STAND ID: STAND5                      MGMT ID (AS INPUT): U2
+        PPE STAND WEIGHTING FACTOR:   0.1000000E+01
+ STAND:    5 NODE 1 BRANCH 2
+
+ MULTISTAND POLICY LABELS: ALL
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND5                        MGMT ID: U2                          case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  63  5.1  1610  1073  5474   446  1610  1073  5474   0    0   0   2  0.1       5    0     0    17.9 321 23
+1995  65    89   0    2   1   8  0.8     0     0     0     0     0     0     0   0    2   1   8  0.8       5    3     0    16.5 999 55
+2000  70    88   2    6   9  13  1.9    13     0     0     0     0     0     0   2    6   9  13  1.9       5    4     0    15.3 999 55
+2005  75    85   4   11  12  19  2.9    32     0     0     0     0     0     0   4   11  12  19  2.9       5    6     0    14.3 999 55
+2010  80    82   6   17  15  24  3.7    61     0     0     0     0     0     0   6   17  15  24  3.7       0    0     0    13.4 999 55
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND5                        MGMT ID= U2                          case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINATA   1991  DONE IN 1990               90.00      1.00      0.00    999.00      0.00    999.00
+
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+ NOTE:  PROCESSING STAND NUMBER:    5 STAND ID: STAND5                      MGMT ID (AS INPUT): U2
+        PPE STAND WEIGHTING FACTOR:   0.1000000E+01
+ STAND:    5 NODE 1 BRANCH 3
+
+ MULTISTAND POLICY LABELS: ALL
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND5                        MGMT ID: U2                          case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184  97  63  5.1  1610  1073  5474   458   626   159   919  40   74  45  63  9.7       5   33    11    17.9 321 23
+1995  65    74  42   76  47  68 10.2  1095   974  4735     0     0     0     0  42   76  47  68 10.2       5   33    12    17.4 201 14
+2000  70    69  44   78  48  72 10.8  1202  1114  5510     0     0     0     0  44   78  48  72 10.8       5   37    12    18.2 201 14
+2005  75    65  46   80  49  75 11.4  1327  1229  6049     0     0     0     0  46   80  49  75 11.4       5   38    13    18.5 201 14
+2010  80    61  47   81  50  79 11.9  1451  1342  6846     0     0     0     0  47   81  50  79 11.9       0    0     0    18.8 201 14
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND5                        MGMT ID= U2                          case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINBBA   1991  DONE IN 1990               40.00      1.00      0.00    999.00      0.00    999.00
+
+   2   1995
+   3   2000
+   4   2005
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-30-2026  09:17:32
+
+
+                                       COMPOSITE YIELD STATISTICS
+ ------------------------------------------------------------------------------------------------------
+                VOLUME PER ACRE   REMOVALS/TREATED ACRE            AVE   GROWTH
+                ----------------- -----------------------  BA/     DOM ----------- TOTAL  FRACTION
+          TREES TOTAL MERCH MERCH TREES TOTAL MERCH MERCH ACRE     HT  PRD ACC MOR SAMPLE OF AREA  MGMT
+ YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
+ ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
+ 1990  60   536  1610  1073  5474   459  1009   549  2845   25  28  44   5  20   7     15 1.000000 NONE
+ 1995  65    73   666   572  2799     0     0     0     0   26  29  49   5  21   8     15 0.000000 NONE
+ 2000  70    69   730   677  3399     0     0     0     0   28  31  53   5  22   9     15 0.000000 NONE
+ 2005  75    65   797   730  3629     0     0     0     0   29  32  57   5  22   9     15 0.000000 NONE
+ 2010  80    61   863   786  3981     0     0     0     0   30  33  61   0   0   0     15 0.000000 NONE
+
+********   FVS06 ERROR:  KEYWORD RECORD WAS INCORRECTLY READ. RECORDS READ= 170
+
+********   FVS02 ERROR:  NO "STOP" RECORD IN KEYWORD FILE;  RECORDS READ= 170; END-OF-FILE.

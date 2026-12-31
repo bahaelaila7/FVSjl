@@ -2,7 +2,8 @@
 """The text snag lists of FMIN's SNAGOUT (fmsout.f): writes <case>.key.in and <case>.txt.gz, every text file FVS<v>_up makes besides .out, .sum
 and .trl.  Run from this directory:  python3 make_goldens.py <dir of FVS*_up>
 Cases: the default list, a dated and short one without headings, unit and file by OPEN over two stands, the table alone (SNAGOUDB 2), two SNAGOUT
-cards, and the metric list of BC and ON."""
+cards, and the metric list of BC and ON.  on_default comes from the repaired FVSon (test/harness/sweep/reference; on_dgf_bark.patch changes the
+diameter growth):  python3 make_goldens.py <dir with FVSon as FVSon_up> on_default"""
 import gzip, os, re, shutil, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__)); odir = os.path.abspath(sys.argv[1])
 def stand(v, sid, snag, dbs='', top='', fire='SIMFIRE          2.0     10.00         1      50.0\n'):
@@ -21,6 +22,7 @@ CASES = {
     'on_default': stand('on', '21769405010661', 'SNAGOUT\n', 'SNAGOUDB\n'),
 }
 for c, key in CASES.items():
+    if sys.argv[2:] and c not in sys.argv[2:]: continue
     v = c[:2]; key += 'STOP\n'; open(f'{here}/{c}.key.in', 'w').write(key)
     with tempfile.TemporaryDirectory() as td:
         shutil.copy(f'{here}/../tiered/{v}/stands.db', td); open(f'{td}/s.key', 'w').write(key)

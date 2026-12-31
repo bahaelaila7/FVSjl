@@ -312,7 +312,7 @@ _fmt_fixed(v::Float64, d::Integer)::String =
 end
 
 function _svs_full!(s; start::Bool = false)
-    start && rpt_on(s) ? (_mrep(s).e[:svsfull] = true) :                # SVSTART (fvs.f:343) follows the inventory DISPLY
+    start && rpt_on(s) && !dbg_any(s) ? (_mrep(s).e[:svsfull] = true) : # SVSTART (fvs.f:343) follows the inventory DISPLY; with DEBUG its text is held back (:tr_svstart)
         rpt(s, "(//'********   STAND VISUALIZATION ERROR: TOO MANY OBJECTS')")
     rcdset!(s, 2)
 end
@@ -633,10 +633,13 @@ end
 # else take CASE DEFAULT. NYRS = the FFE common (svs nyrs).
 function _svs_fmsnght(s::StandState, sv::SVSState, ksp::Integer, htd::Float32, htcurr::Float32, ihrd::Integer)::Float32
     r6 = _snag_r6htls(s)
-    x2 = r6 === :none ? 0f0 : r6_htls(r6, Int(ksp), rann!(s.rng))       # fmsnght.f:75 / :91 CALL FMR6HTLS(KSP,X2)
+    x2 = 0f0
+    if r6 !== :none                                                      # fmsnght.f:75 / :91 CALL FMR6HTLS(KSP,X2)
+        y = rann!(s.rng); x2 = r6_htls(r6, Int(ksp), y); tr_real(() -> _tr_r6htls(s, r6, Int(ksp), x2, y), s)
+    end
     htx = _svs_htx(s, ksp)
     i1, i2, sftmult = ihrd == 1 ? (1, 2, 1f0) : (3, 4, _snag_htxsft(s.variant))
-    htr1 = _snag_htr1(s); htr2 = _snag_htr2(s.variant)
+    htr1 = _snag_htr1(s.variant); htr2 = _snag_htr2(s.variant)
     nyrs = sv.nyrs
     if r6 !== :none                                                      # fmsnght.f:74-89 / :91-108
         i = htcurr > 0.5f0 * htd ? i1 : i2
@@ -664,6 +667,7 @@ _svs_so_ca(s::StandState) = s.variant isa SouthCentralOregon && !_svs_lfmon(s) &
 function _svs_fmsngdk(s::StandState, ksp::Integer, d::Float32)::Float32
     dcx = _svs_so_ca(s) ? 999f0 : coef_col(s.coef, :snag_decayx)[ksp]
     s.fire !== nothing && (dcx = get(s.fire.params.snag_decayx_ovr, Int32(ksp), dcx))
+    tr_real(() -> _tr_fmsngdk(s, Int(ksp), d), s)
     return _snag_dktime(s, Int(ksp), d, dcx)
 end
 
@@ -691,6 +695,7 @@ function _svs_fmsfall(s::StandState, iyr::Integer, ksp::Integer, d::Float32, ori
     # R6 FMSFALL: FMR6SDCY/FMR6FALL read the habitat ITYPE and (SO) KODFOR from COMMON, as for the FFE snags (snag.jl)
     dfalln = snag_fall_density(coef, ksp, d, origden, denttl; fallx = fx, alldwn = ad, variant = s.variant,
                                itype = _r6_itype(s), kodfor = Int(s.plot.user_forest_code))
+    let fallx = fx; tr_real(() -> _tr_fmsfall(s, Int(iyr), Int(ksp), d, denttl, fallx), s); end
     return (dfalln, rsoft, rsmal)
 end
 
@@ -1425,9 +1430,9 @@ in object order. No-op for ≤ 1 object.
 """
 function svs_svtrip!(s::StandState, nlive::Integer)
     sv = s.svs; sv isa SVSState || return nothing
-    @inbounds for i in 1:nlive                                           # FMTRIP (triple.f:116 ×.25, ×.15, then :147
-        sv.fmprob[nlive + 2i - 1] = sv.fmprob[i] * 0.25f0                # passes ITFN not I: the LOWER copy gets ×.6
-        sv.fmprob[nlive + 2i] = sv.fmprob[i] * 0.6f0                     # and the central record keeps all of it)
+    @inbounds for i in 1:nlive                                           # FMTRIP: 0.25, 0.15, and 0.6 for the original. Stock triple.f:147 names the
+        sv.fmprob[nlive + 2i - 1] = sv.fmprob[i] * 0.25f0                # lower copy for the 0.6: docs/patches/triple_central_record.patch
+        sv.fmprob[nlive + 2i] = sv.fmprob[i] * 0.15f0; sv.fmprob[i] *= 0.6f0
     end
     for i in 1:nlive
         itr = (i, nlive + 2i - 1, nlive + 2i)
@@ -1736,6 +1741,8 @@ _svs_place(sv::SVSState, name::AbstractString) = (d = string(sv.stem, "/"); isdi
 
 # --- the engine seams --------------------------------------------------------------------------------------------------
 
+svs_new_index(stem::AbstractString) = write(string(stem, "_index.svs"), "#TREELISTINDEX\n")
+
 """
     svs_start!(s, stem)
 
@@ -1746,13 +1753,18 @@ records become snags), and write the "Inventory conditions" picture. With FFE on
 FMCBA(IY(1),1) dead-fuel load that SVSTART then zeroes (svstart.f:66-111) — run here on a copy of the fire state.
 """
 function svs_start!(s::StandState, stem::AbstractString; nimage0::Integer = 0, new_index::Bool = true,
-                    common::Union{Nothing,SVSState} = nothing)
+                    common::Union{Nothing,SVSState} = nothing, left::Union{Nothing,SVSState} = nothing)
     s.control.svs_on || return nothing
     sv = SVSState(stem, s)
+    # /SVDATA/ and /SVDEAD/ are never cleared between stands: SVESTB(0) empties the snag and down-wood lists (svestb.f:468-478),
+    # but not when it returns at "TOO MANY OBJECTS" (:356-362), and then the last stand's snags keep their places
+    left === nothing || (svs_ppe_adopt!(sv, left); sv.sngcnwt = left.sngcnwt; sv.ndead = left.ndead; sv.ncwd = left.ncwd)
     common === nothing || svs_ppe_adopt!(sv, common)                     # PPE: one SVDATA/SVDEAD common for all stands
     sv.nimage = Int(nimage0)                                             # NIMAGE is never reset between stands (svout.f:172)
+    left = dbg_any(s) ? get(_mrep(s).e, :svs_left, nothing) : nothing    # nor is ILYEAR: SVSNAD and SVOUT set it before a snag ages, so only the
+    left === nothing || common !== nothing || (sv.ilyear = left.ilyear)  # first "ENTERING SVOUT" of the stand shows the year of the stand before
     s.svs = sv
-    new_index && open(string(sv.stem, "_index.svs"), "w") do f; print(f, "#TREELISTINDEX\n"); end
+    new_index && svs_new_index(sv.stem)
     svs_seed!(s.rng)                                                     # svstart.f:50
     _svgtpl!(sv, s)
     sv.nsvobj = 0; fill!(sv.iobjtp, 0)
@@ -1822,7 +1834,8 @@ function svs_grincr!(s::StandState)
     sv isa SVSState || (dbg_any(s) && _tr_svout_grincr(s, cyc); return nothing)
     (cyc >= 1 && sv.grincr_cycle != cyc) || return nothing
     sv.grincr_cycle = cyc
-    _svs_fmprob_set!(sv, s.trees.tpa, s.trees.n)                         # FMSDIT (grincr.f:230) precedes this SVOUT
+    # FMSDIT (grincr.f:230) precedes this SVOUT; and stop points 1 and 2, where the API may have changed PROB since
+    _svs_fmprob_set!(sv, s.control.ev_x.api_dense === nothing ? s.trees.tpa : s.trees.fm_prob, s.trees.n)
     _svout!(s, sv, Int(current_cycle_year(s)), 1, "Beginning of cycle"; icyc = cyc + 1)
     return nothing
 end
@@ -1857,6 +1870,26 @@ function svs_cut_record!(s::StandState, i::Integer, prem::Float32)
     return nothing
 end
 
+"svcuts.f:54-97: drop the objects of the records that the cut emptied (IND2(I) < 0, cuts.f:1601-1640: PROB is 0), and IOBJTP 0."
+function _svcuts_drop!(sv::SVSState, t)
+    n = t.n
+    any(i -> t.tpa[i] <= 0f0, 1:n) || return                              # IVAC = 0
+    iput = 0
+    for k in 1:sv.nsvobj
+        tp = sv.iobjtp[k]
+        ldrop = tp != 4 && (tp == 0 || (tp == 1 && 0 < sv.is2f[k] <= n && t.tpa[sv.is2f[k]] <= 0f0))
+        if ldrop
+            iput == 0 && (iput = k)
+        elseif iput > 0 && iput < k
+            sv.is2f[iput] = sv.is2f[k]; sv.xsloc[iput] = sv.xsloc[k]; sv.ysloc[iput] = sv.ysloc[k]
+            sv.iobjtp[iput] = sv.iobjtp[k]
+            iput += 1
+        end
+    end
+    iput > 0 && (sv.nsvobj = iput - 1)
+    return
+end
+
 """
     svs_svcuts!(s)
 
@@ -1867,7 +1900,10 @@ IOBJTP 0 left over (:54-80). Clears this CUTS's SSNG/DSNG/CTCRWN.
 function svs_svcuts!(s::StandState)
     sv = s.svs
     if !(sv isa SVSState)
-        dbg_any(s) && (_tr_svrmov_head(s, 4); _tr_svout_head(s, Int(current_cycle_year(s)), 2, "Post cutting"))
+        if dbg_any(s)                                                    # the objects of an earlier stand are dropped by this stand's cut
+            _tr_svrmov_head(s, 4); _tr_svout_head(s, Int(current_cycle_year(s)), 2, "Post cutting")
+            old = _tr_svold(s); old === nothing || _svcuts_drop!(old, s.trees)
+        end
         return nothing
     end
     t = s.trees; n = t.n
@@ -1877,22 +1913,7 @@ function svs_svcuts!(s::StandState)
     wk3 = s.control.ev_wk3; dbg_any(s) && length(wk3) >= n && (_mrep(s).e[:tr_wk3] = wk3)      # REMOVE, which only the trace reads
     _svrmov!(s, sv, prob, zeros(Float32, n), 4, yr)                      # svcuts.f:48
     _svout!(s, sv, yr, 2, "Post cutting"; icyc = Int(s.control.cycle) + 1)   # :52
-    ivac = count(i -> t.tpa[i] <= 0f0, 1:n)                              # IND2(I) < 0 ⇔ the cut zeroed PROB (cuts.f:1601-1640)
-    if ivac > 0
-        iput = 0
-        for k in 1:sv.nsvobj
-            tp = sv.iobjtp[k]
-            ldrop = tp != 4 && (tp == 0 || (tp == 1 && 0 < sv.is2f[k] <= n && t.tpa[sv.is2f[k]] <= 0f0))
-            if ldrop
-                iput == 0 && (iput = k)
-            elseif iput > 0 && iput < k
-                sv.is2f[iput] = sv.is2f[k]; sv.xsloc[iput] = sv.xsloc[k]; sv.ysloc[iput] = sv.ysloc[k]
-                sv.iobjtp[iput] = sv.iobjtp[k]
-                iput += 1
-            end
-        end
-        iput > 0 && (sv.nsvobj = iput - 1)
-    end
+    _svcuts_drop!(sv, t)
     fill!(sv.ssng, 0f0); fill!(sv.dsng, 0f0); fill!(sv.ctcrwn, 0f0)
     return nothing
 end
@@ -2150,13 +2171,14 @@ function _svs_with_fmcba_cwd(f::Function, s::StandState, sv::SVSState)
     x = s.control.ev_x; de = s.density; keep = (x.hab_kodtyp, de.sdiac, de.atsdix, de.tprobac, de.sdi_cycle)
     x.hab_kodtyp = x.fmkod0                                              # FMKOD, not yet this stand's (fmsdit.f:70)
     de.sdiac = stand_sdi_reineke(s); de.atsdix = x.atsdix0; de.tprobac = NaN32; de.sdi_cycle = s.control.cycle   # FMSSTAGE: XBAMAX = ATSDIX (sstage.f:150)
-    m = _mrep(s); m === nothing || (m.e[:fmcba_svstart] = true)          # `ffe_done!`: ISWTCH = 1, no OPDONE ({v}/fmcba.f, e.g. ci/fmcba.f:474, :517, :537)
+    m = _mrep(s); told = m !== nothing && pop!(m.e, :fmcba_told, false)::Bool
+    m === nothing || (m.e[:fmcba_svstart] = true)          # `ffe_done!`: ISWTCH = 1, no OPDONE ({v}/fmcba.f, e.g. ci/fmcba.f:474, :517, :537)
     try
         dbg_any(s) ? tr_direct(() -> _tr_fmcba_run(s), s) : fmcba!(s)
         pc = s.fire.percov; tba = s.fire.fmtba
         f()
     finally
-        m === nothing || delete!(m.e, :fmcba_svstart)
+        m === nothing || (delete!(m.e, :fmcba_svstart); told ? (m.e[:fmcba_told] = true) : delete!(m.e, :fmcba_told))       # FMMAIN's FMCBA warns again
         s.fire = saved
         s.control.schedule = sched
         x.hab_kodtyp, de.sdiac, de.atsdix, de.tprobac, de.sdi_cycle = keep

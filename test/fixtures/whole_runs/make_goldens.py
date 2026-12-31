@@ -13,7 +13,9 @@ Run from this directory:  python3 make_goldens.py [/path/to/oracles]     (refere
   ak_0_scf           the same with red alder of 7 to 14 inches, whose board equation ignores the 14 inch top; ak_0_scfm: with board method 5 and VOLEQNUM
 <v>_rd*, <v>_k_*, <v>_m_*, <v>_o_*, <v>_d_*: root disease runs (trees in <case>.tre or in the key), for RDTOUT's input summary; ie_r_ann12 with trees in the disease patches (RRTREIN).
 <case>.sql, where present, changes the copied stands.db first, one statement a line.
-Writes <case>.txt.gz (main report, version, date and time masked) and tables.sha256 (as in ../insects)."""
+Writes <case>.txt.gz (main report, version, date and time masked) and tables.sha256 (as in ../insects).
+Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
+vols_scfv_earlier_stand, unapplied_sstage_one_tree_sdi, esuckr_ht2td_unset."""
 import gzip, hashlib, os, re, shutil, sqlite3, struct, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__))
 BIN = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'

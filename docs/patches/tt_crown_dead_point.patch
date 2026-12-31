@@ -1,0 +1,12 @@
+--- a/tt/crown.f
++++ b/tt/crown.f
+@@ -402,8 +402,8 @@
+ C
+       CASE DEFAULT
+         TPCT=PCT(I)
++        IITRE=ITRE(I)
+         TPCCF=PCCF(IITRE)
+-        IITRE=ITRE(I)
+         CALL DUBSCR (ISPC,D,H,CR,TPCT,TPCCF)
+         ICRI=INT(CR*100.0 + 0.5)
+       END SELECT

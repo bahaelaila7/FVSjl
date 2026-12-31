@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regenerate the BC V2 SEI goldens from the strict oracle (FVSbc_up). Run from this directory:
-    python3 make_goldens.py [/path/to/FVSbc_up]
+    python3 make_goldens.py [/path/to/FVSbc_up [program for PATCHED_STANDS [program for LOG50_MULTI]]]
+The present goldens come from the repaired reference (test/harness/sweep/reference), given three times.
 Writes <stand>.sum.save and treelist.sha256: one line per stand×year with the SHA-256 over that year's
 FVS_TreeList_Metric rows ordered by TreeId,TreeIndex, plus one 'inv' line per stand over FVS_InvReference ordered by
 SpeciesNum and one 'cal' line over FVS_CalibStats in its INSERT (rowid) order ('absent' when not written). Every column but CaseID; REAL as big-endian IEEE-754 double hex, INTEGER as decimal, TEXT verbatim,
@@ -17,7 +18,7 @@ PATCHED_STANDS = {'sbpsmk', 'sbsdw1', 'sbscal', 'sbscal10', 'sbscal5', 'sbsepoh'
 PATCHED_MULTI = {'carry_ich_epoh', 'carry_v2_epoh'}
 # carry_ich_sbs has fir records of 170 to 260 m, more than 50 logs: stock reads past its log arrays. Golden from the build with
 # docs/patches/divergence_bc_log_over50.patch (as test/fixtures/fm140).
-LOG50 = '/workspace/.fvsup/tmp/rep1228/bc/FVSbc_log50'
+LOG50 = sys.argv[3] if len(sys.argv) > 3 else '/workspace/.fvsup/tmp/rep1228/bc/FVSbc_log50'
 LOG50_MULTI = {'carry_ich_sbs'}
 # stand -> tree set (FVS_TREEINIT_COND Stand_CN): V2blank 1540 small FD; V2big 300 trees of FD/LW/PL/SE/BL at
 # 20-100 cm (spans every MORTMOD SEIMORT ramp); V2py = V2blank with every 7th tree PY (pysi: PY site index 20 m).

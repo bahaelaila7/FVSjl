@@ -352,6 +352,10 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_insects_repaired.jl")  # tussock moth, beetle POPDYN, budworm GENDEFOL and SETPRBIO vs FVS with docs/patches/insects_*.patch: reports, text files and tables
     include("integration/test_kwfields.jl")    # MODTYPE / StandInit forest + model type, CLIMATE cards, COMPRESS, MORTMULT groups, INPFILE type, SNAGCLAS/SNAGOUT, MISTPRT vs FVS{v}_up
     include("integration/test_kwmethods.jl")    # SDICALC / PARMS / slot carry-over / metric tables / COVER vs FVS{v}_up
+    include("integration/test_repairs1230.jl")   # faults of FVS (economics, growth, crowns, best trees) vs the repaired reference
+    include("integration/test_faults_fvs.jl")              # one run for each fault of FVS that FVSjl corrects
+    include("integration/test_ec_fuel_qmd.jl")  # EC: the fuel model of spruce and larch stands uses the quadratic mean diameter
+    include("integration/test_thinqfa_direction.jl")  # THINQFA with an SDI target after another thinning of the cycle, against the repaired reference
     include("integration/test_brust.jl")        # BRUST (white pine blister rust) options in IE / CR / SO vs the wpbr-linked strict oracle
     include("integration/test_whole_runs.jl")  # main report and tables of 45 runs vs FVS{v}_up: when FVS updates what it keeps between routines; RDTOUT; SCFV left over
     include("integration/test_brust_reports.jl")  # its text reports: BROUT, BRTLST, BRCLST, CANFMT
@@ -418,6 +422,9 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_debug_trace_regeneration.jl")  # DEBUG text of REGENT, ESTAB and sprouting (docs/testing/DEBUG_TRACE_REGENERATION.md) vs FVS<v>_up, 24 variants
     include("integration/test_debug_stop.jl")           # DEBUG text of runs that stop at points 1-6 and go on from the restart file vs FVS{ie,sn}_up
     include("integration/test_cmdline.jl")              # command line, stop points 1-7 and restart (cmdline.f, fvs.f) vs FVS{ie,sn,cs,bc}_up
+    include("integration/test_stand_second_read.jl")    # stand data read twice, the second time without the habitat (dbsstandin.f:577) vs FVS{ie,bm,pn,wc}_up
+    include("integration/test_point_status.jl")         # SETPTHIN / THINPT: status and place in the activity summary vs FVS{ie,bm}_up
+    include("integration/test_sweep_trial.jl")          # 143 stands on which the sweep trial found a fault, every table and output file, vs FVS{v}_up or the repaired reference
     include("integration/test_restart_fvs.jl")          # restart files exchanged with the Fortran programs, both ways, 24 variants (pg/putstd.f, getstd.f)
     include("integration/test_ci_stocktally_live.jl")  # CI stocked tally: STOCKADJ on IFORCD forests 117/402/412 (+ 413/414 controls) vs FVSci_up: .sum + TreeList/Summary SHA-256
     include("integration/test_ak_xstore_live.jl")      # AK cross-stand XSTORE (ak/estab.f:1121-1122): no-stock TALLYONE skips the draw write; continuation reads the previous stand's vs FVSak_up

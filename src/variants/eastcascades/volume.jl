@@ -73,7 +73,7 @@ function compute_volumes_ec!(s::StandState)
         d >= bfmind && (t.merch_top_bf[i] = htb[2])
         tcf = max(tcf, 0f0)
         mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
-        bfok = west_bf_ok(c, sp, d, i)                     # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = west_bf_ok(c, sp, d)                     # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         bf = (d >= bfmind && bfok) ? max(bf, 0f0) : 0f0
         # Broken/killed-top reduction (vols.f:193 CFTOPK/BFTOPK) — for EVERY equation, not just INGY: the volume
         # above used the NORMAL height (norm_ht/hv, cratet.f), so trim it back to the standing break via the Behre

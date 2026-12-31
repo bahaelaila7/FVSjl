@@ -77,10 +77,10 @@ const LEGACY_VOL_TABS = Dict{String,LegacyVolTab}(k => _lv_tab(v) for (k, v) in 
 @inline _lv_r9(v) = v isa Northeast || v isa CentralStates || v isa LakeStates
 
 # The builds whose VOLS dispatches METHC/METHB (ie/vols.f, organon/vols.f). BC (canada/bc/vols.f: always its Kozak CFVOL,
-# METHC 4 only) and ON (canada/on/vols.f, no initre remap: ontario/volume.jl) are separate; under FIAVBC the VOLUME/BFVOLUME keywords are
-# refused (initre.f:4791-4797, FVS49) so METHC/METHB keep their defaults.
+# METHC 4 only) and ON (canada/on/vols.f, no initre remap: ontario/volume.jl) are separate. FIAVBC sets METHC to 10 for all species and
+# refuses VOLUME after it (initre.f:6179, :1791); METHB and VEQNNB stay as BFVOLUME and VOLEQNUM set them (`_fiavbc_board`).
 @inline _lv_applies(s::StandState) =
-    !(s.variant isa BritishColumbia || s.variant isa Ontario) && !s.control.fia_nvb
+    !(s.variant isa BritishColumbia || s.variant isa Ontario)
 
 "ie/vols.f:184-196 — true when the species' cubic method is not NATCRS (CFVOL ⇒ zero CFV/MCFV/SCFV)."
 @inline function lv_cubic_legacy(s::StandState, sp::Integer)
@@ -305,12 +305,6 @@ function legacy_vols_west!(s::StandState)
         if lvc
             t.cuft_vol[i] = 0f0; t.merch_cuft_vol[i] = 0f0
             (!lvb && gate && !lv_veqnnc_blank(s, sp)) || (t.merch_top_cf[i] = 0f0)
-        end
-        # below the board gate with sawlog volume left over from a FIAVBC stand (GO TO 100, ie/vols.f:361): the board volume of the cubic NATCRS
-        # call, which the kernel has stored; none after a legacy cubic method or with a blank VEQNNB
-        if lvb && !lvc && !gate && west_bf_ok(c, sp, d, i)
-            lv_veqnnb_blank(s, sp) && (t.bdft_vol[i] = 0f0; t.merch_top_bf[i] = 0f0)
-            continue
         end
         if lvb
             (lvc || lv_veqnnb_blank(s, sp)) && (t.merch_top_bf[i] = 0f0)   # the cubic NATCRS makes the board call too

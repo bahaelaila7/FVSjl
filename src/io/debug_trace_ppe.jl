@@ -60,3 +60,17 @@ function _tr_pparps(P, i::Int)
 end
 # ppmain.f:179
 _tr_ppmain55(P, k::Int) = pw(P, "(/' IN PPMAIN, IIISTN=',I4,'; NOSTND=',I7,'; LEORUN=',L2,'; MNCYC=',I3,'; MICYC=',I3)", k, nostnd(P), P.leorun, P.mncyc, P.micyc)
+
+# MSPOLICY with field 5 (LHVDEB): ALGCMP's text for an expression of the policy, and its instructions for ALGEVL's (hvin.f:241-287).
+# IPEXCD and PTSTV3 are tables of their own.
+mutable struct PpeCode; con::Vector{Float32}; icod::Int; codes::Dict{Any,Any}; end
+function _tr_hvcode(P, h, ms, names, expr::String)
+    tab = get!(() -> PpeCode(Float32[], 1, Dict{Any,Any}()), h.x, :tab)::PpeCode
+    return algcmp_code!(ms, h.lhvdeb, expr, false, expr; tab, names) == 0 ? nothing : tab.codes[expr]
+end
+function _tr_hvalg(P, slot, k::Int, s; iy = (cycle_year_at(s.control, 0), current_cycle_year(s)))
+    h = P.hv; h.lhvdeb || return nothing
+    x = get(h.x, (:code, objectid(slot), k), nothing); x === nothing && return nothing
+    pw(P, "(/' IN ALGEVL: MXL=',I5,'; MXX=',I5,'; MXCD=',I5,'; IYR1=',I5,'; IYRCUR=',I5)", 400, 400, 300 - x[1] + 1, iy...)
+    return DbgAlg(P.ms, true, dbg(s, "EVLDX"), x[2], x[1], 0)
+end

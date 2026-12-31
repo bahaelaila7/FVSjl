@@ -85,7 +85,7 @@ function compute_volumes_tt!(s::StandState)
             tcf, mcf = r4vol_volumes(eq, d, hv, c.sp_top_diam[sp], 0f0; logs = lft)   # (total CF0, merch CFGRS) — bit-exact
             mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
             bfmind = c.sp_bf_dbhmin[sp]                      # board DBHMIN (BFMIND, tt/grinit.f)
-            bf = (d >= bfmind && west_bf_ok(c, sp, d, i)) ?
+            bf = (d >= bfmind && west_bf_ok(c, sp, d)) ?
                  r4vol_board(eq, d, hv, c.sp_bf_topd[sp], 0f0; logs = lbf) : 0f0   # BFGRS Scribner (M=1), MTOPP=BFTOPD
             # Broken/killed-top reduction (r4_topkill → CFTOPK/BFTOPK): a top-killed tree over-volumes without
             # it — this WAS the TT forest-405 .sum residual (one AF idx-11 broke at 40ft: jl 53.2 vs live 44.0

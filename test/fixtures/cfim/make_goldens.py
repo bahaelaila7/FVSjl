@@ -8,7 +8,9 @@ Each case <name>.key.in (variant = the name's prefix) runs with {bc,on}_stands.d
 @OUT@ is the output database. Writes <case>.sum.save and tables.sha256 (one line per case x output table but FVS_Cases: SHA-256
 over the rows ordered by every column, CaseID excluded, FVS_Error in rowid order; REAL as big-endian IEEE-754 double hex, INTEGER
 decimal, TEXT verbatim, NULL 'N'; 'absent' without the table). cfimdebug.save: the CFIMdebug.txt of every case
-that writes one. kernel.save: see kernel_harness.cpp."""
+that writes one. kernel.save: see kernel_harness.cpp.
+Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
+fmsvl2_arguments, metric_fmpofl_cond_moisture."""
 import hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile, shutil
 CDIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/tmp/cfim1225/bin'
 ODIR = sys.argv[2] if len(sys.argv) > 2 else '/workspace/.fvsup/oracles'
@@ -39,7 +41,7 @@ with tempfile.TemporaryDirectory() as td:
         shutil.copy(os.path.join(here if v in ('bc', 'on') else os.path.join(here, '..', 'kwmethods'), f'{v}_stands.db'), td)
         dbg = os.path.join(td, 'CFIMdebug.txt')
         if os.path.exists(dbg): os.remove(dbg)
-        exe = f'{CDIR}/FVS{v}_cfim' if v in ('bc', 'on') else f'{ODIR}/FVS{v}_up'
+        exe = f'{CDIR}/FVS{v}_cfim' if v in ('bc', 'on') and os.path.exists(f'{CDIR}/FVS{v}_cfim') else f'{ODIR}/FVS{v}_up'
         r = subprocess.run(f'ulimit -c 0; ulimit -f 200000; timeout 300 {exe} --keywordfile={case}.key', shell=True, cwd=td,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         assert r.returncode in (0, 10, 20, 30), f'{case}: oracle rc {r.returncode}'

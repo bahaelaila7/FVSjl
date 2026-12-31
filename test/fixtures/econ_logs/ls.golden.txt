@@ -1,13 +1,13 @@
-S|1990|10|NO |30.0|0.0|30.0|0.0|-30.0|missing|0.0|missing|missing|missing|missing|109|159|0.0|missing
-S|2000|20|NO |60.0|0.0|60.0|0.0|-60.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
-S|2010|30|NO |90.0|0.0|90.0|0.0|-90.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
-S|2020|40|NO |120.0|0.0|120.0|0.0|-120.0|missing|0.0|missing|missing|missing|missing|320|1664|0.0|missing
-S|2030|50|NO |150.0|0.0|150.0|0.0|-150.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
-S|2040|60|NO |180.0|0.0|180.0|0.0|-180.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
-S|2050|70|NO |210.0|0.0|210.0|0.0|-210.0|missing|0.0|missing|missing|missing|missing|3294|0|0.0|missing
-S|2060|80|NO |240.0|0.0|240.0|0.0|-240.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
-S|2070|90|NO |270.0|0.0|270.0|0.0|-270.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
-S|2080|100|NO |300.0|0.0|300.0|0.0|-300.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|1990|10|NO |65.92415618896484|34.613014221191406|65.92415618896484|34.613014221191406|-31.311141967773438|-0.009999999776482582|0.5250429511070251|-6.239593029022217|missing|missing|missing|109|159|0.0|missing
+S|2000|20|NO |95.92415618896484|34.613014221191406|95.92415618896484|34.613014221191406|-61.31114196777344|-0.009999999776482582|0.36083731055259705|-4.9689412117004395|missing|missing|missing|0|0|0.0|missing
+S|2010|30|NO |125.92415618896484|34.613014221191406|125.92415618896484|34.613014221191406|-91.31114196777344|-0.009999999776482582|0.27487191557884216|-4.213494300842285|missing|missing|missing|0|0|0.0|missing
+S|2020|40|NO |426.3321838378906|323.118896484375|426.3321838378906|323.118896484375|-103.21328735351562|-0.009999999776482582|0.757904052734375|-0.6906032562255859|missing|missing|missing|320|1664|0.0|missing
+S|2030|50|NO |456.3321838378906|323.118896484375|456.3321838378906|323.118896484375|-133.21328735351562|-0.009999999776482582|0.7080782651901245|-0.6880223751068115|missing|missing|missing|0|0|0.0|missing
+S|2040|60|NO |486.3321838378906|323.118896484375|486.3321838378906|323.118896484375|-163.21328735351562|-0.009999999776482582|0.6643995642662048|-0.6791353225708008|missing|missing|missing|0|0|0.0|missing
+S|2050|70|NO |1538.4232177734375|4575.791015625|1538.4232177734375|4575.791015625|3037.36767578125|7.0775628089904785|2.9743382930755615|1.569366455078125|missing|missing|missing|3296|0|0.0|missing
+S|2060|80|NO |1568.4232177734375|4575.791015625|1568.4232177734375|4575.791015625|3007.36767578125|7.069437026977539|2.9174466133117676|1.3473868370056152|missing|missing|missing|0|0|0.0|missing
+S|2070|90|NO |1598.4232177734375|4575.791015625|1598.4232177734375|4575.791015625|2977.36767578125|7.065062046051025|2.8626904487609863|1.1754751205444336|missing|missing|missing|0|0|0.0|missing
+S|2080|100|NO |1628.4232177734375|4575.791015625|1628.4232177734375|4575.791015625|2947.36767578125|7.063187122344971|2.8099520206451416|1.038527488708496|missing|missing|missing|0|0|0.0|missing
 H|1990|JP|PIBA2|105|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|159|13|13
 H|1990|JP|PIBA2|105|4.0|10.0|missing|missing|missing|missing|missing|45|9|159|13|9
 H|1990|SM|ACSA3|318|4.0|10.0|missing|missing|missing|missing|missing|65|13|159|13|13
@@ -19,11 +19,11 @@ H|2020|JP|PIBA2|105|14.0|20.0|missing|missing|missing|missing|missing|1|2|832|75
 H|2020|SM|ACSA3|318|4.0|10.0|missing|missing|missing|missing|missing|68|14|832|75|14
 H|2020|SM|ACSA3|318|10.0|14.0|missing|missing|missing|missing|missing|86|43|832|75|43
 H|2020|SM|ACSA3|318|14.0|20.0|missing|missing|missing|missing|missing|15|45|832|75|45
-H|2050|WP|PIST|129|4.0|10.0|missing|missing|missing|missing|missing|739|148|missing|missing|148
-H|2050|WP|PIST|129|10.0|14.0|missing|missing|missing|missing|missing|1056|528|missing|missing|528
-H|2050|WP|PIST|129|14.0|20.0|missing|missing|missing|missing|missing|789|2368|missing|missing|2368
-H|2050|WP|PIST|129|20.0|999.9000244140625|missing|missing|missing|missing|missing|118|590|missing|missing|590
-H|2050|YB|BEAL2|371|4.0|10.0|missing|missing|missing|missing|missing|177|35|missing|missing|35
+H|2050|WP|PIST|129|4.0|10.0|missing|missing|missing|missing|missing|740|148|missing|missing|148
+H|2050|WP|PIST|129|10.0|14.0|missing|missing|missing|missing|missing|1057|528|missing|missing|528
+H|2050|WP|PIST|129|14.0|20.0|missing|missing|missing|missing|missing|791|2372|missing|missing|2372
+H|2050|WP|PIST|129|20.0|999.9000244140625|missing|missing|missing|missing|missing|119|593|missing|missing|593
+H|2050|YB|BEAL2|371|4.0|10.0|missing|missing|missing|missing|missing|176|35|missing|missing|35
 H|2050|BH|CACO15|402|4.0|10.0|missing|missing|missing|missing|missing|112|22|missing|missing|22
 H|2050|BH|CACO15|402|10.0|14.0|missing|missing|missing|missing|missing|145|73|missing|missing|73
 H|2050|BH|CACO15|402|14.0|20.0|missing|missing|missing|missing|missing|154|461|missing|missing|461

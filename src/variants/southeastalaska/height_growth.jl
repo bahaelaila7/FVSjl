@@ -115,12 +115,13 @@ function height_growth!(s::StandState, ::SoutheastAlaska; scale::Float32 = 1.0f0
         dgchk <= 0.04f0 && (htg = 0.1f0)
         if D
             rptl(s, " HT=", h, " HTLO=", AK_HTLO[sp], " HTHI=", AK_HTHI[sp], " HGBND=", hgbnd)
-            rpt(s, "(' HTGF 120F HT,HTG,DBH,DG =',6F10.4)", h, htg, d, dgchk); dbg_mark(s, i)
+            rpt(s, "(' HTGF 120F HT,HTG,DBH,DG =',6F10.4)", h, htg, d, dgchk)
         end
         # ak/htgf.f:404 HTG=SCALE*XHT*HTG*EXP(HTCON), XHT=XHMULT(ISPC) (:235, HTGMULT); MISHGF=1
         xht = active_multiplier(s.control, :htg, sp, cur_year)
         htg = scale * xht * htg * fexp(c.htg_cor[sp])
         htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
+        D && dbg_mark(s, i)
         t.temhtg[i] = htg                          # ak/htgf.f:410 TEMHTG (copies: htgf_triple_cap!)
         cap = s.control.sp_size_cap[sp, 4]
         (h + htg > cap) && (htg = max(cap - h, 0.1f0))

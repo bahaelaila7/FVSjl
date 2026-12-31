@@ -154,9 +154,9 @@ end
     @test _emf_count(dbs["sn_sstage_off"], "select count(*) from FVS_Compute") == 0
     @test _emf_col(ss, "S14")[2000] > _emf_col(ss, "S13")[2000]               # AGMD after the thin > BGMD
     @test _emf_col(w, "E5")[1990] > 0                                         # SMR (IE mistletoe ratings)
-    @test _emf_col(s, "C8") == _emf_col(s, "C1")                              # BCCFSP(stale 0) = all species
+    @test all(ismissing, values(_emf_col(s, "C8")))                           # BCCFSP(GRP1) before its SPGROUP: an undefined argument, no value (docs/patches/algevl_last_argument.patch)
     @test _emf_col(s, "C10")[1990] > _emf_col(s, "C3")[1990]                 # GRP2 (AB SM) after its SPGROUP: the group
-    @test _emf_col(g, "R79")[1990] == _emf_col(s, "C1")[1990]                 # BCCFSP(ZZTOP*1): arith-undefined ⇒ XREG 0 = all
+    @test all(ismissing, values(_emf_col(g, "R79")))                          # BCCFSP(ZZTOP*1): the same
     @test _emf_count(k, "select count(*) from FVS_Error where Message like 'FVS21%'") > 0   # CLSPVIAB(22): no score ⇒ 1002
     @test _emf_count(g, "select count(*) from FVS_Error where Message like 'FVS12%'") == 1
     @test _emf_count(g, "select count(*) from FVS_Error where Message like 'FVS15%'") == 1   # COMPUTE SM = 7: reserved
@@ -172,7 +172,7 @@ end
     @test _emf_col(sv, "D1")[1995] == 5.0 && _emf_col(sv, "D5")[1995] == 4.0   # DBHDIST 1-2 (OACC/OMORT)
     ec = dbs["bm_econ"]
     @test ismissing(_emf_col(ec, "E3")[2000]) && _emf_col(ec, "E3")[2040] > 0  # FORSTVAL: EVSET4(32) only when computed
-    @test _emf_col(ec, "E6")[2030] > 8                                         # IRR
+    @test _emf_col(ec, "E6")[2030] < 0 && _emf_col(ec, "E6")[2040] > 8         # IRR: below 0 while the cut of 1990 counts (docs/patches/eccalc_no_pctspec.patch), then of the next period
     # SPMCDBH attributes 7/8/10 and dead/cut/infected options
     sp = dbs["sn_spm"]
     @test _emf_col(sp, "S2")[1990] == 0.0 && _emf_col(sp, "S2")[1995] > 12     # dead: 0 in cycle 1, then WK2

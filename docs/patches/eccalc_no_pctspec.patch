@@ -1,0 +1,26 @@
+--- a/econ/eccalc.f
++++ b/econ/eccalc.f
+@@ -207,10 +207,11 @@
+          if (harvest(TPA) > 0.0) then                                    !Harvests only occur in 1st year of cycle, & reset if ECON re-initialized
+             time     = beginAnalYear - econStartYear + 1                 !Appreciation time from start of ECON
+             evntTime = beginTime                                         !Harvests occur end 1st year of cycle
+-            if (pctMinUnits>0)then
+-               if((harvest(pctMinUnits)<pctMinVolume)
+-     &          .or. (sqrt(dbhSq / harvest(TPA))<pctMinDbh)) then         !Harvest is a PCT
+-                  isHarvestPct = .TRUE.
++            isHarvestPct = .FALSE.
++            if (pctMinUnits > 0) isHarvestPct =
++     &          harvest(pctMinUnits) < pctMinVolume
++     &          .or. sqrt(dbhSq / harvest(TPA)) < pctMinDbh
++               if (isHarvestPct) then                                       !Harvest is a PCT
+                   do i = 1, fixPctCnt
+                      cost   = calcAppreAmt(fixPctAmt(i),fixPctRate(i,:),
+      &                                     fixPctDur(i,:), time, done)
+@@ -328,7 +329,6 @@
+                   undiscCost(beginTime) = undiscCost(beginTime)+ harvCst
+                   undiscRev(beginTime)  = undiscRev(beginTime) + harvRvn
+                end if
+-            end if
+          endif
+          if (doSev .and. (hrvRvnCnt>0 .or. hrvCstCnt>0)) then
+             sevSum = SevSum + sevHrvRevenues() - sevHrvCosts()           !Accumulate both current and previous harvest values

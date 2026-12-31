@@ -34,7 +34,7 @@ function compute_volumes_bm!(s::StandState)
         # BRATIO(D_start) (simulate.jl growth apply); 0 at cycle 0 ⇒ current-DBH bark = FVS's LSTART bark.
         bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : bm_bratio(sd, sp, d)
         dbhmin = c.sp_dbh_min[sp]; bfmind = c.sp_bf_dbhmin[sp]
-        bfok = west_bf_ok(c, sp, d, i)                  # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = west_bf_ok(c, sp, d)                  # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         if mdl == "FW2"
             # Top-killed trees: full cubic uses NORMAL height (norm_ht), then cftopk trims (see r4_topkill; BM
             # TOPD=4.5). Missing this made a broken-top DF/PP ~3-4% low (stand 645243390).

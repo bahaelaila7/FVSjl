@@ -363,10 +363,7 @@ function sum_begin(io::IO, s::StandState; period::Int = 5,
     # is the non-stockable expansion used for per-acre normalization below; SAMWT is the
     # stand's sampling weight, which FVS prints in the -999 header — e.g. 11, not 1.1.)
     sw = sample_wt === nothing ? s.plot.sample_weight : sample_wt
-    # FVS SAMWT default is 1.0 (a blank DESIGN sample-weight field ⇒ 1.0). When the points_inv
-    # fallback can't fire (points_inv 0), sample_weight stays 0; emit the 1.0 default so the
-    # header matches FVS.
-    sw <= 0f0 && (sw = 1f0)
+    sw < 0f0 && (sw = 1f0)              # not set and no points; a weight of 0 from the stand table stays 0 (dbsstandin.f:677, initre.f:337)
     tmoth = s.dftm isa DftmState && s.dftm.active       # it may change the number of cycles: write_sum_file writes the header last
     dest = header && tmoth ? (io, stand_id, mgmt_id, sw, variant, date, time) : nothing
     dest === nothing || (io = IOBuffer())
@@ -446,6 +443,26 @@ function _carb_row!(st::StandState, r, carbon_collect::Vector; vtrip::Bool = fal
                            # fmcrbout.f:166-171 V(11)*TItoTM/ACRtoHA, evaluated left to right (not ×(TItoTM/ACRtoHA))
                            st.control.carbon_units == 1 ? (rel * 0.90718f0) / 0.4046945f0 : rel * uf,
                            snags))
+end
+
+"""
+    sum_misprt!(run, s, year, c)
+
+MISPRT at the inventory (fvs.f:337) and after each cycle (fvs.f:410), here at the top of step `c`. A landscape writes the rows before a policy splits
+the stand between two steps (`hvreps`), so that its parts share the one table; `:misprt` holds the year written then.
+"""
+function sum_misprt!(run::SumRun, s::StandState, year::Int, c::Int)
+    (; dm_collect, dm_top4) = run.kw
+    ((dm_collect !== nothing || rpt_on(s)) && _dm_report_active(s)) || return
+    m = _mrep(s); m !== nothing && pop!(m.e, :misprt, nothing) == year && return
+    _density_report!(s)
+    # MISMRT projects the mortality over the FINT then in COMMON: at the inventory (fvs.f:337, before any GRINCR) the GROWTH /
+    # DG_MEASURE period or grinit's default, later (fvs.f:410, after TREGRO) the length of the cycle just grown.
+    perdm = c == 0 ? inventory_fint(s) : cycle_period_at(s.control, c - 1)
+    rep = mistletoe_report(s; fint = Float32(perdm), top4 = dm_top4, nage = stand_age_at(s, year))
+    dm_collect === nothing || push!(dm_collect, (year, rep))
+    mr_mistletoe!(s, year, rep, dm_top4; lstart = c == 0)
+    return
 end
 
 """
@@ -533,7 +550,7 @@ function sum_part1!(run::SumRun)
     if c == 0 && s.cover !== nothing && s.cover.active
         _density_report!(s)
         cover_cvbrow!(s.cover, s, s.plot.basal_area, s.plot.relative_density; lstart = true)
-        cover_cvcnop!(s.cover, s, inventory_fint(s))
+        cover_cvcnop!(s.cover, s, inventory_fint(s)); dbg_stats_head!(s); put_stats!(s)
     end
     c == 0 && mr_inventory!(s, Int(r.year), inventory_ifint(s))
     # DISPLY after the previous cycle's TREGRO (fvs.f:400): DBSSUMRY2's row of that cycle, with the classes FORTYP just
@@ -575,23 +592,14 @@ function sum_part1!(run::SumRun)
     # mortality columns project the cycle's mortality (MISMRT) over this cycle's length. NAGE advances
     # with the report year (IAGE + year − inventory year). Collected only on DM-infected stands.
     dbg_any(s) && _tr_misprt(s, c == 0)
-    if (dm_collect !== nothing || rpt_on(s)) && _dm_report_active(s)
-        _density_report!(s)
-        nage = stand_age_at(s, r.year)
-        # MISMRT projects the mortality over the FINT then in COMMON: at the inventory (fvs.f:337, before any GRINCR) the GROWTH /
-        # DG_MEASURE period or grinit's default, later (fvs.f:410, after TREGRO) the length of the cycle just grown.
-        perdm = c == 0 ? inventory_fint(s) : cycle_period_at(s.control, c - 1)
-        rep = mistletoe_report(s; fint = Float32(perdm), top4 = dm_top4, nage = nage)
-        dm_collect === nothing || push!(dm_collect, (Int(r.year), rep))
-        mr_mistletoe!(s, Int(r.year), rep, dm_top4; lstart = c == 0)
-    end
+    sum_misprt!(run, s, Int(r.year), c)
     # RDMN1(2) and RDPR (fvs.f:356, before the cycle loop): RD's COMPRS (+ the manual RDSETP) precedes everything of cycle 1:
     # SSTAGE, EVMON, RDMN2 and CUTS (grow_cycle!'s own call is then a no-op).
+    dbg_any(s) && tr_late_release!(s, c == 0 ? (:tr_svstart,) : (:tr_rdpr, :tr_br))      # before FVSSTD: SVSTART (fvs.f:333-337), after a cycle RDPR and BRPR (:404-417)
     dbg_sdicls!(s)                                             # FVSSTD (fvsstd.f:80), fvs.f:344/:424
     if last                                                    # fvs.f:441-457
         dbg_icyc!(s, c + 1); dbg_sdicls!(s)
     end
-    dbg_any(s) && tr_late_release!(s, (:tr_svstart,))
     s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))     # fvs.f:352, :356
     dbg_any(s) && tr_late_release!(s)
     # SETSITE and its RCON are the first thing GRINCR does (grincr.f:92-200): this cycle's SSTAGE (:251), EVMON and CUTS see
@@ -788,7 +796,7 @@ function sum_part3!(run::SumRun, wwpb_barrier)
                                               !s.density.ind_resorted))
             dbg_line!(s, :dense_cut, "(' CALLING DENSE (POST THIN), CYCLE=',I3)", dbg_icyc(s))
             dbg_any(s) && dbg_dense!(s, _mr_ind(s))
-            (s.cover !== nothing && s.cover.active) && cover_post_thin!(s.cover, s, rem.cuft, Float32(per))
+            (s.cover !== nothing && s.cover.active) && (k0 = dbg_sec!(s, :cvcut); cover_post_thin!(s.cover, s, rem.cuft, Float32(per)); dbg_sec!(s, k0))   # behind SILFTY
             r.tpa = trunc(Int, oldtpa / g + 0.5f0)   # disply.f:318 (see OLDTPA above)
             r.rem_tpa  = di(rem.tpa / g);  r.rem_cuft  = di(rem.cuft / g)
             r.rem_mcuft = di(rem.mcuft / g); r.rem_scuft = di(rem.scuft / g)
@@ -913,7 +921,7 @@ function sum_part5!(run::SumRun, wwpb_barrier)
         # FMMAIN, whether or not an FFE event-monitor function is used (a SQLOUT that failed to PREPARE in both EVMON
         # phases is retried here: MEASURED FVSsn_up, a 1972 SELECT on FVS_Carbon sees the 1972 row).
         fm_end = function (st, pfr)
-            hrvcarbon_collect === nothing || st.fire === nothing || !st.fire.active ||
+            hrvcarbon_collect === nothing || st.fire === nothing || !st.fire.active || st.control.fatal ||          # fmmain.f:199: FMMAIN ends after a fatal FMPOFL
                 push!(hrvcarbon_collect, (r.year, harvested_carbon_report(st, r.year, _fm_ichabt(st))))
             dbs_write!(dbs_out, _DBS_FMMAIN)
             (ev_ffe && pfr !== nothing) ? ev_fmmain!(st, Int(r.year), pfr) : ev_fmmain_pass!(st, Int(r.year))
@@ -921,7 +929,9 @@ function sum_part5!(run::SumRun, wwpb_barrier)
             nothing
         end
         chook = (fire_cycle || pf_fire || cp_fire || (ffe_act && fire_this_cycle)) ? (st -> begin
-                    st.control.fatal && return nothing           # FMBURN's fatal: nothing more is written this year
+                    # FMBURN's fatal has closed the database, but FMMAIN goes on to FMSOUT and FMSSUM (fmmain.f:171-198):
+                    # the snag reports of the year are written as text only. FMPOFL then returns.
+                    st.control.fatal && (fire_cycle && _carb_push(st); return nothing)
                     # no DENSE here: BA, AVH, RELDEN and RMSQD stay those of before the fire until the next cycle's DENSE
                     fire_cycle && _carb_push(st)
                     cp_fire && push!(canprof_collect, (Int(r.year), canopy_crfill(st; fmicr = st.fire.fmicr)))
@@ -964,7 +974,7 @@ function sum_part5!(run::SumRun, wwpb_barrier)
                 seam_fuel && ffe_fuel_update!(st, per)
                 nothing
             end)
-        snaginit_pending && !fire_this_cycle && dbg_any(s) && (_mrep(s).e[:tr_inipend] = true)
+        dbg_any(s) && (_mrep(s).e[:tr_inipend] = snaginit_pending && !fire_this_cycle)
         run.gc = grow_increments!(s; fint = Float32(per), carbon_hook = chook, fmmain_hook = ffe_pass, pofl_hook = mhook,
                          fuel_period = (fire_this_cycle || r6_defer_fuel) ? per : nothing,
                          wwpb_barrier = wwpb_barrier)   # (PPE mode-2 LIVE seam)
@@ -998,7 +1008,8 @@ function sum_part7!(run::SumRun, wwpb_barrier)
         gr = grow_establish!(s, run.gc::GrowCycle)                   # advances cycle
         dbg_flush!(s)
         dbg(s, "MAIN", 0) && rpt(s, "(/,' CALLING DISPLY, CYCLE = ',I4)", dbg_icyc(s))        # fvs.f:399
-        mr_cycle!(s, Int(r.year) + per, per, Int(r.age))             # EXTREE, DISPLY (fvs.f:398-405)
+        # a landscape stored the row of this year ahead of RESAGE, STOPRT comes behind it (ppbase/grcend.f:44-49)
+        mr_cycle!(s, Int(r.year) + per, per, Int(ppe_link(s) === nothing ? r.age : stand_age_at(s, r.year)))             # EXTREE, DISPLY (fvs.f:398-405)
         r.accretion = _acc_mort(gr.accretion)
         r.mortality = _acc_mort(gr.mortality)
         if s2_on                                   # disply.f:346-352 TRTPA… += ONTREM(7)… (IKNT ≤ NCYC)
@@ -1024,7 +1035,7 @@ function sum_part7!(run::SumRun, wwpb_barrier)
         # just populated by grow_cycle!'s apply_climate_mort!.
         if (climate_collect !== nothing || mr_climrept(s)) && s.climate !== nothing && s.climate.active
             rep = something(s.climate.pending_report, climate_report(s; report_year = Int(r.year), fint = per))
-            climate_collect === nothing || push!(climate_collect, (Int(r.year), _clim_db_rows!(s.climate, rep)))
+            climate_collect === nothing || push!(climate_collect, (Int(r.year), rep))
             mr_climate!(s, Int(r.year), rep)
         end
         if ffe_on                                   # crown-lift from THIS growth (FMSDIT) + FMOLDC snapshot
@@ -1046,7 +1057,8 @@ function sum_part7!(run::SumRun, wwpb_barrier)
     rout = met ? metric_sumout(r) : r
     write_sum_row(io, rout; metric = met)
     _mrep(s) === nothing || push!(_mrep(s).sumrows, rout)
-    last && (mr_final!(s, Int(r.age)); dbg_sstage_out!(s))
+    # a landscape's last STOPRT comes behind RESAGE (grcend.f:49, groend.f:49), its summary row was stored ahead of it
+    last && (mr_final!(s, Int(ppe_link(s) === nothing ? r.age : stand_age_at(s, r.year))); dbg_sstage_out!(s))
     mr_screen_row!(s, r)
     # the final DISPLY (fvs.f:439-454): OLDTPA/OLDBA/ORMSQD/ODR016/SDIBC/SDIBC2 of the projected stand, BTSDIX the last
     # GRINCR's, the volumes OCVCUR(7)…, no removals; the classes are this row's (its FORTYP ran at the previous DISPLY).
@@ -1118,8 +1130,10 @@ _metric_variant(v) = v isa BritishColumbia || v isa Ontario
 function summary2_before(s::StandState, oldtpa::Float32)
     g = s.plot.gross_space; sf = s.control.ev_sumf; met = _metric_variant(s.variant)
     v(k) = haskey(sf, k) ? sf[k] / g : 0f0
-    (tpa = oldtpa, ba = stand_ba(s), rmsqd = stand_qmd(s), dr016 = _ev_dr016(s, oldtpa),
-     sdi = stand_sdi_reineke(s), sdi2 = _ev_sdi_zeide(s), sdimax = stand_sdimax(s),
+    x = s.control.ev_x.api_dense                                               # the API has changed the trees since DENSE, SDICAL and SDICLS (grincr.f:243-246)
+    sdi = x === nothing ? (sdical_xmax(s), stand_sdi_reineke(s), _ev_sdi_zeide(s)) : (s.control.ev_x.api::ApiCommon).sdi
+    (tpa = oldtpa, ba = x === nothing ? stand_ba(s) : x.ba::Float32, rmsqd = x === nothing ? stand_qmd(s) : x.rmsqd::Float32, dr016 = _ev_dr016(s, oldtpa),
+     sdi = sdi[2], sdi2 = sdi[3], sdimax = sdi[1],
      tcuft = v(:cuft_vol), mcuft = met ? 0f0 : v(:merch_cuft_vol), scuft = met ? 0f0 : v(:saw_cuft_vol),
      bdft = (s.variant isa BritishColumbia && !haskey(sf, :bdft_vol)) ? 0f0 : v(:bdft_vol))
 end
@@ -1138,7 +1152,7 @@ function summary2_after(s::StandState, rem, b)
     rv = cut ? Float32[get(sf, :rem_tpa, 0f0), get(sf, :rem_cuft, 0f0), met ? 0f0 : get(sf, :rem_mcuft, 0f0),
                        met ? 0f0 : get(sf, :rem_scuft, 0f0), get(sf, :rem_bdft, 0f0)] : zeros(Float32, 5)
     (tpa = tpa, ba = ba, ccf = ccf, avh = avh, rmsqd = rmsqd, dr016 = dr016,
-     sdi = stand_sdi_reineke(s), sdi2 = _ev_sdi_zeide(s), sdimax = stand_sdimax(s),
+     sdi = stand_sdi_reineke(s), sdi2 = _ev_sdi_zeide(s), sdimax = sdical_xmax(s),
      rem = rv, rtpa = rv[1] / g, rtcuft = rv[2] / g, rmcuft = rv[3] / g, rscuft = rv[4] / g, rbdft = rv[5] / g)
 end
 
@@ -1248,6 +1262,11 @@ columns use FVS's truncate-after-+0.5 rounding (`_dtrunc`)."""
 # TSTV1(2)/IOSUM(2): the stand age at the current cycle's start (evtstv.f:260 IAGE+IY(ICYC)−IY(1)), rebased after a
 # RESETAGE (resage.f runs after DISPLY, so the reset row itself keeps the old age).
 _summary_age(s::StandState)::Int = stand_age_at(s, cycle_year_at(s.control, Int(s.control.cycle)))
+"IAGE, as RESAGE (resage.f:17) last left it."
+function stand_iage(s::StandState)::Int
+    c = s.control; ry = Int(c.age_reset_year)
+    return ry >= 0 ? Int(c.age_reset_age) - ry + Int(c.cycle_year[1]) : Int(s.plot.stand_age)
+end
 function stand_age_at(s::StandState, yr::Integer, ry::Integer = s.control.age_reset_year, ra::Integer = s.control.age_reset_age)::Int
     age = Int(s.plot.stand_age) + (yr - Int(s.control.cycle_year[1]))
     (ry >= 0 && yr > ry) && (age = Int(ra) + (yr - Int(ry)))

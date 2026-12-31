@@ -1,0 +1,12 @@
+diff --git a/oc/morts.f b/oc/morts.f
+index 89c61d3..1cafb1a 100644
+--- a/oc/morts.f
++++ b/oc/morts.f
+@@ -499,6 +499,7 @@ C----------
+         WK2(I) = MORTEXP(I)*(FINT/5.)
+         WKI = MORTEXP(I)*(FINT/5.)
+         IF(WKI.GT.P) WKI=P
++        WK2(I) = WKI
+         IF(DEBUG) WRITE(JOSTND,*) ' IN MORTS I,ISPC,D,WK2,IORG= ',
+      *  I,ISPC,D,WK2(I),IORG(I) 
+         GO TO 39

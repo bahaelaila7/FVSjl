@@ -1,0 +1,16 @@
+--- a/base/comprs.f
++++ b/base/comprs.f
+@@ -1004,6 +1004,13 @@
+ C     STEP8:  MOVE THE TREES IN THE BOTTOM OF THE ATTRIBUTE VECTORS
+ C     TO THE UPPER-MOST VACANT POSITIONS.
+ C
++C     WITHOUT A CLASS THE LOOP ABOVE HAS NOT MARKED THE RECORDS TO GO.
++C
++      IF (NCLAS.LT.1) THEN
++        DO I=1,ITRN
++          IND(I) = -IND(I)
++        ENDDO
++      ENDIF
+       CALL TREDEL (ITRN-NCLAS,IND)
+ C
+       RETURN

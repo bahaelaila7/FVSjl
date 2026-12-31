@@ -129,7 +129,7 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
         topd = c.sp_top_diam[sp]; stump = c.sp_stump_ht[sp]
         bftopd = c.sp_bf_topd[sp]; bfstmp = c.sp_bf_stump[sp]
         # ie/vols.f:351-363: D < BFMIND or D ≤ BFTOPD ⇒ BFV = 0 (label 150)
-        bfgate(bf) = (!rawbf && !west_bf_ok(c, sp, d, i)) ? 0f0 : bf
+        bfgate(bf) = (!rawbf && !west_bf_ok(c, sp, d)) ? 0f0 : bf
         # vols.f:132,150-151: BARK=BRATIO(ISPC,DBH_start,H) before `D=D+DG(I)/BARK` ⇒ projected cycles use the stashed
         # start-of-cycle bark (t.vol_bark) for the merch tops / DBTBH / CFTOPK; grown-DBH bark at cycle 0 / dead records.
         bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : ie_bratio(sp, d)

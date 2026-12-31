@@ -1,0 +1,11 @@
+--- a/wpbr/brstat.f
++++ b/wpbr/brstat.f
+@@ -118,7 +118,7 @@
+ 
+          J=IND1(K)
+          PROBJ=PROB(J)
+-         CURDBH=DBH(K)
++         CURDBH=DBH(J)
+ 
+          IF(DEBUG) WRITE(JOSTND,*) 'IN BRSTAT: J=',J,
+      &   ' BRSPC=',BRSPC(I4),' PROBJ=',PROBJ,' CURDBH =',CURDBH,

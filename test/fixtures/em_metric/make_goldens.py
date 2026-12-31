@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Goldens for test_em_metric.jl: the full FVS_Compute table of each case from the strict oracles (FVS{on,bc,ls}_up).
+"""Goldens for test_em_metric.jl: the full FVS_Compute table of each case from FVS with the repairs of docs/patches
+(folder FVS_REPAIRED; metric_evldx_constants.patch is the one that matters here: without it every number in an expression is an error in
+ON and BC).
 golden.txt lines: `<case> <Year> <column> <value>` — value = the stored REAL as a big-endian IEEE-754 double in hex, or N
 (NULL = undefined). Cases (stand DBs = test/fixtures/tiered/<v>/stands.db):
-  on_vars / bc_vars  every TSTV1-4 stand variable + functions with literal arguments (all undefined in the metric builds)
+  on_vars / bc_vars  every TSTV1-4 stand variable + functions with literal arguments
   on_fn / bc_fn      literal-free function calls (C1=YES, C2=C1+C1, ...) + IF conditions with/without a literal
   on_ffe / bc_ffe    the FFE functions/variables around a cycle-2 SIMFIRE
   ls_ffe             the same FFE probe in an imperial build (FIRE/FIREYEAR/MINSOIL after the burn)
@@ -11,7 +13,7 @@ golden.txt lines: `<case> <Year> <column> <value>` — value = the stored REAL a
 import os, sqlite3, struct, subprocess, sys, tempfile, shutil
 here = os.path.dirname(os.path.abspath(__file__))
 tiered = os.path.join(here, '..', 'tiered')
-ORA = '/workspace/.fvsup/oracles/FVS{}_up'
+ORA = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/ref4') + '/FVS{}'
 CASES = ['on_vars', 'bc_vars', 'on_fn', 'bc_fn', 'on_ffe', 'bc_ffe', 'ls_ffe', 'bc_v2hit', 'bc_v2def']
 V2 = {'bc_v2hit': ('kamdk03', os.path.join(here, '..', 'bcv2sei')), 'bc_v2def': ('neldef', os.path.join(here, '..', 'bcv2sei'))}
 def field(v):

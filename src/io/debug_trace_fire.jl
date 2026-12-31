@@ -48,7 +48,7 @@ function _tr_r6fall(s, code::Symbol, ksp::Int, dbh::Float32)
     it = _r6_itype(s); kod = Int(s.plot.user_forest_code)
     trf(s, "(' FMR6FALL CYCLE=',I2,' KSP=',I5,' VARACD=',A2,' ITYPE=',I5)", dbg_icyc(s), ksp, variant_code(s.variant), it)
     j = _r6_washington(kod) ? 2 : 1
-    trf(s, "(' FMR6FALL KODFOR=',I5,' J=',I2)", kod, j)
+    trf(s, "(' FMR6FALL KODFOR=',I5,' J=',I2)", _tr_kodfor(s), j)
     _, jadj, sml = r6_sdcy(code, ksp, dbh, it)
     spg, mois, otsh, otrt =
         code === :EC ? (k = _r6_clamp(it, 155); (_R6FL_ECSPEC[ksp, j], _R6FL_ECWMD[k], _R6FL_ECOTSH[k], _R6FL_ECOTRT[k])) :
@@ -66,7 +66,7 @@ function _tr_fmsfall(s, iyr::Int, ksp::Int, dbh::Float32, denttl::Float32, fallx
     code = r6_ffe_code(s.variant); code === :none && return
     dbg_any(s) && _tr_on(s) || return
     kod = Int(s.plot.user_forest_code); so = code === :SO; d = dbg(s, "FMSFALL")
-    so && d && trf(s, "(' ','IN FMSFALL, IYR=',I4,', BURNYR=',I4,', KODFOR=',I4)", iyr, Int(s.fire.burnyr), kod)
+    so && d && trf(s, "(' ','IN FMSFALL, IYR=',I4,', BURNYR=',I4,', KODFOR=',I4)", iyr, _svs_burnyr(s), _tr_kodfor(s))
     (denttl <= 0f0 || (so && _so_california_fall(kod))) && return
     _tr_r6sdcy(s, code, ksp, dbh); _tr_r6fall(s, code, ksp, dbh)
     d || return
@@ -134,9 +134,9 @@ function _tr_fmscro(s, i::Int, sp::Int, dbh::Float32, cw, oc, dsnags::Float32, d
     _tr_fmsngdk(s, sp, dbh)
     dbg(s, "FMSCRO") || return
     fs = s.fire
-    dcx = get(fs.params.snag_decayx_ovr, Int32(sp), s.variant isa SouthCentralOregon && !fs.params.so_snag_set ? -1f0 : coef_col(s.coef, :snag_decayx)[sp])
+    dcx = _snag_decayx(s, sp)
     tsoft = _snag_dktime(s, sp, dbh, dcx)
-    trf(s, "(' FMSCRO CYCLE=',I2,' TSOFT=',F10.1,' KODFOR=',I5,' VARACD=',A2)", dbg_icyc(s), tsoft, Int(s.plot.user_forest_code), variant_code(s.variant))
+    trf(s, "(' FMSCRO CYCLE=',I2,' TSOFT=',F10.1,' KODFOR=',I5,' VARACD=',A2)", dbg_icyc(s), tsoft, s.variant isa BritishColumbia ? 0 : _tr_kodfor(s), variant_code(s.variant))   # canada/bc/forkod.f: KODFOR = 0
     for sz in 0:5
         rlife = min(fm_tfall(s, sp, sz), tsoft); il = unsafe_trunc(Int, rlife)
         (Float32(il) < rlife || il <= 0) && (il += 1); rlife = Float32(il)
@@ -243,7 +243,7 @@ function _tr_fmfint(s, models, mois, fwind::Float32, dpmod::Float32, ftyp::Int, 
         dg && trf(s, "(' FMGFMV, ND=',I2,' NL=',I2,' SUMPS=',F10.3,'DEPTH=',F7.3)", nd, nl, Float32(sum(trunc(Int, x) for x in view(sav, 1:2, 1:4))), depth)
         s.control.fatal && return
         depth *= dpmod
-        r = rothermel_surface_fire(load, sav, depth, mext, mois; wind = fwind, slope_tan = s.plot.slope, lhv = one ? _fm10_lhv(s, models) : _fm_lhv(s, fm))
+        r = rothermel_surface_fire(load, sav, depth, mext, mois; wind = fwind, slope_tan = s.plot.slope, lhv = _fm_lhv(s, fm))
         byram += r.byram * w; ssig += r.sigma * w; sxir += r.xir * w
         d || continue
         mps, isize = _rg_class_order!(load, sav, noclas)
@@ -534,7 +534,7 @@ end
 # FMSVOL/FMSVL2's line (fire/base/fmsvol.f:160; BC's own copy has no VOL2HT). `xht` = the height the bole ends at (LTKIL), nothing
 # for a whole tree. LCONE stays .FALSE.: the volume routines set it only where the volume is a cone.
 # DEBUG asks for the text of the volume routines, which FMSVOL and FMSVL2 call each time
-_tr_vol_on(s) = dbg(s, "FVSVOL") || dbg(s, "CFVOL")
+_tr_vol_on(s) = dbg(s, "FVSVOL") || dbg(s, "CFVOL") || s.variant isa Ontario && (dbg(s, "VARVOL") || dbg(s, "VOLONT"))
 dbgr_vol(s, by::String = "")::Bool = dbg_any(s) && _tr_on(s) && (_tr_vol_on(s) || (by != "" && dbg(s, by)))      # and in the replay
 # fmevmon.f:213, :243 (FMEVSNG): a snag of the list; :311, :326 (FMEVSAL), :606, :616 (FMEVTBM): a salvaged one
 _tr_evsng(s, i::Int, h::Float32) = (sn = s.fire.snags; i <= length(sn.sp) && _tr_fmsvol(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i], h; own = false, out = _mrep(s).out); nothing)
@@ -552,16 +552,16 @@ function _tr_fmsvol(s, sp::Int, d::Float32, h::Float32, xht::Union{Nothing,Float
     end
     own || return
     if v isa BritishColumbia
-        vn = xht === nothing ? ffe_west_nocut(s, sp, d, h)[merch ? 2 : 1] : ffe_west_snag_vol_at(s, sp, d, h, xht; merch = merch)
+        vn = xht === nothing ? ffe_west_nocut(s, sp, d, h)[1] : ffe_west_snag_vol_at(s, sp, d, h, xht; merch = false)   # VN, also with LMERCH
         return (ffmt(out, "(' FMSVOL ISPC=',I3,' D=',F7.3,' H=',F7.3,' LCONE=',L2,' VN=',F7.3)", sp, d, h, false, vn); nothing)
     end
-    x = 0.005454154f0 * h
+    x = 0.005454154f0 * h; lc = false                                       # LCONE: BEHPRM sets it, in CFTOPK
     if v isa Union{Southern,CentralStates,LakeStates,Northeast}
         vn, mcf = _r9_east(v) ? r9_natcrs_cuft(s, sp, d, h) : r8_natcrs_cuft(s, sp, d, h)[1:2]
         if xht !== nothing
             cc = s.control
             ms = (stmp = cc.sp_stump_ht, topd = cc.sp_top_diam, scfstmp = cc.sp_scf_stump, scftop = cc.sp_scf_topd, bftopd = cc.sp_bf_topd, bfstmp = cc.sp_bf_stump)
-            vn > 0f0 && ((vn, mcf, _) = cftopk(ms, sp, d, h, vn, mcf, 0f0, vn, variant_bratio(s, sp, d, h), unsafe_trunc(Int, xht * 100f0)))
+            vn > 0f0 && (lc = behre_params(vn, d, h, variant_bratio(s, sp, d, h))[3]; (vn, mcf, _) = cftopk(ms, sp, d, h, vn, mcf, 0f0, vn, variant_bratio(s, sp, d, h), unsafe_trunc(Int, xht * 100f0)))
         end
         vol = max(x, mcf)
     elseif _ffe_west_vol(v)
@@ -569,12 +569,13 @@ function _tr_fmsvol(s, sp::Int, d::Float32, h::Float32, xht::Union{Nothing,Float
             vn, mcf = ffe_west_nocut(s, sp, d, h)
         else
             vn, mcf = _ffe_west_topkill(s, sp, d, h, xht, true)
+            v0, _, bark, trim = ffe_west_nocut(s, sp, d, h); lc = v0 > 0f0 && trim && behre_params(v0, d, h, bark)[3]
         end
         vol = merch ? mcf : max(x, vn)
     else
         vol = 0f0; vn = 0f0
     end
-    ffmt(out, "(' FMSVOL ISPC=',I3,' D=',F7.3,' H=',F7.3,' LCONE=',L2,' VN=',F7.3,' VOL2HT=',F10.3)", sp, d, h, false, vn, vol)
+    ffmt(out, "(' FMSVOL ISPC=',I3,' D=',F7.3,' H=',F7.3,' LCONE=',L2,' VN=',F7.3,' VOL2HT=',F10.3)", sp, d, h, lc, vn, vol)
     return
 end
 
@@ -597,10 +598,13 @@ function tr_fmmain!(s::StandState, stash, fint::Float32)
         _mrep(s).e[:tr_prob] = c.trees.tpa[1:c.trees.n]                   # PROB at FMKILL
         first = _tr_fmmain(c, fint, ini)
         dbg(c, "FMSVSYNC") && _tr_fmsvsync(c)
+        get(_mrep(c).e, :fmcba_told, false)::Bool && (_mrep(s).e[:fmcba_told] = true)
     end
     tr_sec(() -> print(_mrep(s).out, first), s, :fmmain); tr_keep!(s, rest)
     return true
 end
+# KODFOR as FORKOD leaves it (a forest that is mapped to another one)
+_tr_kodfor(s) = s.variant isa Southern ? Int(s.plot.user_forest_code) : Int(get(_mrep(s).e, :kodfor, s.plot.user_forest_code))
 function _tr_fmmain(c::StandState, fint::Float32, ini::Bool)::String
     iyr = Int(current_cycle_year(c)); ic = dbg_icyc(c); io = _tr_out(c); dm = dbg(c, "FMMAIN")
     lf = _tr_lfmon(c)
@@ -616,12 +620,12 @@ function _tr_fmmain(c::StandState, fint::Float32, ini::Bool)::String
         trf(c, "(' IN FMMAIN IYR BURNYR= ',2I5)", iyr, Int(fs.burnyr))
     end
     length(fs.firkil) == t.n || (resize!(fs.firkil, t.n); fill!(fs.firkil, 0f0)); empty!(fs.fmicr)
-    seam = fs.fmtret_seam_cyc == Int32(c.control.cycle)
+    seam = fs.fmtret_seam_cyc == Int32(c.control.cycle); first = !fs.fuels_init          # FMCBA loads the first down wood, which the fire of this cycle burns
     _tr_fmcba_run(c)
     seam && apply_pileburn!(c)
     lfl = _tr_fmtret(c, iyr, fint)
     seam && (apply_fuelmove!(c); fmfmov_slchng!(c))
-    (seam || !fs.fuels_init) && (fs.fire_smlg = _small_large_fuel(fs))
+    (seam || first) && (fs.fire_smlg = _small_large_fuel(fs))
     dbg(c, "FMFMO") && trf(c, "(' ENTERING ',A,' CYCLE = ',I2)", "FMFMOV", ic)
     _tr_fmburn(c, iyr, fint, lfl)
     c.control.fatal && return String(take!(io))
@@ -685,6 +689,7 @@ function _tr_fmburn(c, iyr::Int, fint::Float32, lfl::Bool)
         lfl || _tr_fmfout(c, iyr, 0f0, 0, -1, "  NONE  ")
         return
     end
+    _tr_pofl_reselects(c) && (_mrep(c).e[:tr_fmd] = _tr_fmd(c, iyr; fire = true))         # FMD of the fire: FMCFMD3 leaves it (vbase/fmcfmd2.f:521-664)
     _maybe_burn!(c, fint; fmcba = false)
     return
 end
@@ -705,9 +710,9 @@ function _tr_fmpofl(c, iyr::Int, per::Int, burnt::Bool)
     return
 end
 # FMMAIN's FMD where FMPOFL starts: in the variants whose FMCFMD waits for the fire (FMCFMD3 does not call it) it is still 0 without one
-_tr_pofl_fmd(c, iyr::Int, burnt::Bool) = !burnt && c.fire.user.iflogic == 0 && !c.fire.user.lusrfm && (_pofl_reselect(c.variant) || c.variant isa Ontario) ?
-                                         0 : _tr_fmd(c, iyr)
-_tr_fmd(c, iyr::Int) = (m = tr_sub(x -> tr_mute(() -> select_fuel_models(x, fuel_moisture(1, x.variant); fire_basis = Int(x.fire.burnyr) == iyr, year = iyr, shrub_phase = 1), x), c);
+_tr_pofl_reselects(c) = c.fire.user.iflogic == 0 && !c.fire.user.lusrfm && (_pofl_reselect(c.variant) || c.variant isa Ontario)
+_tr_pofl_fmd(c, iyr::Int, burnt::Bool) = _tr_pofl_reselects(c) ? (burnt ? get(_mrep(c).e, :tr_fmd, 0) : 0) : _tr_fmd(c, iyr)
+_tr_fmd(c, iyr::Int; fire::Bool = Int(c.fire.burnyr) == iyr) = (m = tr_sub(x -> tr_mute(() -> select_fuel_models(x, fuel_moisture(1, x.variant); fire_basis = fire, year = iyr, shrub_phase = 1), x), c);
                         isempty(m) ? 0 : Int(m[1][1]))
 # fmdout.f:52-388 and fmcrbout.f:48-128 (its live boles with CARBCALC 0)
 function _tr_fmdout(c, iyr::Int)
@@ -830,7 +835,7 @@ function _tr_fmscut(s)
     d && rpt(s, "(' ENTERING FMSCUT CYCLE = ',I2,' LFMON=',L2)", dbg_icyc(s), lf)
     lf || return
     t = s.trees; fs = s.fire; acc = fs.cut_acc; bc = s.variant isa BritishColumbia
-    fmsvl(i) = _tr_fmsvol(s, Int(t.species[i]), t.dbh[i], t.height[i]; merch = bc && Int(round(t.crown_pct[i])) != 0, dead = false, own = d)
+    fmsvl(i) = _tr_fmsvol(s, Int(t.species[i]), t.dbh[i], t.height[i]; merch = false, dead = false, own = d)
     vo = _tr_vol_on(s)
     tr_real(s) do
         (d || vo || dbg(s, "FMCBIO")) && for i in 1:t.n
@@ -877,12 +882,20 @@ function _tr_fmkill1!(s, prob, wk2, firkil, fmicr)
     end
     return
 end
+# RDRDEL's TREDEL (gradd.f:131) moves record `ir` to `iv` between the two calls: PROB and the crown that FMKILL(1) has set go with it.
+function _tr_fmkill_move!(s, iv::Int, ir::Int)
+    e = _mrep(s).e; p = get(e, :tr_prob, nothing); ch = get(e, :tr_fmicr, nothing)
+    p === nothing || max(iv, ir) > length(p::Vector{Float32}) || (p[iv] = p[ir])
+    ch === nothing || (haskey(ch::Dict{Int,Int}, ir) ? (ch[iv] = ch[ir]) : delete!(ch, iv))
+    return
+end
 # The booking of the period's snags with the text of FMKILL(1) (not in a fire cycle: it has gone before) and FMKILL(2).
 function _tr_fmkill_book!(s, basis, n::Int, firkil, yr, yrdead)
     m = _mrep(s); inm = pop!(m.e, :tr_morts, false)::Bool; t = s.trees
     return tr_sec(s, :fmkill2) do
         prob = firkil === nothing && !inm ? get(m.e, :tr_prob, t.tpa) : inm ? t.tpa : get(m.e, :tr_prob, t.tpa)
-        firkil === nothing && _tr_fmkill1(s, prob, basis, Float32[], Int32[])
+        w1 = pop!(m.e, :tr_wk2, basis)::AbstractVector{Float32}; length(w1) < min(t.n, length(prob)) && (w1 = basis)
+        firkil === nothing && _tr_fmkill1(s, prob, w1, Float32[], Int32[])
         d = dbg(s, "FMKILL")
         if d
             _tr_fmkill_head(s); ch = get(m.e, :tr_fmicr, Dict{Int,Int}())::Dict{Int,Int}
@@ -901,11 +914,12 @@ function _tr_fmkill_book!(s, basis, n::Int, firkil, yr, yrdead)
         end
     end
 end
-# a stand without the fire model: FMKILL writes its two heads only
-function _tr_fmkill_idle(s)
+# a stand without the fire model: FMKILL writes its two heads only; without trees also the head of FMSADD (fmkill.f:129-143)
+function _tr_fmkill_idle(s, book::Bool)
     m = _mrep(s); m === nothing && return
     delete!(m.e, :tr_morts)
-    (_tr_lfmon(s) || !dbg(s, "FMKILL")) && return
-    for k in (:fmkill1, :fmkill2); tr_sec(() -> _tr_fmkill_head(s), s, k); end
+    on = _tr_lfmon(s); on && (s.trees.n > 0 || !book) && return               # else `_tr_fmkill_book!`
+    dbg(s, "FMKILL") && for k in (:fmkill1, :fmkill2); tr_sec(() -> _tr_fmkill_head(s), s, k); end
+    on && tr_sec(() -> tr_real(() -> _tr_fmsadd_head(s, Int(cycle_year_at(s.control, Int(s.control.cycle) + 1)) - 1, 4), s), s, :fmkill2)
     return
 end

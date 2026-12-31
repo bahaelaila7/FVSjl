@@ -34,10 +34,27 @@ tree(id, n, d; kw...) = api("POST", "$P/table"; body = Dict("table" => "FVS_Tree
     # the metric regions: PARMS and densities per acre
     stand("M"; Variant = "BC"); tree("M", 500, 20); m(v, k = "thin_below") = text(plan(act(k, v); variant = "BC", stands = [Dict("id" => "M")]))
     @test occursin(r"THINSDI +2045 +200\b", m(Dict("measure" => "sdi", "sdi" => 494.2))) && occursin(r"THINRDEN +2045 +35(\.0+\d*)?\b|THINRDEN +2045 +34\.99", m(Dict("measure" => "rd", "rd" => 35 * A._RD_METRIC)))
-    t = replace(m(Dict("measure" => "share", "share" => 30, "dmin" => 25.4, "dmax" => 50.8, "hmin" => 3.048)), "&\n" => " "); @test occursin("PARMS(SPMCDBH(2,ALL,0,25.4,50.8)*3.0488, 1, 10, 20, 10, 999)", t)
+    t = replace(m(Dict("measure" => "share", "share" => 30, "dmin" => 25.4, "dmax" => 50.8, "hmin" => 3.048)), "&\n" => " "); @test occursin("PARMS(SPMCDBH(2,ALL,0,25.4,50.8)*0.7, 1, 25.4, 50.8, 3.048, 999)", t)
     @test occursin(r"THINRDEN +2045 +27\.7", m(Dict("measure" => "rd", "rd" => 4))) && occursin(r"THINPT +2045 +87\.108", text(plan(act("thin_points", Dict("metric" => "2", "leave" => 20)); variant = "BC", stands = [Dict("id" => "M")])))
     @test occursin("BBA/SQRT(BADBH) GT 5", text(plan(act("clearcut"; when = Dict("type" => "condition", "condition" => "rd", "values" => Dict("rd" => 5))); variant = "BC", stands = [Dict("id" => "M")])))
     @test !("BC" in only(a for a in api("GET", "/catalog")["activities"] if a["id"] == "money")["variants"])
+    # what the plan asks for is what is left, in the metric units of the results (a share had no effect up to 0.4.3)
+    for v in ("BC", "ON")
+        sp = v == "BC" ? "FD" : "PR"; id = "C" * v; stand(id; Variant = v); for (n, d) in ((400, 12), (300, 20), (150, 30)); tree(id, n, d; Species = sp); end
+        cut(a) = (k = new(plan(a; variant = v, stands = [Dict("id" => id)])); [r for r in run_again(k)["plan"]["mean"] if r["stage"] in (1, 2)])
+        left(k, v...) = (y = cut(act(k, Dict{String,Any}(v...))); length(y) == 2 ? (y[1], y[2]) : (error("$k $v: no cut"); nothing))
+        for k in ("thin_below", "thin_above", "thin_even")
+            b, a = left(k, "measure" => "share", "share" => 30); @test isapprox(a["ba"], 0.7b["ba"]; rtol = 0.01)
+            b, a = left(k, "measure" => "ba", "ba" => 10); @test isapprox(a["ba"], 10; rtol = 0.01)
+            b, a = left(k, "measure" => "tpa", "tpa" => 200); @test isapprox(a["tpa"], 200; rtol = 0.01)
+            b, a = left(k, "measure" => "sdi", "sdi" => 300); @test isapprox(a["sdi"], 300; rtol = 0.02)
+        end
+        q = [left("thin_below", "measure" => "maxsdi", "maxsdi" => x)[2]["sdi"] for x in (10, 20)]; @test isapprox(q[1] / q[2], 0.5; rtol = 0.02) && q[2] > 100
+        # only trees of 10 to 25 cm at the time of the cut: a share of these
+        b, a = left("thin_below", "measure" => "share", "share" => 50, "dmin" => 10, "dmax" => 25); @test 0.5b["ba"] < a["ba"] < 0.98b["ba"]
+        clear(t) = cut(act("clearcut"; when = Dict("type" => "condition", "condition" => "formula", "values" => Dict("text" => t))))
+        y = clear("BBA GT 1"); @test length(y) >= 2 && y[2]["tpa"] < 0.1 * y[1]["tpa"]; @test isempty(clear("BBA GT 9999"))
+    end
     l = api("GET", "$P/stand?id=M")["look"]; @test l["ba"] ≈ 500 * 0.00007854 * 400 rtol = 0.001; @test l["step"] == 5 && l["classes"][1]["from"] == 20
     @test count("MISTPREF", text(plan(act("mistletoe_first", Dict("species" => ["DF", "WL"]))))) == 2 && count("SPROUT ", text(plan(act("sprouts", Dict("species" => ["AS", "PB"]))))) == 2
 end

@@ -64,7 +64,7 @@ function compute_volumes_em!(s::StandState)
         # em/vols.f:194-196,390-391: NATCRS ends with CTKFLG=BTKFLG=.TRUE. (fvsvol.f:531-532) for every equation,
         # DVE included ⇒ a top-killed (TKILL) woodland tree takes the CFTOPK/BFTOPK trim on its NORMHT volumes too
         # (MEASURED EM 684750664126144 cycle-0 dead AS D6.1 TruncHt 26: live TCuFt 2.2533, untrimmed jl 2.4).
-        bfok = west_bf_ok(c, sp, d, i)                      # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = west_bf_ok(c, sp, d)                      # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         if t.trunc[i] > 0 && tcf > 0f0 && h >= 4.5f0
             vmax = tcf
             lv_note!(s.scratch, i, vmax, bark, h)

@@ -54,18 +54,21 @@ function _w_events!(c::FvsCommon, s::StandState)
     # the events (IEVNTS) and their groups of activities (IEVACT)
     evc = _events_of(o, x.conditionals)
     for i in eachindex(evc)
-        evc[i] == 0 && (c[:IEVNTS][i, 1] = val(c, :ICOD); c[:IEVNTS][i, 2] = -1; c[:IEVNTS][i, 3] = 1; continue)          # no codes: those of the next expression begin there
+        evc[i] == 0 && (c[:IEVNTS][i, 1] = val(c, :ICOD); c[:IEVNTS][i, 2] = _EV_NEVER; c[:IEVNTS][i, 3] = 0; continue)          # no codes: those of the next expression begin there
         e = x.conditionals[evc[i]]
         c[:IEVNTS][i, 1] = at(e.cond); c[:IEVNTS][i, 2] = e.posted; c[:IEVNTS][i, 3] = e.iwait
-        lab = e.aglabel
-        lab === nothing || i > length(c[:LENAGL]) || (t = join(lab, ", "); setstr!(c, :AGLSET, t, i); c[:LENAGL][i] = length(t))
     end
+    # SPLABEL's set, or the union of the groups' (lbdset.f)
+    sl = x.stand_labels
+    sl === nothing && x.lbsets && (sl = foldl(_lb_union, (l for l in x.ag_groups if l !== nothing); init = String[]))
+    setval!(c, :LBSETS, x.lbsets); sl === nothing || (t = join(sl, ", "); setstr!(c, :SLSET, t); setval!(c, :LENSLS, length(t)))
     leg = 0; ev0 = Int32(0); g = Int(o.ieva) - 1
     for i in 1:min(g, length(o.ievact))
         (ev, _, a, b) = o.ievact[i]; leg = ev == ev0 ? leg + 1 : 1; ev0 = ev
         c[:IEVACT][i, 1] = ev; c[:IEVACT][i, 3] = leg; c[:IEVACT][i, 4] = a; c[:IEVACT][i, 5] = b
-        ev <= length(evc) && evc[ev] > 0 && x.conditionals[evc[ev]].posted >= 0 && (c[:IEVACT][i, 2] = leg == 1 ? 2 : 1)
-        c[:LENAGL][i] == 0 && (c[:LENAGL][i] = -1)
+        ev <= length(evc) && evc[ev] > 0 && 0 <= x.conditionals[evc[ev]].posted < _EV_NEVER && (c[:IEVACT][i, 2] = leg == 1 ? 2 : 1)
+        lab = i <= length(x.ag_groups) ? x.ag_groups[i] : nothing; lab === nothing && x.lbsets && (lab = sl)       # LBDSET: a group without labels has the stand's
+        lab === nothing ? (c[:LENAGL][i] = -1) : (t = join(lab, ", "); setstr!(c, :AGLSET, t, i); c[:LENAGL][i] = length(t))
     end
     # ISEQ: the running numbers in the order in which FVS reaches the consumers, as mr_oplist! gives them out for the summary
     num = [i for i in 1:Int(o.imgl)-1 if o.phase[i] != (0, 0)]; ord = get(_mrep(s).e, :evt_ord, nothing); q = sort(o.iseq[num])
@@ -77,7 +80,7 @@ function _w_events!(c::FvsCommon, s::StandState)
         setstr!(c, :CTSTV5, v, i); y = get(x.compute_vars, v, nothing)
         y === nothing || isnan(y) || (c[:TSTV5][i] = y; c[:LTSTV5][i] = 1)          # NaN: not defined
     end
-    iact = c[:IACT]
+    iact = c[:IACT]; acts = Iterators.flatten((1:Int(o.imgl)-1, Int(o.iept)+1:size(iact, 1))); at5 = iact[:, 5]; iact[:, 5] .= 0
     # SQLIN, SQLOUT (101, 102): the command in CACT from IACT(I,5) to a zero byte (opcact.f)
     # A command that failed is not done; the report's store marks the first of its kind instead (`mr_op_compute!`).
     function sql!(r, defs)
@@ -101,8 +104,14 @@ function _w_events!(c::FvsCommon, s::StandState)
         defs = [y for leg in x.conditionals[evc[ev]].legs for (k, y) in leg.items if k === :compute]
         sql!(Int(a):-1:Int(b), defs)
     end
+    # ADDTREES (432): its command line
+    for i in acts
+        iact[i, 1] == 432 && at5[i] > 0 || continue
+        q = Int(val(c, :ICACT)); t = codeunits(o.cstr[at5[i]]); q + length(t) < length(c[:CACT]) || break
+        iact[i, 5] = q; copyto!(c[:CACT], q, t, 1, length(t)); c[:CACT][q+length(t)] = 0x00; setval!(c, :ICACT, q + length(t) + 1)
+    end
     # PARMS( ) as the parameters of an activity: IACT(I,2) = - the place of the codes
-    for i in Iterators.flatten((1:Int(o.imgl)-1, Int(o.iept)+1:size(iact, 1)))
+    for i in acts
         iact[i, 2] < 0 && (iact[i, 2] = -at(o.exprs[-iact[i, 2]]))
     end
     setval!(c, :LEVUSE, true)                                          # also without events: EVTSTV makes the mean annual increment

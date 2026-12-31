@@ -1,0 +1,101 @@
+--- a/ak/esnutr.f
++++ b/ak/esnutr.f
+@@ -195,5 +195,5 @@
+ C     CONVERT IDSDAT TO YEAR IF REQUIRED
+ C
+-      IF((IDSDAT.LT.1000).AND.(IDSDAT.GE.1).AND.
++      IF((IDSDAT.LE.MAXCY1).AND.(IDSDAT.GE.1).AND.
+      &   (IY(1).GE.1000))IDSDAT=IY(IDSDAT)
+ C
+@@ -251,5 +251,5 @@
+ C     CONVERT IDSDAT TO YEAR IF REQUIRED
+ C
+-         IF((IDSDAT.LT.1000).AND.(IDSDAT.GE.1).AND.
++         IF((IDSDAT.LE.MAXCY1).AND.(IDSDAT.GE.1).AND.
+      &      (IY(1).GE.1000))IDSDAT=IY(IDSDAT)
+ C
+--- a/base/htgstp.f
++++ b/base/htgstp.f
+@@ -31,4 +31,5 @@
+ C     FIND OPTIONS
+ C
++      WK6(1:6)=0.
+       CALL OPFIND(2,MYACT,NTODO)
+       IF (NTODO .EQ. 0) RETURN
+--- a/ca/habtyp.f
++++ b/ca/habtyp.f
+@@ -286,5 +286,5 @@
+         IF(DEBUG)WRITE(JOSTND,*)'EXAMINING FOR INDEX, ARRAY2= ',ARRAY2
+         IHB = IFIX(ARRAY2)
+-        IF(IHB.LE.NR5 .AND. IR5.EQ.1)THEN
++        IF(IHB.GE.0.AND.IHB.LE.NR5.AND.IR5.EQ.1)THEN
+           KODTYP=IHB
+           ITYPE=IHB
+--- a/econ/ecin.f
++++ b/econ/ecin.f
+@@ -635,5 +635,5 @@
+      &         KEYWRD, int(realFields(1)), realFields(2),
+      &         trim(adjustl(charFields(3))),
+-     &         trim(BOOLEAN(int(realFields(4))))
++     &         trim(BOOLEAN(min(1,abs(int(realFields(4))))))
+            else if (LKECHO) then
+                write (JOSTND, '(/a8 , "   ECON START YEAR/CYCLE: ",
+@@ -642,5 +642,5 @@
+      &         KEYWRD, int(realFields(1)), realFields(2),
+      &         trim(adjustl(charFields(3))),
+-     &         trim(BOOLEAN(int(realFields(4))))
++     &         trim(BOOLEAN(min(1,abs(int(realFields(4))))))
+             end if
+ 
+--- a/estb/esnutr.f
++++ b/estb/esnutr.f
+@@ -184,5 +184,5 @@
+ C     CONVERT IDSDAT TO YEAR IF REQUIRED
+ C
+-      IF((IDSDAT.LT.1000).AND.(IDSDAT.GE.1).AND.
++      IF((IDSDAT.LE.MAXCY1).AND.(IDSDAT.GE.1).AND.
+      &   (IY(1).GE.1000))IDSDAT=IY(IDSDAT)
+ C
+@@ -240,5 +240,5 @@
+ C     CONVERT IDSDAT TO YEAR IF REQUIRED
+ C
+-         IF((IDSDAT.LT.1000).AND.(IDSDAT.GE.1).AND.
++         IF((IDSDAT.LE.MAXCY1).AND.(IDSDAT.GE.1).AND.
+      &      (IY(1).GE.1000))IDSDAT=IY(IDSDAT)
+ C
+--- a/rd/rdin.f
++++ b/rd/rdin.f
+@@ -575,4 +575,5 @@
+       IDI = MINRR
+       IF (LNOTBK(7)) IDI = INT(ARRAY(7))
++      IDI = MAX(1,MIN(ITOTRR,IDI))
+ C
+ C     Modification April 17, 1998 (RNH APR98) to correct setting of 
+@@ -2147,4 +2148,5 @@
+       IDI = MINRR
+       IF (LNOTBK(1)) IDI = INT(ARRAY(1))
++      IDI = MAX(1,MIN(ITOTRR,IDI))
+ 
+       K = 0
+@@ -2630,4 +2632,5 @@
+       IDI = MINRR 
+       IF (LNOTBK(1)) IDI = INT(ARRAY(1))
++      IDI = MAX(1,MIN(ITOTRR,IDI))
+ 
+ C.... Set the LONECT flag to show that the model is being run with 
+--- a/strp/esnutr.f
++++ b/strp/esnutr.f
+@@ -171,5 +171,5 @@
+ C     CONVERT IDSDAT TO YEAR IF REQUIRED
+ C
+-      IF((IDSDAT.LT.1000).AND.(IDSDAT.GE.1))IDSDAT=IY(IDSDAT)
++      IF((IDSDAT.LE.MAXCY1).AND.(IDSDAT.GE.1))IDSDAT=IY(IDSDAT)
+ C
+ C     IF THE SCHEDULING OF TALLYONE OR TALLYTWO RESULTS IN THEM
+@@ -226,5 +226,5 @@
+ C     CONVERT IDSDAT TO YEAR IF REQUIRED
+ C
+-         IF((IDSDAT.LT.1000).AND.(IDSDAT.GE.1))IDSDAT=IY(IDSDAT)
++         IF((IDSDAT.LE.MAXCY1).AND.(IDSDAT.GE.1))IDSDAT=IY(IDSDAT)
+ C
+ C        IF THE TALLY GREATER THAN 20 YEARS FROM THE DATE OF

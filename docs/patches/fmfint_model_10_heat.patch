@@ -1,0 +1,15 @@
+diff --git a/fire/base/fmfint.f b/fire/base/fmfint.f
+index f8af161..5f25895 100644
+--- a/fire/base/fmfint.f
++++ b/fire/base/fmfint.f
+@@ -109,7 +109,9 @@ C     Start the loop for the fire models defined in fmcfmd
+       DO 800 INB = 1,MXFMOD
+ 
+ C       one new fuel model has a different heat content value (106-GR06)
+-        IF (FMOD(INB) .EQ. 106) THEN
++C       (THE CALL FOR MODEL 10 DOES NOT USE THE MODELS OF THE STAND)
++        IF (FMOD(INB) .EQ. 106 .AND.
++     &     .NOT.(FTYP .EQ. 2 .AND. ICALL .EQ. 1)) THEN
+           LHV = 9000.0
+         ELSEIF (IFLOGIC .EQ. 2) THEN
+           LHV = ULHV

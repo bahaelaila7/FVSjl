@@ -105,8 +105,7 @@ function _so_r5_eqwt!(eqwt::Vector{Float32}, s::StandState, percov::Float32)
                 xm = 0f0; xmlp = 0f0
                 for j in 1:t.n
                     x = t.mort_pa[j] * t.dbh[j]^2
-                    # fmcfmd.f tests ISP(I) — the species of RECORD I (I is the species loop index), not of record J
-                    (i <= t.n && t.species[i] == 7) && (xmlp += x)
+                    t.species[j] == 7 && (xmlp += x)      # so/fmcfmd.f:370 ISP(I): docs/patches/so_fmcfmd_lodgepole_mortality.patch
                     xm += x
                 end
                 xr = xm > 1f-6 ? xmlp / xm : 0f0

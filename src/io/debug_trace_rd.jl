@@ -257,11 +257,12 @@ function _tr_rddam_hit(ic, j::Int, irr::Int, dbh::Float32)::Bool
     return (v == 1 && dbh <= 5f0) || (v <= 1 && dbh > 5f0) || v == 2 || v == 3
 end
 
-# rdprin.f, called by NOTRE for every record (RRTREIN only), with RDSTP's text of the infected stumps
-function _tr_rdprin(s)
+# rdprin.f, called by NOTRE for every record (RRTREIN only), with RDSTP's text of the infected stumps; `before(i)` runs ahead of
+# record i. False: nothing to trace, and `before` has not been called.
+function _tr_rdprin(before, s)
     rd = s.root_disease
-    (rd !== nothing && rd.rrtinv && rd_extension_linked(s.variant)) || return
-    tr = dbg(s, "RDPRIN"); (tr || dbg(s, "RDSTP")) || return
+    (rd !== nothing && rd.rrtinv && rd_extension_linked(s.variant)) || return false
+    tr = dbg(s, "RDPRIN"); (tr || dbg(s, "RDSTP")) || return false
     r0 = rd.tr; rd.tr = nothing
     r = try deepcopy(rd) finally rd.tr = r0 end
     rd_dam!(r, s); f = copy(r.iprfl)
@@ -269,7 +270,7 @@ function _tr_rdprin(s)
     d = rd_build_driver!(r, n); empty!(r.stread_pend)
     rd_prin!(r, s); r.tr = s
     for i in Iterators.flatten((1:n, n+Int(t.ndead):-1:n+1))
-        live = i <= n; ii = live ? i : mx + 1 - (i - n)
+        before(i); live = i <= n; ii = live ? i : mx + 1 - (i - n)
         (ii > RD_IRRTRE && f[i] != 4) && continue
         if f[i] == 4
             base = Int(r.irtspc[Int(t.species[i])]); db = t.dbh[i]
@@ -280,5 +281,5 @@ function _tr_rdprin(s)
         tr && rpt(s, "(' IN RDPRIN: ICYC,IRRTR,PROBI,PROBIU,FPROB',2(I4),3F8.2)", dbg_icyc(s), ii, live ? r.probi[i] : 0f0, live ? r.probiu[i] : 0f0,
                   live ? r.fprob[i] : 0f0)
     end
-    return
+    return true
 end

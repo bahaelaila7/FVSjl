@@ -105,7 +105,7 @@ function ca_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     end
 
     # dynamic density blending (LDYNFM; only SS 2-5)
-    if sz in ('2', '3', '4', '5')
+    if s.fire.user.ldynfm && sz in ('2', '3', '4', '5')
         imd = zeros(Int, 2)
         for i in 1:2
             if cwhr_wt[i] > 0f0

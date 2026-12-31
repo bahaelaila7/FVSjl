@@ -1,0 +1,72 @@
+diff --git a/so/essubh.f b/so/essubh.f
+index 870fdcc..a83fc3f 100644
+--- a/so/essubh.f
++++ b/so/essubh.f
+@@ -82,7 +82,7 @@ C  CR IS ONLY USED FOR SP NO. 9 IN SMHTGF, SO IS SET =0.
+ C----------
+       CASE DEFAULT
+         CR=0.
+-        CALL SMHTGF (MODE0,ICYC,I,H,CR,AGE,HHT,JOSTND,DEBUG)
++        CALL SMHTGF (MODE0,ICYC,I,H,CR,AGE,HHT,JOSTND,DEBUG,100.0)
+ C
+       END SELECT
+ C
+diff --git a/so/regent.f b/so/regent.f
+index f80a510..fb4dce2 100644
+--- a/so/regent.f
++++ b/so/regent.f
+@@ -358,7 +358,7 @@ C-----------
+         TEMT=10.
+         MODE1=1
+         CALL SMHTGF(MODE1,ICYC,ISPC,H,REAL(ICR(I)),
+-     &              TEMT,POTHTG,JOSTND,DEBUG)
++     &              TEMT,POTHTG,JOSTND,DEBUG,PCT(I))
+         IF(DEBUG)WRITE(JOSTND,*)'SMHTGF-ICYC,ISPC,H,CR,TEMT,POTHTG= '
+         IF(DEBUG)WRITE(JOSTND,*)ICYC,ISPC,H,REAL(ICR(I)),TEMT,POTHTG
+ C
+@@ -827,7 +827,7 @@ C-----------
+         TEMT=10.
+         MODE1=1
+         CALL SMHTGF(MODE1,ICYC,ISPC,H,REAL(ICR(I)),
+-     &              TEMT,POTHTG,JOSTND,DEBUG)
++     &              TEMT,POTHTG,JOSTND,DEBUG,PCT(I))
+ C
+       END SELECT
+ C----------
+diff --git a/so/smhtgf.f b/so/smhtgf.f
+index c77ef23..5058cd3 100644
+--- a/so/smhtgf.f
++++ b/so/smhtgf.f
+@@ -1,4 +1,5 @@
+-      SUBROUTINE SMHTGF (MODE,ICYC,I,H,CR1,DTIME,HHT,JOSTND,DEBUG)
++      SUBROUTINE SMHTGF (MODE,ICYC,I,H,CR1,DTIME,HHT,JOSTND,DEBUG,
++     &                   PCTILE)
+       IMPLICIT NONE
+ C----------
+ C SO $Id$
+@@ -12,6 +13,7 @@ C  CALLED FROM **REGENT
+ C
+ C  INPUT VARIABLES
+ C  I      - SPECIES SEQUENCE NUMBER
++C  PCTILE - BASAL AREA PERCENTILE OF THE TREE
+ C  H      - BEGINING HEIGHT
+ C  SI     - SITE INDEX FOR SPECIES
+ C  MODE   - = 0 IF CALL IS FROM ESSUBH,
+@@ -38,7 +40,7 @@ C
+       INTEGER  I,ICYC,JOSTND,MODE
+       REAL     AGEPDT,C1,C2,C3,C4,EFFAGE,DTIME,H,HHT,HHT1,HHT2,SI
+       REAL     RELHT,DOMHTGR,CRMOD,CR1,RHMOD,SMHMOD,FACTOR,BAL,TEMBAL
+-      REAL     SHI,SLO,CR
++      REAL     SHI,SLO,CR,PCTILE
+       EXTERNAL RANN
+ C----------
+ C  IF NO GROWTH IS TO BE CALCULATED ON ESTAB TREES, I.E. PLANTING
+@@ -231,7 +233,7 @@ C----------
+ C  FROM CA BLACKOAK
+ C----------
+       CASE(27)
+-      BAL=((100.0-PCT(I))/100.0)*BA
++      BAL=((100.0-PCTILE)/100.0)*BA
+       FACTOR = 1.*(.80+0.004*(SI-50.))
+       TEMBAL=BAL
+       IF(TEMBAL .LT. 5.0) TEMBAL=5.0

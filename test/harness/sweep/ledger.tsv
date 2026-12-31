@@ -1,0 +1,721 @@
+id	variant	regime	form	v0.4.2	6f5424c2b
+AK-21-64	AK	medium	several	live	live
+AK-21-63	AK	seedling	database	live	live
+AK-21-76	AK	bare	added	live	live
+AK-32-32	AK	medium	database	different	live
+AK-21-74	AK	dense	files	live	live
+AK-32-14	AK	small	several	live	live
+AK-21-73	AK	few	database	live	live
+AK-21-18	AK	seedling	several	live	live
+AK-21-93	AK	dense	database	live	live
+AK-21-26	AK	medium	database	repaired	repaired
+AK-21-33	AK	medium	database	live	live
+AK-21-1	AK	small	stopped+stop	live	live
+AK-21-79	AK	dense	several	live	live
+AK-21-58	AK	seedling	database	live	live
+AK-21-57	AK	medium	database	live	live
+AK-21-42	AK	few	files	live	live
+AK-21-92	AK	medium	database	live	live
+AK-21-50	AK	bare	database	live	live
+AK-21-34	AK	medium	stopped+stop	live, not repaired	repaired
+AK-32-18	AK	medium	several	live, not repaired	repaired
+AK-32-24	AK	few	several	live, not repaired	repaired
+AK-21-90	AK	dense	database	live	live
+AK-32-34	AK	medium	database	live	live
+AK-32-37	AK	dense	database	live	live
+AK-32-8	AK	small	files	live	live
+AK-21-17	AK	few	stopped+stop	live	live
+AK-43-11	AK	seedling	added	live	live
+AK-32-15	AK	small	several	live, not repaired	different
+AK-32-21	AK	medium	several	live	live
+AK-21-3	AK	seedling	several	live	different
+BC-32-20	BC	bare	several	different	repaired
+BC-32-11	BC	bare	several	live, not repaired	repaired
+BC-21-46	BC	small	database	live	live
+BC-51-27	BC	medium	files	FVS stops	FVS stops
+BC-51-32	BC	seedling	several	different	repaired
+BC-51-30	BC	medium	database	insects	insects
+BC-21-70	BC	small	database	live, not repaired	repaired
+BC-21-13	BC	medium	added	live, not repaired	repaired
+BC-43-17	BC	dense	files	different	repaired
+BC-43-15	BC	dense	several	FVS stops	FVS stops
+BC-21-80	BC	few	several	live, not repaired	different
+BC-43-11	BC	medium	stopped+stop	live, not repaired	repaired
+BC-21-71	BC	medium	several	live	live
+BC-51-38	BC	small	files	FVS stops	FVS stops
+BC-21-60	BC	medium	added	live, not repaired	repaired
+BC-32-31	BC	dense	stopped+stop	live, not repaired	repaired
+BC-32-32	BC	bare	several	FVSjl stops	repaired
+BC-51-23	BC	seedling	several	different	different
+BC-51-31	BC	few	database	live	live
+BC-21-69	BC	small	database	live, not repaired	repaired
+BC-21-78	BC	medium	files	live	live
+BC-32-38	BC	seedling	several	live	live
+BC-51-0	BC	dense	added	insects	insects
+BC-32-33	BC	medium	files	live, not repaired	repaired
+BC-51-28	BC	small	several	FVS stops	FVS stops
+BC-21-65	BC	seedling	database	live, not repaired	repaired
+BC-21-21	BC	dense	stopped+stop	live	live
+BC-21-89	BC	medium	database	different	repaired
+BC-21-87	BC	small	database	different	repaired
+BC-21-27	BC	medium	database	live	live
+BM-21-93	BM	medium	several	live	live
+BM-43-19	BM	medium	several	live, not repaired	repaired
+BM-21-27	BM	woodland	stopped+stop	different	different
+BM-21-50	BM	medium	database	live	live
+BM-21-68	BM	few	database	repaired	repaired
+BM-21-64	BM	dense	added	FVS stops	FVS stops
+BM-21-76	BM	small	several	live, not repaired	repaired
+BM-21-43	BM	seedling	several	live, not repaired	repaired
+BM-21-48	BM	bare	files	live	live
+BM-21-55	BM	small	database	live	live
+BM-32-9	BM	few	database	live	live
+BM-43-23	BM	woodland	stopped+stop	live	live
+BM-21-28	BM	medium	stopped+stop	different	live
+BM-21-88	BM	dense	database	live	different
+BM-21-34	BM	dense	several	live	live
+BM-21-58	BM	medium	added	live	live
+BM-21-69	BM	medium	several	live	live
+BM-21-11	BM	bare	database	live	live
+BM-21-81	BM	small	several	live	live
+BM-21-89	BM	few	database	live	live
+BM-21-53	BM	seedling	files	live	live
+BM-21-78	BM	medium	several	repaired	repaired
+BM-21-10	BM	woodland	database	live	live
+BM-21-87	BM	dense	stopped+stop	live	live
+BM-21-79	BM	small	database	live	live
+BM-32-8	BM	medium	stopped+stop	live, not repaired	repaired
+BM-21-46	BM	dense	database	live	live
+BM-21-94	BM	bare	database	live	live
+BM-21-35	BM	small	several	different	repaired
+BM-21-77	BM	medium	added	live	live
+CA-21-47	CA	seedling	database	live	live
+CA-21-89	CA	medium	several	live	live
+CA-21-57	CA	few	files	live	live
+CA-21-79	CA	small	several	live	live
+CA-21-73	CA	medium	several	live	live
+CA-21-53	CA	medium	database	live	live
+CA-43-19	CA	few	several	live	live
+CA-21-90	CA	dense	stopped+stop	live	live
+CA-21-67	CA	woodland	stopped+stop	live	live
+CA-21-29	CA	small	several	live	live
+CA-32-27	CA	bare	added	live	live
+CA-43-0	CA	few	several	live, not repaired	repaired
+CA-21-7	CA	medium	several	different	live
+CA-43-9	CA	seedling	files	different	live
+CA-21-31	CA	small	stopped+stop	live	live
+CA-43-17	CA	dense	several	live, not repaired	repaired
+CA-21-77	CA	few	database	live	live
+CA-21-4	CA	bare	files	live	live
+CA-21-62	CA	medium	database	live	live
+CA-21-84	CA	medium	added	live	live
+CA-21-58	CA	small	files	live	live
+CA-21-59	CA	medium	stopped+stop	different	repaired
+CA-21-14	CA	small	database	live	live
+CA-21-9	CA	dense	several	both stop	both stop
+CA-21-23	CA	seedling	several	live, not repaired	repaired
+CA-21-69	CA	small	added	live	live
+CA-21-83	CA	bare	files	live	live
+CA-43-3	CA	seedling	database	live	live
+CA-32-37	CA	small	database	live	live
+CA-21-87	CA	small	stopped+stop	live	live
+CI-21-87	CI	medium	several	FVSjl stops	live
+CI-32-23	CI	seedling	several	live	live
+CI-21-29	CI	medium	database	live	live
+CI-21-67	CI	medium	stopped+stop	live	live
+CI-43-10	CI	small	database	repaired	repaired
+CI-32-6	CI	dense	files	live	live
+CI-21-41	CI	woodland	several	different	live
+CI-32-32	CI	medium	database	live	live
+CI-21-69	CI	seedling	several	live	live
+CI-32-16	CI	bare	several	live	live
+CI-32-3	CI	few	added	live, not repaired	repaired
+CI-32-39	CI	small	database	live	live
+CI-21-65	CI	woodland	several	both stop	both stop
+CI-21-70	CI	medium	files	live	live
+CI-21-83	CI	bare	added	live	live
+CI-21-38	CI	medium	files	live	live
+CI-21-19	CI	dense	database	live	live
+CI-21-72	CI	small	several	live	live
+CI-21-33	CI	few	stopped+stop	different	repaired
+CI-21-94	CI	medium	several	live	live
+CI-21-51	CI	medium	stopped+stop	live	live
+CI-43-11	CI	medium	files	live	live
+CI-21-7	CI	dense	several	live	live
+CI-21-22	CI	small	database	live	live
+CI-21-56	CI	woodland	several	live	live
+CI-21-18	CI	few	files	live	live
+CI-21-13	CI	seedling	stopped+stop	live	live
+CI-43-22	CI	bare	database	live	live
+CI-21-71	CI	medium	database	live	live
+CI-32-28	CI	dense	several	live	live
+CR-21-148	CR	woodland	database	FVS stops	FVS stops
+CR-21-34	CR	small	several	FVSjl stops	live
+CR-51-30	CR	dense	several	live	live
+CR-21-102	CR	bare	database	live	live
+CR-51-15	CR	bare	files	live	live
+CR-21-68	CR	woodland	several	FVSjl stops	repaired
+CR-21-125	CR	few	several	live	live
+CR-21-99	CR	medium	stopped+stop	different	repaired
+CR-51-1	CR	woodland	files	insects	insects
+CR-21-84	CR	dense	database	live	live
+CR-21-110	CR	few	several	different	different
+CR-21-33	CR	seedling	several	live	live
+CR-21-97	CR	medium	database	live	live
+CR-21-174	CR	small	several	live	live
+CR-21-57	CR	woodland	added	live	live
+CR-51-14	CR	medium	database	insects	insects
+CR-21-67	CR	woodland	files	live	live
+CR-21-112	CR	dense	files	live	live
+CR-51-19	CR	seedling	stopped+stop	live	live
+CR-21-45	CR	bare	database	live	live
+CR-21-80	CR	few	several	live, not repaired	repaired
+CR-21-155	CR	woodland	files	live	live
+CR-32-29	CR	dense	several	repaired	repaired
+CR-32-19	CR	woodland	stopped+stop	live	live
+CR-21-117	CR	medium	added	live	live
+CR-21-165	CR	dense	several	live	live
+CR-21-46	CR	small	database	live	live
+CR-21-19	CR	seedling	files	live	live
+CR-21-157	CR	medium	database	live	live
+CR-21-28	CR	few	database	live	live
+CS-21-54	CS	bare	several	live, not repaired	repaired
+CS-32-29	CS	medium	several	live	live
+CS-21-93	CS	small	database	live	live
+CS-21-5	CS	medium	several	different	live
+CS-21-51	CS	seedling	database	live	live
+CS-21-25	CS	few	stopped+stop	live	live
+CS-21-10	CS	medium	several	live	live
+CS-32-33	CS	medium	database	live	live
+CS-21-36	CS	dense	files	live	live
+CS-21-49	CS	medium	several	repaired	repaired
+CS-21-35	CS	small	added	live	live
+CS-32-4	CS	seedling	several	live	live
+CS-21-9	CS	small	stopped+stop	repaired	repaired
+CS-21-73	CS	medium	files	FVS stops	FVS stops
+CS-21-75	CS	seedling	database	live	live
+CS-21-47	CS	medium	several	different	live
+CS-21-45	CS	bare	database	live	live
+CS-21-46	CS	dense	several	live	live
+CS-21-53	CS	medium	files	live	live
+CS-21-74	CS	medium	database	live	live
+CS-21-42	CS	few	added	live	live
+CS-43-13	CS	bare	stopped+stop	live	live
+CS-32-26	CS	dense	database	live	live
+CS-21-52	CS	medium	added	live	live
+CS-21-15	CS	seedling	database	live	live
+CS-21-44	CS	medium	database	live	live
+CS-21-71	CS	bare	files	live	live
+CS-21-72	CS	medium	several	live	live
+CS-21-3	CS	small	stopped+stop	live	live
+CS-32-13	CS	seedling	files	live	live
+EC-32-38	EC	medium	database	different	live
+EC-21-80	EC	dense	several	live	live
+EC-21-11	EC	bare	several	different	different
+EC-21-94	EC	dense	database	live	live
+EC-21-78	EC	small	stopped+stop	live	different
+EC-21-44	EC	medium	several	live	live
+EC-21-67	EC	medium	files	live	live
+EC-21-47	EC	small	database	live	live
+EC-32-18	EC	few	several	repaired	repaired
+EC-21-70	EC	woodland	added	live	live
+EC-21-41	EC	seedling	database	live	live
+EC-21-62	EC	small	database	live	live
+EC-21-81	EC	medium	several	different	live
+EC-21-56	EC	bare	database	live	live
+EC-21-61	EC	medium	stopped+stop	repaired	repaired
+EC-21-91	EC	dense	several	live	live
+EC-21-34	EC	medium	several	different	live
+EC-21-93	EC	small	several	live	live
+EC-21-1	EC	seedling	stopped+stop	live	live
+EC-21-98	EC	few	files	live	live
+EC-32-27	EC	small	database	live	live
+EC-21-27	EC	bare	stopped+stop	different	live
+EC-21-28	EC	medium	added	live	live
+EC-32-15	EC	dense	database	live	live
+EC-21-19	EC	medium	files	live	live
+EC-21-96	EC	medium	several	FVSjl stops	live
+EC-21-30	EC	small	database	live	live
+EC-21-51	EC	small	database	live	live
+EC-21-69	EC	few	database	live	live
+EC-21-90	EC	bare	stopped+stop	live	live
+EM-43-24	EM	woodland	several	FVSjl stops	repaired
+EM-21-84	EM	small	added	live	live
+EM-21-50	EM	seedling	several	repaired	repaired
+EM-32-32	EM	small	stopped+stop	different	repaired
+EM-21-79	EM	bare	several	live	live
+EM-21-99	EM	medium	files	live	live
+EM-21-78	EM	dense	database	different	live
+EM-21-23	EM	medium	several	different	repaired
+EM-21-65	EM	small	database	different	live
+EM-21-24	EM	small	several	live, not repaired	repaired
+EM-21-58	EM	few	database	live	live
+EM-21-68	EM	medium	added	live, not repaired	different
+EM-21-42	EM	seedling	several	live, not repaired	repaired
+EM-32-36	EM	dense	files	live	live
+EM-21-30	EM	medium	several	live, not repaired	repaired
+EM-21-10	EM	woodland	database	live	live
+EM-21-34	EM	bare	files	live	live
+EM-21-98	EM	medium	several	live, not repaired	repaired
+EM-32-11	EM	dense	several	live, not repaired	repaired
+EM-21-57	EM	medium	database	live	live
+EM-21-74	EM	woodland	database	live	live
+EM-21-7	EM	medium	stopped+stop	different	live
+EM-21-51	EM	seedling	database	live	live
+EM-32-13	EM	small	several	live	live
+EM-21-67	EM	medium	database	live	live
+EM-32-16	EM	medium	several	live, not repaired	repaired
+EM-32-20	EM	few	files	live	live
+EM-21-37	EM	small	database	live	live
+EM-21-17	EM	bare	database	live	live
+EM-21-92	EM	small	stopped+stop	live	live
+IE-32-15	IE	dense	files	live	live
+IE-51-13	IE	dense	several	insects	insects
+IE-51-38	IE	medium	database	live	live
+IE-51-21	IE	few	several	live, not repaired	repaired
+IE-21-91	IE	small	database	live	live
+IE-51-11	IE	medium	database	live	live
+IE-21-59	IE	medium	database	live	live
+IE-21-8	IE	seedling	several	different	repaired
+IE-51-17	IE	small	files	insects	insects
+IE-21-83	IE	medium	database	live	live
+IE-21-38	IE	dense	several	live	live
+IE-21-21	IE	bare	added	live	live
+IE-32-39	IE	small	several	live	live
+IE-21-80	IE	few	stopped+stop	live	live
+IE-32-25	IE	seedling	database	live	live
+IE-51-25	IE	medium	database	live	live
+IE-51-6	IE	small	database	insects	insects
+IE-21-23	IE	medium	files	repaired	repaired
+IE-21-39	IE	small	several	live, not repaired	repaired
+IE-21-79	IE	medium	stopped+stop	live	live
+IE-21-72	IE	seedling	several	different	live
+IE-21-9	IE	small	database	live	live
+IE-21-31	IE	small	files	live	live
+IE-21-14	IE	few	stopped+stop	live, not repaired	repaired
+IE-21-84	IE	medium	added	live	live
+IE-51-36	IE	medium	several	FVS stops	FVS stops
+IE-21-19	IE	bare	database	live	live
+IE-51-27	IE	dense	several	FVS stops	FVS stops
+IE-21-60	IE	small	database	live	live
+IE-51-24	IE	medium	files	different	live
+KT-21-30	KT	bare	several	live	live
+KT-21-61	KT	dense	database	live	live
+KT-21-75	KT	medium	stopped+stop	live	live
+KT-21-17	KT	woodland	several	live	live
+KT-21-70	KT	medium	files	live	live
+KT-21-90	KT	small	several	live, not repaired	repaired
+KT-21-54	KT	medium	stopped+stop	live, not repaired	repaired
+KT-21-26	KT	seedling	database	live	live
+KT-21-9	KT	few	stopped+stop	live	live
+KT-21-59	KT	bare	several	live	live
+KT-21-38	KT	medium	database	live	live
+KT-21-56	KT	dense	several	different	repaired
+KT-32-36	KT	small	added	FVS stops	FVS stops
+KT-21-50	KT	medium	files	live	live
+KT-21-36	KT	dense	several	different	repaired
+KT-21-43	KT	seedling	database	live	live
+KT-21-66	KT	few	database	live	live
+KT-21-12	KT	small	database	live	live
+KT-32-8	KT	bare	several	different	live
+KT-32-17	KT	dense	several	live	live
+KT-21-85	KT	medium	stopped+stop	live	live
+KT-21-87	KT	seedling	database	live	live
+KT-32-38	KT	dense	several	live	live
+KT-21-3	KT	medium	database	live	live
+KT-21-88	KT	small	database	live	live
+KT-21-48	KT	medium	added	live	live
+KT-21-37	KT	dense	database	live, not repaired	repaired
+KT-32-39	KT	few	several	live, not repaired	repaired
+KT-21-99	KT	dense	database	live	live
+KT-21-16	KT	medium	several	live, not repaired	repaired
+LS-21-84	LS	seedling	database	live	live
+LS-21-23	LS	medium	several	FVSjl stops	live
+LS-21-65	LS	small	files	live	live
+LS-21-89	LS	dense	several	live	live
+LS-21-74	LS	medium	database	live	live
+LS-21-93	LS	medium	database	live	live
+LS-32-24	LS	dense	several	live	live
+LS-21-48	LS	small	database	live	live
+LS-32-19	LS	dense	added	live	live
+LS-21-62	LS	bare	several	live	live
+LS-32-29	LS	medium	database	live	live
+LS-21-64	LS	seedling	database	live	live
+LS-43-15	LS	few	files	repaired	repaired
+LS-32-11	LS	medium	several	live, not repaired	different
+LS-21-49	LS	seedling	database	live	live
+LS-21-97	LS	small	database	repaired	repaired
+LS-21-78	LS	medium	stopped+stop	live	live
+LS-21-73	LS	seedling	database	different	live
+LS-21-95	LS	small	several	live	live
+LS-32-26	LS	dense	several	live	live
+LS-32-31	LS	small	added	live	live
+LS-21-17	LS	medium	files	live	live
+LS-21-59	LS	few	database	live	live
+LS-21-25	LS	bare	files	live	live
+LS-21-71	LS	seedling	added	live	live
+LS-21-44	LS	dense	stopped+stop	live	live
+LS-32-16	LS	medium	several	live	live
+LS-21-7	LS	few	several	live	live
+LS-43-16	LS	seedling	files	live	live
+LS-21-28	LS	small	database	different	live
+NC-21-18	NC	dense	database	live	live
+NC-32-38	NC	small	several	FVSjl stops	live
+NC-43-8	NC	dense	database	live	live
+NC-32-2	NC	few	database	repaired	repaired
+NC-21-86	NC	dense	files	live	live
+NC-21-43	NC	medium	database	live	live
+NC-21-69	NC	dense	database	live	live
+NC-32-27	NC	bare	database	live	live
+NC-21-95	NC	seedling	database	different	live
+NC-21-10	NC	medium	stopped+stop	live	live
+NC-21-72	NC	few	several	different	live
+NC-21-16	NC	dense	database	live	live
+NC-21-33	NC	bare	database	FVS stops	FVS stops
+NC-21-83	NC	medium	several	live	live
+NC-32-37	NC	small	added	live	live
+NC-21-49	NC	medium	files	live	live
+NC-43-22	NC	seedling	database	different	live
+NC-21-44	NC	few	database	live	live
+NC-21-5	NC	dense	several	live	live
+NC-21-54	NC	medium	database	live	live
+NC-21-101	NC	small	stopped+stop	live	live
+NC-21-52	NC	medium	database	live	live
+NC-21-20	NC	bare	database	live	live
+NC-21-22	NC	small	added	live	live
+NC-21-62	NC	medium	stopped+stop	live	live
+NC-21-55	NC	seedling	database	live	live
+NC-21-26	NC	dense	database	live	live
+NC-21-40	NC	few	several	live	live
+NC-21-41	NC	bare	files	live	live
+NC-21-36	NC	medium	database	live	live
+NE-51-28	NE	medium	several	FVSjl stops	repaired
+NE-21-20	NE	small	database	live	live
+NE-21-67	NE	medium	stopped+stop	live	live
+NE-21-49	NE	bare	database	live	live
+NE-32-27	NE	medium	files	live	live
+NE-51-36	NE	seedling	several	different	insects
+NE-21-79	NE	small	database	repaired	repaired
+NE-21-51	NE	dense	stopped+stop	FVS stops	FVS stops
+NE-21-38	NE	dense	several	live	live
+NE-32-36	NE	few	added	live	live
+NE-32-0	NE	seedling	files	live	live
+NE-51-21	NE	medium	database	insects	insects
+NE-51-29	NE	small	several	live	live
+NE-51-39	NE	bare	database	insects	insects
+NE-21-68	NE	dense	files	live	live
+NE-21-93	NE	medium	database	live	live
+NE-32-3	NE	dense	several	live	live
+NE-51-22	NE	seedling	database	live	live
+NE-21-90	NE	medium	files	repaired	repaired
+NE-51-24	NE	dense	database	live	live
+NE-43-5	NE	few	database	repaired	repaired
+NE-43-14	NE	small	stopped+stop	different	repaired
+NE-32-17	NE	medium	added	live	live
+NE-43-13	NE	seedling	several	live	live
+NE-21-75	NE	bare	database	live	live
+NE-21-31	NE	seedling	database	live, not repaired	repaired
+NE-51-35	NE	small	added	live	live
+NE-32-18	NE	medium	database	live	live
+NE-21-30	NE	medium	several	live	live
+NE-21-35	NE	medium	files	live	live
+OC-32-32	OC	medium	database	different	live
+OC-32-15	OC	dense	files	live	live
+OC-21-36	OC	small	several	live	live
+OC-21-72	OC	medium	database	repaired	repaired
+OC-21-81	OC	seedling	several	different	repaired
+OC-43-1	OC	few	database	different	repaired
+OC-43-10	OC	small	stopped+stop	live	live
+OC-32-7	OC	bare	several	live	live
+OC-21-52	OC	medium	added	live	live
+OC-32-9	OC	small	files	FVS stops	FVS stops
+OC-21-90	OC	medium	several	live	live
+OC-32-29	OC	dense	files	different	repaired
+OC-21-48	OC	few	database	live	live
+OC-21-95	OC	medium	added	FVS stops	FVS stops
+OC-21-22	OC	medium	several	live	live
+OC-21-98	OC	woodland	database	live	live
+OC-21-57	OC	medium	several	live	live
+OC-32-21	OC	medium	stopped+stop	live	different
+OC-21-30	OC	dense	files	live	live
+OC-21-19	OC	bare	several	live	live
+OC-21-51	OC	seedling	files	live	live
+OC-32-19	OC	few	database	live	live
+OC-21-84	OC	few	stopped+stop	live	live
+OC-21-99	OC	dense	added	FVS stops	FVS stops
+OC-21-33	OC	medium	several	live, not repaired	repaired
+OC-21-11	OC	medium	database	live	live
+OC-21-17	OC	dense	stopped+stop	live	live
+OC-21-87	OC	small	database	live	live
+OC-21-77	OC	medium	database	live	live
+OC-21-71	OC	bare	files	live	live
+ON-21-89	ON	dense	several	different	different
+ON-21-76	ON	bare	database	different	repaired
+ON-21-40	ON	seedling	database	live, not repaired	repaired
+ON-21-94	ON	few	database	live, not repaired	repaired
+ON-21-57	ON	medium	several	live, not repaired	repaired
+ON-43-11	ON	dense	files	FVS stops	FVS stops
+ON-21-55	ON	small	added	repaired	repaired
+ON-21-86	ON	medium	several	different	repaired
+ON-21-47	ON	seedling	database	FVS stops	FVS stops
+ON-21-77	ON	bare	several	different	repaired
+ON-32-28	ON	dense	files	live, not repaired	repaired
+ON-21-65	ON	small	stopped+stop	live	live
+ON-21-32	ON	medium	several	live, not repaired	repaired
+ON-21-44	ON	few	added	repaired	repaired
+ON-21-31	ON	small	files	live	live
+ON-21-52	ON	seedling	database	live	live
+ON-32-12	ON	bare	stopped+stop	different	repaired
+ON-21-66	ON	medium	database	different	repaired
+ON-21-69	ON	medium	several	live, not repaired	repaired
+ON-21-16	ON	dense	stopped+stop	live, not repaired	repaired
+ON-21-78	ON	seedling	database	live	live
+ON-21-87	ON	bare	database	live	live
+ON-32-22	ON	medium	several	live	live
+ON-21-70	ON	medium	files	live, not repaired	repaired
+ON-43-4	ON	few	added	different	live
+ON-21-35	ON	dense	files	live	live
+ON-21-45	ON	bare	files	different	repaired
+ON-21-22	ON	dense	stopped+stop	live, not repaired	repaired
+ON-21-93	ON	medium	files	live, not repaired	repaired
+ON-21-14	ON	few	stopped+stop	repaired	repaired
+OP-21-67	OP	small	database	live	live
+OP-32-33	OP	medium	database	live	live
+OP-43-5	OP	small	files	live	live
+OP-21-88	OP	few	database	repaired	repaired
+OP-21-57	OP	bare	several	live	live
+OP-32-14	OP	dense	database	live	live
+OP-21-75	OP	small	stopped+stop	live	live
+OP-21-3	OP	medium	several	different	repaired
+OP-43-19	OP	seedling	database	live	live
+OP-21-62	OP	small	stopped+stop	live	live
+OP-21-82	OP	dense	files	live	live
+OP-21-39	OP	medium	added	live	live
+OP-43-21	OP	medium	several	live	live
+OP-21-74	OP	bare	files	live	live
+OP-32-38	OP	small	files	live	live
+OP-21-66	OP	medium	stopped+stop	live	live
+OP-32-4	OP	dense	several	live	live
+OP-32-27	OP	seedling	database	live	live
+OP-32-18	OP	dense	database	live	live
+OP-21-21	OP	few	database	different	live
+OP-21-92	OP	medium	database	FVS stops	FVS stops
+OP-21-26	OP	seedling	several	live	live
+OP-21-68	OP	small	stopped+stop	live	live
+OP-21-59	OP	dense	database	live	live
+OP-43-3	OP	medium	stopped+stop	live	live
+OP-21-63	OP	small	database	live, not repaired	repaired
+OP-21-17	OP	dense	several	different	live
+OP-21-35	OP	few	database	live	live
+OP-21-48	OP	medium	files	live	live
+OP-21-2	OP	dense	added	live	live
+PN-21-54	PN	medium	database	live	live
+PN-21-92	PN	small	several	live	live
+PN-43-4	PN	medium	database	live	live
+PN-21-32	PN	bare	database	live	live
+PN-21-9	PN	dense	several	repaired	repaired
+PN-21-94	PN	small	database	live	live
+PN-21-19	PN	small	added	live	live
+PN-21-8	PN	medium	database	live	live
+PN-21-70	PN	few	several	live	live
+PN-21-79	PN	small	files	live	different
+PN-21-95	PN	seedling	database	live	live
+PN-32-31	PN	dense	database	live	live
+PN-21-31	PN	medium	stopped+stop	different	repaired
+PN-21-24	PN	medium	several	live	live
+PN-21-26	PN	medium	several	live, not repaired	repaired
+PN-32-25	PN	medium	added	live	live
+PN-21-67	PN	dense	database	different	repaired
+PN-21-55	PN	medium	several	live	live
+PN-21-40	PN	seedling	database	live, not repaired	repaired
+PN-32-4	PN	few	files	live	live
+PN-21-27	PN	medium	several	live, not repaired	repaired
+PN-21-58	PN	bare	database	live	live
+PN-21-80	PN	medium	added	live	live
+PN-43-13	PN	small	stopped+stop	live	live
+PN-21-6	PN	medium	several	live	live
+PN-21-45	PN	bare	database	live	live
+PN-21-14	PN	small	database	live	live
+PN-21-62	PN	seedling	database	live	live
+PN-21-66	PN	few	added	live	live
+PN-21-74	PN	dense	database	live	live
+SN-32-16	SN	seedling	several	both stop	FVS stops
+SN-32-31	SN	small	database	live	live
+SN-51-25	SN	medium	stopped+stop	FVS stops	FVS stops
+SN-21-27	SN	dense	database	live	live
+SN-21-65	SN	seedling	several	live	live
+SN-51-37	SN	medium	database	different	insects
+SN-43-22	SN	medium	several	repaired	repaired
+SN-51-23	SN	small	files	insects	insects
+SN-51-22	SN	bare	several	different	live
+SN-51-16	SN	few	added	repaired	repaired
+SN-21-67	SN	bare	several	live, not repaired	repaired
+SN-21-60	SN	small	files	FVS stops	FVS stops
+SN-21-79	SN	seedling	several	FVSjl stops	repaired
+SN-51-30	SN	small	files	insects	insects
+SN-21-38	SN	bare	added	live	live
+SN-32-29	SN	seedling	several	live	different
+SN-21-55	SN	few	several	FVS stops	FVS stops
+SN-32-35	SN	medium	several	different	live
+SN-43-12	SN	medium	added	live	live
+SN-21-49	SN	dense	database	live	live
+SN-32-17	SN	seedling	files	live	live
+SN-51-3	SN	medium	database	insects	insects
+SN-32-32	SN	medium	several	live	live
+SN-32-8	SN	medium	several	both stop	both stop
+SN-21-82	SN	few	stopped+stop	live, not repaired	repaired
+SN-51-21	SN	medium	database	different	live
+SN-32-15	SN	seedling	several	live	live
+SN-21-84	SN	small	database	live	live
+SN-21-80	SN	medium	database	live	live
+SN-32-36	SN	dense	added	live	live
+SO-51-25	SO	medium	several	different	different
+SO-32-21	SO	medium	several	live	live
+SO-21-23	SO	small	several	repaired	repaired
+SO-51-32	SO	medium	files	insects	insects
+SO-21-72	SO	dense	stopped+stop	live	live
+SO-21-34	SO	bare	database	live	live
+SO-21-37	SO	woodland	database	live	live
+SO-21-54	SO	seedling	files	live	live
+SO-21-77	SO	dense	database	live	live
+SO-21-98	SO	woodland	several	FVS stops	FVS stops
+SO-51-27	SO	dense	database	different	insects
+SO-32-29	SO	medium	database	live, not repaired	repaired
+SO-21-9	SO	few	added	live	live
+SO-21-44	SO	woodland	several	live	live
+SO-32-24	SO	medium	stopped+stop	live, not repaired	repaired
+SO-51-26	SO	small	stopped+stop	live	live
+SO-51-2	SO	medium	database	insects	insects
+SO-51-12	SO	bare	database	FVS stops	FVS stops
+SO-51-11	SO	few	files	live	live
+SO-21-26	SO	seedling	database	live	live
+SO-21-60	SO	dense	database	live	live
+SO-21-47	SO	small	added	live	live
+SO-21-8	SO	small	several	live, not repaired	repaired
+SO-21-6	SO	woodland	added	live	live
+SO-21-66	SO	medium	several	different	repaired
+SO-51-13	SO	few	files	live	live
+SO-21-62	SO	woodland	database	live	live
+SO-21-21	SO	dense	several	live, not repaired	repaired
+SO-32-20	SO	bare	database	live	live
+SO-21-39	SO	medium	files	live	live
+TT-21-12	TT	small	database	repaired	repaired
+TT-21-71	TT	medium	added	live	live
+TT-21-77	TT	small	several	different	different
+TT-21-8	TT	dense	several	live	live
+TT-43-14	TT	medium	stopped+stop	live	live
+TT-21-11	TT	woodland	database	repaired	repaired
+TT-32-10	TT	few	files	live	live
+TT-32-24	TT	small	added	live	live
+TT-21-72	TT	seedling	stopped+stop	live	live
+TT-21-23	TT	dense	database	live	live
+TT-32-32	TT	woodland	several	live	live
+TT-21-75	TT	bare	stopped+stop	live	live
+TT-21-91	TT	dense	database	live	live
+TT-21-86	TT	woodland	stopped+stop	live	live
+TT-21-94	TT	seedling	database	live, not repaired	repaired
+TT-21-79	TT	small	several	live, not repaired	repaired
+TT-21-21	TT	medium	several	different	live
+TT-21-55	TT	medium	database	live	live
+TT-43-22	TT	few	files	live	live
+TT-21-98	TT	dense	database	live	live
+TT-21-34	TT	medium	database	live	live
+TT-21-54	TT	medium	database	live	live
+TT-21-97	TT	woodland	database	live	live
+TT-43-18	TT	bare	database	different	live
+TT-21-10	TT	dense	several	live	live
+TT-21-65	TT	few	added	live	live
+TT-43-21	TT	woodland	database	live	live
+TT-21-27	TT	medium	database	live	live
+TT-21-87	TT	seedling	stopped+stop	live	live
+TT-21-32	TT	small	added	live	live
+UT-43-8	UT	woodland	database	live	live
+UT-21-74	UT	woodland	several	live, not repaired	repaired
+UT-21-70	UT	medium	database	live	live
+UT-32-30	UT	medium	several	different	live
+UT-32-25	UT	woodland	stopped+stop	different	live
+UT-32-9	UT	seedling	files	live	live
+UT-43-7	UT	dense	database	live	live
+UT-43-5	UT	small	several	live	live
+UT-43-22	UT	few	stopped+stop	live	live
+UT-21-62	UT	bare	files	live	live
+UT-21-10	UT	medium	database	live	live
+UT-21-56	UT	woodland	added	live, not repaired	repaired
+UT-32-39	UT	medium	database	live	live
+UT-21-28	UT	medium	stopped+stop	live	live
+UT-21-27	UT	woodland	database	live	live
+UT-32-24	UT	bare	database	live	live
+UT-21-38	UT	woodland	several	live	live
+UT-21-85	UT	woodland	files	live	live
+UT-21-15	UT	dense	several	live	live
+UT-32-11	UT	medium	several	live	live
+UT-32-2	UT	seedling	files	live	live
+UT-21-92	UT	medium	database	live	live
+UT-32-3	UT	woodland	several	live	live
+UT-21-55	UT	small	database	live	live
+UT-32-23	UT	woodland	files	live	live
+UT-32-29	UT	bare	database	live	live
+UT-21-93	UT	woodland	several	different	different
+UT-21-67	UT	small	stopped+stop	live	live
+UT-21-54	UT	woodland	several	live	live
+UT-43-16	UT	few	files	live	live
+WC-21-64	WC	few	database	live	live
+WC-21-14	WC	small	database	live	live
+WC-21-56	WC	medium	several	live	live
+WC-32-19	WC	medium	database	live, not repaired	repaired
+WC-21-70	WC	medium	several	different	live
+WC-21-26	WC	dense	files	live	live
+WC-21-81	WC	seedling	database	live	live
+WC-21-67	WC	medium	several	live	live
+WC-21-63	WC	bare	stopped+stop	live	live
+WC-21-52	WC	dense	database	live	live
+WC-21-62	WC	seedling	database	live	live
+WC-21-82	WC	medium	added	live	live
+WC-21-27	WC	medium	stopped+stop	live	live
+WC-21-16	WC	few	files	live	live
+WC-21-30	WC	medium	files	live	live
+WC-21-45	WC	medium	stopped+stop	FVSjl stops	repaired
+WC-21-47	WC	dense	added	live	live
+WC-21-59	WC	seedling	database	live	live
+WC-21-39	WC	small	database	live	live
+WC-21-2	WC	bare	files	live	live
+WC-21-48	WC	medium	database	live	live
+WC-21-77	WC	dense	files	live	live
+WC-21-94	WC	few	database	live	live
+WC-21-24	WC	medium	database	live	live
+WC-32-10	WC	small	database	live	live
+WC-21-43	WC	bare	database	live	live
+WC-32-8	WC	dense	several	different	repaired
+WC-21-11	WC	medium	database	live	live
+WC-32-39	WC	small	files	live	live
+WC-21-65	WC	few	database	live	live
+WS-21-80	WS	woodland	database	different	repaired
+WS-43-13	WS	dense	database	live	live
+WS-21-22	WS	small	database	live	live
+WS-32-33	WS	medium	several	live	live
+WS-21-56	WS	medium	database	live	live
+WS-21-82	WS	seedling	files	live	live
+WS-32-18	WS	bare	several	live	live
+WS-32-24	WS	medium	stopped+stop	different	repaired
+WS-21-59	WS	medium	several	live	live
+WS-43-22	WS	woodland	added	live	live
+WS-32-32	WS	few	several	live	live
+WS-43-9	WS	woodland	several	live	live
+WS-32-38	WS	medium	files	live, not repaired	repaired
+WS-21-65	WS	dense	several	live	live
+WS-21-76	WS	small	database	live	live
+WS-21-77	WS	medium	several	live	different
+WS-21-86	WS	bare	stopped+stop	live	live
+WS-21-85	WS	woodland	added	different	repaired
+WS-21-43	WS	medium	stopped+stop	live	live
+WS-21-55	WS	medium	several	live	live
+WS-32-30	WS	dense	database	live	live
+WS-21-36	WS	seedling	several	different	live
+WS-21-96	WS	medium	database	live	live
+WS-21-23	WS	few	stopped+stop	live	live
+WS-21-27	WS	bare	files	live	live
+WS-32-27	WS	woodland	several	live	live
+WS-21-58	WS	medium	database	live	live
+WS-21-89	WS	small	stopped+stop	live	live
+WS-21-7	WS	woodland	several	different	live
+WS-21-99	WS	woodland	database	live, not repaired	repaired

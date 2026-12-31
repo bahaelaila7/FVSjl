@@ -148,6 +148,16 @@ end
 
 module _FvsRunner; include(joinpath(@__DIR__, "..", "..", "bin", "fvsjl-run.jl")); end
 
+# base/filopn.f:296, base/intree.f:170, vbase/sumout.f:102: FVS cuts the last letter of a keyword file's name without ".k" (docs/patches/filopn_name_without_extension.patch).
+@testset "a keyword file without extension: names of the output files, and the tree file" begin
+    T = joinpath(_CL_DIR, "..", "timeint5"); k = "akt01_t5.key"
+    d = mktempdir(); e = mktempdir()
+    for (x, key) in ((d, "stand"), (e, "stand.key")); cp(joinpath(T, k), joinpath(x, key)); cp(joinpath(T, splitext(k)[1] * ".tre"), joinpath(x, "stand.tre")); end
+    @test _cl_run(d, "ak", ["--keywordfile=stand"])[1] == _cl_run(e, "ak", ["--keywordfile=stand.key"])[1]
+    @test setdiff(readdir(d), ["stand"]) == setdiff(readdir(e), ["stand.key"]) && "stand.sum" in readdir(d) && !any(startswith("stan."), readdir(d))
+    @test _cl_file(d, "stand.sum") == _cl_file(e, "stand.sum") && parse(Int, split(first(filter(l -> occursin(r"^\d{4} ", l), split(_cl_file(d, "stand.sum"), '\n'))))[3]) > 0
+end
+
 @testset "bin/fvsjl-run.jl and bin/FVS" begin
     d, _ = _cl_setup("ie_nostop"); root = normpath(joinpath(@__DIR__, "..", ".."))
     run_(name, args...) = (f = tempname(); g = tempname(); rc = 0;

@@ -25,7 +25,7 @@ _ppe_pccf(s, i) = (pt = Int(s.trees.plot_id[i]); (1 <= pt <= length(s.density.po
 _ppe_bal(s, i, ba) = (1f0 - s.trees.crown_ratio[i] / 100f0) * ba
 
 function _ppe_dds(s, ::BlueMountains)                                    # ppbm/src/ppdgf.f, called at bm/dgf.f:538
-    (pb, pc) = ppe_nbdens(s); ba = s.plot.basal_area; ccf = s.plot.relative_density; rmai = bm_rmai(s.plot)
+    (pb, pc) = ppe_nbdens(s); ba = s.plot.basal_area; ccf = s.plot.relative_density; rmai = s.plot.mai_adj
     b = _pp(pb - ba); alb = b > 0f0 ? flog(b) : 0f0; bal = 0f0; pccf = 0f0
     return _ppe_dds_loop(s) do i, sp, ld
         sp in (6, 15) || (bal = (sp in (11, 12)) ? _ppe_bal(s, i, ba) / 100f0 : _ppe_bal(s, i, ba))

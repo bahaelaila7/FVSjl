@@ -1,0 +1,27 @@
+cmd --keywordfile={v}_m.key
+stop 5 1990
+trees tpa dbh ht cratio dg htg mort
+settree dg mul 1.25 3 0
+settree cratio const 45 4 1
+trees tpa dbh ht cratio dg htg mort
+stop 6 1990
+trees tpa dbh ht dg htg mort
+stop 5 2000
+settree ht add 1 6 2
+settree dbh add 0.2 5 0
+settree dg mul 1.1 4 3
+settree htg add 0.5 2 1
+trees tpa dbh ht cratio dg htg mort
+stop 6 2000
+trees tpa dbh ht dg htg mort
+stop 1 2010
+trees tpa dbh ht cratio dg htg mort
+stop 5 2010
+addtrees 3
+trees tpa dbh ht cratio dg htg mort
+settree dg mul 1.2 2 0
+trees tpa dbh ht cratio dg htg mort
+stop 6 2010
+trees tpa dbh ht dg htg mort
+finish
+summary

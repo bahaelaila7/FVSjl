@@ -76,13 +76,12 @@ const _BM_ADJ_IMAP = Int32[fill(Int32(1),12); fill(Int32(2),6); Int32(3); fill(I
     return a
 end
 
-# adjmai.f DO 2 I=1,32 — only the first 32 ISP entries are searched (a live quirk: codes 21,22,211,212 as SITE
-# species fall through to illegal ⇒ ADJMAI=0). Replicated faithfully.
+# so/adjmai.f:71 searches the first 32 of the 36 codes only (021, 022, 211, 212 are not found): docs/patches/so_adjmai_search_end.patch.
 @inline function bm_adjmai(inspec::Integer, sindex::Real)::Float32
     si = Float32(sindex)
     inspec >= 300 && return _bm_adjmai_group(8, si)
     grp = 0
-    @inbounds for i in 1:32
+    @inbounds for i in eachindex(_BM_ADJ_ISP)
         if inspec == _BM_ADJ_ISP[i]; grp = Int(_BM_ADJ_IMAP[i]); break; end
     end
     grp == 0 && return 0f0
@@ -182,12 +181,12 @@ function crown_ratio_update!(s::StandState, ::BlueMountains; fint::Float32 = 10.
     n = t.n
     if n == 0
         # bm/crown.f:112 IF((ITRN.LE.0).AND.(IREC2.LT.MAXTP1)) GO TO 74: an all-dead inventory still dubs the dead records' crowns.
-        lstart && _bm_dead_crown_dub!(s, bm_rmai(p))
+        lstart && _bm_dead_crown_dub!(s, p.mai_adj)
         return s
     end
     relden = p.relative_density; sdiac = crown_sdi
     p_pccf = s.density.point_ccf
-    rmai = lstart ? bm_rmai(p) : 0f0                        # maical RMAI (stand scalar) for the DUBSCR crown dub
+    rmai = lstart ? p.mai_adj : 0f0                        # maical RMAI (stand scalar) for the DUBSCR crown dub
     # bm/crown.f:136-170 — the CRNMULT keyword (a scheduled activity) overwrites CRNMLT/DLOW/DHI per
     # species; the CSV columns are the blkdat DATA defaults (1.0 / 0.0 / 99.0) it starts from.
     cur_year = current_cycle_year(s)

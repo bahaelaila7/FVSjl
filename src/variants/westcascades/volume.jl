@@ -252,7 +252,7 @@ function _wc_fw2_merch_cuft(dibat, h::Float32, mtop::Float32, stump::Float32; hs
     loglen, ns = _nvb_segmnt(opt, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM, ns)
     dibl = _fw2_dclass(_butt_dib(dibat, stump)); ht2 = stump; vol4 = 0f0
     @inbounds for i in 1:ns
-        ht2 += _WC_R6_TRIM + loglen[i]; dib = dibat(ht2)
+        ht2 = ht2 + _WC_R6_TRIM + loglen[i]; dib = dibat(ht2)
         (i == ns && dib < mtop) && (dib = mtop)
         dibs = _fw2_dclass(dib)
         lv4 = floor(0.00272708f0 * (dibl * dibl + dibs * dibs) * loglen[i] * 10f0 + 0.5f0) / 10f0
@@ -273,7 +273,7 @@ function _wc_fw2_board(dibat, h::Float32, bftop::Float32, stump::Float32; hs = n
     loglen, ns = _nvb_segmnt(opt, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM, ns)
     ht2 = stump; vol2 = 0f0
     @inbounds for i in 1:ns
-        ht2 += _WC_R6_TRIM + loglen[i]; dib = dibat(ht2)
+        ht2 = ht2 + _WC_R6_TRIM + loglen[i]; dib = dibat(ht2)
         (i == ns && dib < bftop) && (dib = bftop)
         dibs = _fw2_dclass(dib); lv1 = _scrib(dibs, loglen[i], cor)   # COR='N': AINT(len·volfac+.5), no ×10, no exception
         cor == 'Y' && (lv1 *= 10f0)
@@ -403,7 +403,7 @@ function _cur_profile_logs(d::Float32, h::Float32, dibat, mtop::Float32, stump::
     raw[1] = _butt_dib(dibat, stump)
     ht2 = d > 36f0 ? d / 36f0 : stump
     @inbounds for i in 1:numseg
-        ht2 += 0.5f0 + loglen[i]
+        ht2 = ht2 + 0.5f0 + loglen[i]
         raw[i + 1] = dibat(ht2)
     end
     raw[numseg + 1] < mtop && (raw[numseg + 1] = mtop)
@@ -497,7 +497,7 @@ function compute_volumes_wc!(s::StandState)
         tcf = max(tcf, 0f0)
         mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0      # fvsvol.f:513 MCF only for D≥DBHMIN
         bf  = d >= bfmind ? max(bf, 0f0) : 0f0       # fvsvol.f:517 BBFV=0 for D<BFMIND
-        bfok = west_bf_ok(c, sp, d, i)                   # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = west_bf_ok(c, sp, d)                   # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         bfok || (bf = 0f0)
         # … then trimmed to the standing broken stem by CFTOPK/BFTOPK (vols.f:191-193, 390-391; NATCRS sets
         # CTKFLG=BTKFLG=.TRUE., VMAX=TCF, BFMAX=VMAX). jl volumed the full NORMHT stem and never truncated.

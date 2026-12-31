@@ -170,10 +170,10 @@ function ws_sitset!(s::StandState)
     end
     # SDIDEF (per-species SDImax) fan — ws/sitset.f DO40: BAMAX>0 ? BAMAX/(0.5454154·PMSDIU/100) : SDICON.
     # Needed by crown/mortality RELSDI (= sdiac/sp_sdi_def). wst01 sets no BAMAX ⇒ SDIDEF = SDICON per species.
-    bamax = s.control.ba_max; pmsdiu = 85f0     # PMSDIU = ws/grinit.f:325 (BAMAX→SDImax %); BAMAX keyword ⇒ s.control.ba_max
+    bamax = s.control.ba_max; pmsdiu = s.plot.pct_sdimax_mort_hi > 0f0 ? s.plot.pct_sdimax_mort_hi : 0.85f0     # PMSDIU/100: 85 (ws/grinit.f:325) or that of the SDIMAX card; BAMAX keyword ⇒ s.control.ba_max
     @inbounds for i in 1:maxsp
         p.sp_sdi_def[i] > 0f0 && continue                        # already set (SDIMAX keyword) → keep
-        p.sp_sdi_def[i] = bamax > 0f0 ? bamax / (0.5454154f0 * (pmsdiu / 100f0)) : WS_SDICON[i]
+        p.sp_sdi_def[i] = bamax > 0f0 ? bamax / (0.5454154f0 * pmsdiu) : WS_SDICON[i]
     end
     p.site_species = Int32(isisp)
     return s

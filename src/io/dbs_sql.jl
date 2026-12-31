@@ -4,10 +4,10 @@
 # (dbsprssql.f + dbsprs.f).
 # =============================================================================
 
-# dbsprs.f: skip leading delimiters of SOURCE (as a CHARACTER*1000 SAVESTR), TOKEN = the text up to the next delimiter,
-# SOURCE = what follows it.
+# dbsprs.f: skip leading delimiters of SOURCE, TOKEN = the text up to the next delimiter, SOURCE = what follows it. (FVS copies SOURCE to
+# a CHARACTER*1000 first: docs/patches/dbsprs_long_commands.patch.)
 function _dbsprs(src::AbstractString)
-    s = collect(rpad(first(src, 1000), 1000))
+    s = collect(src * " ")
     n = length(s)
     ib = 1
     while ib < n && s[ib] == '%'; ib += 1; end
@@ -16,21 +16,14 @@ function _dbsprs(src::AbstractString)
     return String(s[ib:ie-1]), (ie + 1 <= n ? String(s[ie+1:end]) : "")
 end
 
-# EVLDX's RVAL in DBSPRSSQL is a local array read even when no EVLDX call defined it (the inverted test below). The stock
-# build leaves it on the stack — usually the last value EVLDX stored, but uninitialised garbage can trap at IFIX (SIGFPE,
-# dbsprssql.f:103; MEASURED FVSsn_up with LIKE 'FVS%' from FMMAIN's EVTSTV). FVSjl follows the private FVSsn_rvalfix
-# (docs/patches/livecrash_dbsprssql_rval_uninit.patch: SAVE RVAL, DATA 0): the last value EVLDX loaded in this run, 0
-# before any — `ev_x.sql_rval`, which run_keyfile hands from stand to stand.
-
 """
     dbsprssql(s, sql, lsched; ctx) -> (sql′, kode)
 
 dbsprssql.f: replace each `%TOKEN%` (re-parsing from the start after every substitution): STANDID / MGMTID / STAND_CN
-(NULL when blank), VARIANT, FVSCASE (forces the case; leaves KODE 0 — an FVS quirk: a statement whose LAST substitution is
-%FVSCASE% fails to parse). Any other token: unscheduled ⇒ the bare token (KODE 0 ⇒ "PARSING FAILED"); scheduled ⇒
-ALGKEY/EVLDX — but the test is inverted in FVS (`IF(IRETVAL.EQ.0)`, :61): a name ALGKEY knows becomes ` NULL`, and an
-unknown name takes the stale RVAL (the last value EVLDX loaded), written I8 when integral else E14.7. Each TRIM drops the
-text's trailing blanks, so "x = %StandID%" becomes "x =S1".
+(NULL when blank), VARIANT, FVSCASE (forces the case). Any other token: unscheduled ⇒ the bare token (KODE 0 ⇒ "PARSING FAILED");
+scheduled ⇒ its value from ALGKEY/EVLDX, written I8 when integral else E14.7, and NULL if it has none. (FVS fails on a statement that
+ends with %FVSCASE% and writes NULL for a name it knows: docs/patches/dbsprssql_fvscase.patch, dbsprssql_event_monitor_names.patch.)
+Each TRIM drops the text's trailing blanks, so "x = %StandID%" becomes "x =S1".
 """
 function dbsprssql(s::StandState, orig::AbstractString, lsched::Bool; ctx = nothing)
     origstr = rstrip(orig)
@@ -55,21 +48,13 @@ function dbsprssql(s::StandState, orig::AbstractString, lsched::Bool; ctx = noth
             elseif t == "VARIANT"
                 newstr *= variant_code(s.variant); kode = 1
             elseif t == "FVSCASE"
-                dbs_force_case!(s)                                   # DBSCASE(1); CASEID is a run-time UUID
-                newstr *= " " * string(s.control.case_cn)
+                dbs_force_case!(s); c = s.control                    # DBSCASE(1); CASEID stays blank if the database cannot be opened
+                newstr *= " " * (!c.dbs_caseid_set ? "" : isempty(c.dbs_caseid) ? dbs_new_caseid(s, c.dbs_case_no) : c.dbs_caseid); kode = 1
             elseif lsched
                 ctok = first(t, 20)
-                known = ctok in _EV_KNOWN_NAMES || ctok in s.control.compute_names
-                if known
-                    if ctx !== nothing
-                        v, irc = eval_event_rc(EvVar(String(ctok)), ctx)
-                        irc == 0 && (s.control.ev_x.sql_rval = v)
-                    end
-                    newstr *= " NULL"
-                else
-                    rv = s.control.ev_x.sql_rval
-                    newstr *= " " * (Float32(unsafe_trunc(Int32, rv)) != rv ? _fortran_e7(Float64(rv)) : string(unsafe_trunc(Int32, rv)))
-                end
+                rv, irc = 0f0, 1
+                (ctx !== nothing && (ctok in _EV_KNOWN_NAMES || ctok in s.control.compute_names)) && ((rv, irc) = eval_event_rc(EvVar(String(ctok)), ctx))
+                newstr *= " " * (irc != 0 ? "NULL" : Float32(unsafe_trunc(Int32, rv)) != rv ? _fortran_e7(Float64(rv)) : string(unsafe_trunc(Int32, rv)))
                 kode = 1
             else
                 newstr *= rstrip(tok)
@@ -105,6 +90,19 @@ function dbs_new_caseid(s::StandState, n::Integer)::String
         x.case_uuid = string(h[1:8], '-', h[9:12], "-4", h[14:16], '-', "89ab"[1+mod(Int(h[17]), 4)], h[18:20], '-', h[21:32])
     end
     return x.case_uuid
+end
+
+"Whether FVS_Cases of the database `p` has a row of the case `id`."
+function dbs_has_case(p::AbstractString, id::AbstractString)::Bool
+    isfile(p) || return false
+    db = SQLite.DB(p)
+    try
+        return !isempty([1 for _ in DBInterface.execute(db, "SELECT 1 FROM FVS_Cases WHERE CaseID = ?", (id,))])
+    catch e
+        e isa SQLite.SQLiteException || rethrow(); return false                 # no such table
+    finally
+        close(db)
+    end
 end
 
 """

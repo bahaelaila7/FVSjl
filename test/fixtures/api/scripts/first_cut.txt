@@ -1,0 +1,12 @@
+cmd --keywordfile={v}_m.key
+stop 2 1990
+trees mort
+addact 1990 228 0 5 1
+stop 3 1990
+trees mort tpa dg
+stop 4 1990
+trees mort
+stop 5 1990
+trees mort
+finish
+summary

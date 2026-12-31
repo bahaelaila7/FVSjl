@@ -1,0 +1,51 @@
+--- a/ws/cratet.f
++++ b/ws/cratet.f
+@@ -335,6 +335,20 @@
+       DO 150 ISPC=1,MAXSP
+       AA(ISPC)=0.
+       BB(ISPC)=0.
++C----------
++C  DETERMINE SITE CLASS
++C----------
++      R5SI=0.0
++      IF(SITEAR(ISPC).NE.0.0)R5SI=SITEAR(ISPC)
++      IF(R5SI.LE.45.0)SC=5.0
++      IF(R5SI.GT.45.0 .AND. R5SI.LE.55.0)SC=4.0
++      IF(R5SI.GT.55.0 .AND. R5SI.LE.70.0)SC=3.0
++      IF(R5SI.GT.70.0 .AND. R5SI.LE.85.0)SC=2.0
++      IF(R5SI.GT.85.0 .AND. R5SI.LE.100.0)SC=1.0
++      IF(R5SI.GT.100.0)SC=0.0
++      AHATR5 = A(IFOR)
++      BHATR5 = B(IFOR)
++      CHATR5 = C(IFOR)
+       I1=ISCT(ISPC,1)
+       IF(I1.LE.0) GO TO 141
+       I2=ISCT(ISPC,2)
+@@ -354,17 +368,6 @@
+       K4=0
+       SUMX=0.0
+ C----------
+-C  DETERMINE SITE CLASS
+-C----------
+-      R5SI=0.0
+-      IF(SITEAR(ISPC).NE.0.0)R5SI=SITEAR(ISPC)
+-      IF(R5SI.LE.45.0)SC=5.0
+-      IF(R5SI.GT.45.0 .AND. R5SI.LE.55.0)SC=4.0
+-      IF(R5SI.GT.55.0 .AND. R5SI.LE.70.0)SC=3.0
+-      IF(R5SI.GT.70.0 .AND. R5SI.LE.85.0)SC=2.0
+-      IF(R5SI.GT.85.0 .AND. R5SI.LE.100.0)SC=1.0
+-      IF(R5SI.GT.100.0)SC=0.0
+-C----------
+ C  ENTER TREE LOOP WITHIN SPECIES.
+ C----------
+       DO 80 I3=I1,I2
+@@ -414,9 +417,6 @@
+         IABFLG(ISPC)=0
+       ENDIF
+   100 CONTINUE
+-      AHATR5 = A(IFOR)
+-      BHATR5 = B(IFOR)
+-      CHATR5 = C(IFOR)
+       IF(DEBUG) WRITE(JOSTND,9114)AHATR5,BHATR5,CHATR5
+  9114 FORMAT('IN CRATET 9114 AHATR5,BHATR5,CHATR5 =',3F11.5)
+ C----------

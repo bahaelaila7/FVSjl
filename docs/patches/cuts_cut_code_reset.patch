@@ -1,0 +1,24 @@
+diff --git a/canada/on/cuts.f b/canada/on/cuts.f
+index 77ab64a..8a09e7e 100644
+--- a/canada/on/cuts.f
++++ b/canada/on/cuts.f
+@@ -380,6 +380,7 @@ C----------
+       DO 1400 KUT=1,NTODO
+       LBELOW=.FALSE.
+       LSPECL=.FALSE.
++      KUTNOW=0
+       LBAREA=.FALSE.
+       LSDI=.FALSE.
+       DO 101 I=1,7
+diff --git a/vbase/cuts.f b/vbase/cuts.f
+index ed2d435..ee9156b 100644
+--- a/vbase/cuts.f
++++ b/vbase/cuts.f
+@@ -466,6 +466,7 @@ C----------
+       DO 1400 KUT=1,NTODO
+       LBELOW=.FALSE.
+       LSPECL=.FALSE.
++      KUTNOW=0
+       LBAREA=.FALSE.
+       LSDI=.FALSE.
+       LQFA=.FALSE.

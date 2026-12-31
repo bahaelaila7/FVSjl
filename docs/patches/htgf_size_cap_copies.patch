@@ -1,0 +1,596 @@
+--- a/acd/htgf.f
++++ b/acd/htgf.f
+@@ -129,8 +129,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -138,8 +138,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/ak/htgf.f
++++ b/ak/htgf.f
+@@ -422,8 +422,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -431,8 +431,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/bm/htgf.f
++++ b/bm/htgf.f
+@@ -558,8 +558,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -567,8 +567,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/ca/htgf.f
++++ b/ca/htgf.f
+@@ -260,8 +260,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -269,8 +269,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/canada/on/htgf.f
++++ b/canada/on/htgf.f
+@@ -129,8 +129,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -138,8 +138,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/ci/htgf.f
++++ b/ci/htgf.f
+@@ -491,8 +491,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -507,8 +507,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/cr/htgf.f
++++ b/cr/htgf.f
+@@ -339,8 +339,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -348,8 +348,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/cs/htgf.f
++++ b/cs/htgf.f
+@@ -129,8 +129,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -138,8 +138,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/ec/htgf.f
++++ b/ec/htgf.f
+@@ -431,8 +431,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -440,8 +440,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/em/htgf.f
++++ b/em/htgf.f
+@@ -400,8 +400,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -415,8 +415,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/ie/htgf.f
++++ b/ie/htgf.f
+@@ -326,8 +326,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -341,8 +341,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/kt/htgf.f
++++ b/kt/htgf.f
+@@ -144,8 +144,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -155,8 +155,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/ls/htgf.f
++++ b/ls/htgf.f
+@@ -131,8 +131,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -140,8 +140,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/nc/htgf.f
++++ b/nc/htgf.f
+@@ -289,8 +289,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -298,8 +298,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/ne/htgf.f
++++ b/ne/htgf.f
+@@ -129,8 +129,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -138,8 +138,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/oc/htgf.f
++++ b/oc/htgf.f
+@@ -279,8 +279,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -288,8 +288,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/op/htgf.f
++++ b/op/htgf.f
+@@ -468,8 +468,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -477,8 +477,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/sn/htgf.f
++++ b/sn/htgf.f
+@@ -294,8 +294,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -303,8 +303,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/so/htgf.f
++++ b/so/htgf.f
+@@ -570,8 +570,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -579,8 +579,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/tt/htgf.f
++++ b/tt/htgf.f
+@@ -746,8 +746,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -755,8 +755,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C                 
+--- a/ut/htgf.f
++++ b/ut/htgf.f
+@@ -748,8 +748,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -757,8 +757,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/wc/htgf.f
++++ b/wc/htgf.f
+@@ -445,8 +445,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++      IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+@@ -454,8 +454,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-      IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++      IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++        HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+         IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+       ENDIF
+ C
+--- a/ws/htgf.f
++++ b/ws/htgf.f
+@@ -474,8 +474,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-        IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-          HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++        IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++          HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+           IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+         ENDIF
+ C
+@@ -483,8 +483,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-        IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-          HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++        IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++          HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+           IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+         ENDIF
+ C
+@@ -798,8 +798,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-        IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-          HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++        IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++          HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+           IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+         ENDIF
+ C
+@@ -807,8 +807,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-        IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-          HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++        IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++          HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+           IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+         ENDIF
+ C
+@@ -935,8 +935,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-        IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
+-          HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)
++        IF((HT(I)+HTG(ITFN)).GT.SIZCAP(ISPC,4))THEN
++          HTG(ITFN)=SIZCAP(ISPC,4)-HT(I)
+           IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+         ENDIF
+ C
+@@ -949,8 +949,8 @@
+ C----------
+ C CHECK FOR SIZE CAP COMPLIANCE.
+ C----------
+-        IF((HT(ITFN+1)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
+-          HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(ITFN+1)
++        IF((HT(I)+HTG(ITFN+1)).GT.SIZCAP(ISPC,4))THEN
++          HTG(ITFN+1)=SIZCAP(ISPC,4)-HT(I)
+           IF(HTG(ITFN+1) .LT. 0.1) HTG(ITFN+1)=0.1
+         ENDIF
+ C

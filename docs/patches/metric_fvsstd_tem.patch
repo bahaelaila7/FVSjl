@@ -1,0 +1,15 @@
+--- a/metric/vbase/fvsstd.f
++++ b/metric/vbase/fvsstd.f
+@@ -71,6 +71,12 @@
+       DATA IDCMP1,IDCMP2/10000000,20000000/
+       DATA CLAB1/'TREE','CUT '/
+ C----------
++C  THE FIELDS OF THE ACTIVITY (TEM(6) IS NOT ON THE FVSSTAND CARD)
++C----------
++      DO I=1,6
++        TEM(I) = 0.0
++      ENDDO
++C----------
+ C  COMPUTE CURRENT SDI FOR PRINTING
+ C----------
+       TEMSDI=0.

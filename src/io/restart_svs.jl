@@ -28,7 +28,8 @@ function _w_svs!(c::FvsCommon, s::StandState, code::Int)
     if s.fire isa FireState && s.fire.active
         for (f, g) in pairs(_SVS_FIRE); x = getfield(sv, g); haskey(c, f) && copyto!(c[f], 1, x, 1, length(x)); end
         for (f, g) in pairs(_SVS_FIRE1); setval!(c, f, getfield(sv, g)); end
-        code >= 3 && for i in 1:Int(s.trees.n); c[:FMPROB][i] = sv.fmprob[i]; end                   # before that FMSDIT has set it (`_w_fire!`)
+        # before stop point 3 FMSDIT has set it (`_w_fire!`). The whole array: new trees come into places with the values of earlier ones, and SVCWD takes them.
+        for i in (code >= 3 ? 1 : Int(s.trees.n) + 1):min(length(sv.fmprob), length(c[:FMPROB])); c[:FMPROB][i] = sv.fmprob[i]; end
     end
     return
 end
@@ -52,7 +53,7 @@ function _r_svs!(c::FvsCommon, s::StandState, code::Int, stem::AbstractString, n
     if s.fire isa FireState && s.fire.active
         for (f, g) in pairs(_SVS_FIRE); x = getfield(sv, g); haskey(c, f) && copyto!(x, 1, c[f], 1, length(x)); end
         for (f, g) in pairs(_SVS_FIRE1); v = val(c, f); setfield!(sv, g, fieldtype(SVSState, g)(v)); end
-        sv.nyrs = Int(val(c, :NYRS)); for i in 1:n; sv.fmprob[i] = c[:FMPROB][i]; end
+        sv.nyrs = Int(val(c, :NYRS)); k = length(c[:FMPROB]); length(sv.fmprob) < k && append!(sv.fmprob, zeros(Float32, k - length(sv.fmprob))); copyto!(sv.fmprob, 1, c[:FMPROB], 1, k)
     end
     code >= 3 && (sv.grincr_cycle = Int(s.control.cycle))                                         # grincr.f:287: this cycle's picture is there
     return

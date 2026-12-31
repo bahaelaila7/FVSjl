@@ -8,7 +8,9 @@ Stands come from ../tiered/<v>/stands.db. Case families (key files are written h
     nos_*  every variant: a TreeSQL and no stand row, so the stand runs on STDINFO's location, the row's plot DESIGN and GRINIT's slope, aspect, elevation
     neg_*  a negative STDINFO slope (trnslo.f:22)
 Writes <case>.key and tables.sha256 (`case table hash`, encoded as in ../plotdata: SHA-256 over every column but CaseID in rowid
-order; FVS_Cases only its Stand_CN; `case rc status`)."""
+order; FVS_Cases only its Stand_CN; `case rc status`).
+Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
+dbsprs_long_commands."""
 import hashlib, os, shutil, sqlite3, struct, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'

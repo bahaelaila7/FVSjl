@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Regenerate the goldens of integration/test_cmdline.jl: the command line, the stop points and the restart of FVS.
-Run from this directory:  python3 make_goldens.py [/path/to/oracles]     (reference: the shared FVS<v>_up)
+Run from this directory:  python3 make_goldens.py [/path/to/oracles]     (a folder of FVS<v>_up)
 <case>.key.in: stands of ../tiered/<v>/stands.db (copied as s.db).
+The goldens come from the repaired reference (test/harness/sweep/reference), its programs as FVS<v>_up. It changes the keyword file name of plain.key in
+commands.txt.gz (D17 in docs/FVS_SOURCE_BUGS.md) and the fire of ie_fire (esfltr_last_plot).
 Writes, with version, date and time masked,
   <case>.out.gz .sum.gz .trl.gz .scr.gz    report, summary, tree lists and terminal text of the run without a stop
   tables.sha256                            its output tables (as in ../whole_runs)

@@ -131,7 +131,6 @@ function _op_rip_mortality!(killed::AbstractVector{Float32}, s::StandState, n::I
     fscale = fint / 5f0
     smc    = s.control.org_imodty == 3          # op/morts.f IMODTY (ORGINFO VERSION 3 = SMC)
     rows = dbg_rows(s, "MORTS", n)
-    is_stale = Int(t.species[n])            # op/morts.f:480 BARK=BRATIO(IS,...): IS is the stale ISP(ITRN)
     @inbounds for i in 1:n
         pr = t.tpa[i]; pr <= 0f0 && continue
         ispc = Int(t.species[i])
@@ -194,7 +193,7 @@ function _op_rip_mortality!(killed::AbstractVector{Float32}, s::StandState, n::I
         wki = pr * (1f0 - fpow(1f0 - rip, fint)) * x
         rows === nothing || rptl(s, "IN MORTS EQ I,XCHECK,X,P,RIP,FINT,WKI= ", i, xc, x, pr, rip, fint, wki)
         # SIZCAP up-cap (morts.f:480-488): G on the CURRENT DG and the stale-IS bark; inert at default 999.
-        bark = op_bratio(is_stale, dd)
+        bark = op_bratio(ispc, dd)
         g = (t.diam_growth[i] / bark) * fscale
         idmflg = round(Int, sizcap[ispc, 3])
         if (dd + g) >= sizcap[ispc, 1] && idmflg != 1
@@ -221,7 +220,7 @@ function mortality!(s::StandState, ::Olympic; fint::Float32 = 5.0f0, book_snags:
         dbg_sdical!(s, 0)
         dbg_morts_vwc_head!(s, fint, s.control.lbamax ? s.control.ba_max : stand_sdimax(s) * 0.5454154f0 * _dbg_pmsdiu(s), clim_sdical_xmax(s, stand_sdimax(s), fint), Float32[t.diam_growth[i] / op_bratio(Int(t.species[i]), t.dbh[i]) for i in 1:n])
         if dbg(s, "MORTS")
-            sm = c.op_org_ran && length(c.op_mortexp) == n ? sum(view(c.op_mortexp, 1:n)) : 0f0
+            sm = c.op_org_ran && length(c.op_mortexp) == n ? _sum_in_order(view(c.op_mortexp, 1:n)) : 0f0
             rptl(s, " IN MORTS SMORMT= ", sm)
             sm > 0f0 && for i in _ind1_order(s)
                 w = c.op_mortexp[i] * (fint / 5f0); t.tpa[i] <= 0f0 && continue

@@ -1,0 +1,13 @@
+diff --git a/so/adjmai.f b/so/adjmai.f
+index ee74637..d8faaa6 100644
+--- a/so/adjmai.f
++++ b/so/adjmai.f
+@@ -70,7 +70,7 @@ C
+ C
+ C      CHECK FOR A LEGAL SPECIES CODE...
+ C
+-      DO 2 I=1,32
++      DO 2 I=1,36
+          IF(INSPEC.EQ.ISP(I))GO TO 9
+     2 CONTINUE
+ C

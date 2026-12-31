@@ -1,0 +1,10 @@
+--- a/mistoe/misintbc.f
++++ b/mistoe/misintbc.f
+@@ -116,6 +116,7 @@
+          CSPARR(I)=ACSP(I)
+          DO 100 J=1,7
+             DGPDMR(I,J)=ADGP(I,J)
++            HGPDMR(I,J)=1.0
+   100    CONTINUE
+          DO 150 J=1,3
+             PMCSP(I,J)=APMC(I,J)

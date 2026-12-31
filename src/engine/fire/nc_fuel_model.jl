@@ -180,6 +180,7 @@ function _ca_cwhr(s::StandState, cws::Vector{Float32}, _NC_DBHBP, _NC_CCBP, _NC_
 
     # (6) density sub-model weights via FMDYN over CWXPTS (the S/P/M/D lines), point=(ccadj, ccnetavg)
     dyn = _fmdyn(ccadj, ccnetavg, ones(Float32, 4), _NC_CWXPTS; iptr = _NC_CWHR_IPTR, st = s)
+    (dbg_any(s) && _tr_on(s)) && _tr_fmdyn(s, dyn)
     for (idx, (m, w)) in enumerate(dyn)
         idx > 4 && break
         cwhr_mod[idx] = m; cwhr_wt[idx] = w
@@ -267,7 +268,7 @@ function nc_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     end
 
     # dynamic density blending (LDYNFM; only SS 2-5)
-    if sz in ('2', '3', '4', '5')
+    if s.fire.user.ldynfm && sz in ('2', '3', '4', '5')
         imd = zeros(Int, 2)
         for i in 1:2
             if cwhr_wt[i] > 0f0

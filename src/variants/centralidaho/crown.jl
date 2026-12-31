@@ -91,15 +91,13 @@ A BACHLO random error FCR (rejected if |FCR|>SD) perturbs the LOGIT argument bef
 end
 
 # ci/crown.f:113-116 — the DUBSCR TEMMAI inputs. RMAIAS=ADJMAI(746,SITEAR(13),10) capped 128; RMAILM=ADJMAI(101,
-# SITEAR(11),10) — and FVS's cap line reads `IF(RMAILM.GT.128.)RMAI=128.`, so it is RMAI (the default species' value,
-# grinit.f:149 RMAI=0) that becomes 128, while RMAILM stays uncapped. Faithful to that. Species map (crown.f:392-398):
-# 11,12,16 → RMAILM; 13 → RMAIAS; else RMAI.
+# SITEAR(11),10) capped 128 too (docs/patches/crown_lm_mai_limit.patch: crown.f:116 stores the limit in RMAI). Species map
+# (crown.f:392-398): 11,12,16 → RMAILM; 13 → RMAIAS; the others have no MAI term (dubscr.f BCR10 = 0).
 function _ci_temmai(s::StandState, sp::Integer)::Float32
     si = s.plot.sp_site_index
     rmaias = _adjmai(746, si[13], 10f0); rmaias > 128f0 && (rmaias = 128f0)
-    rmailm = _adjmai(101, si[11], 10f0)
-    rmai = rmailm > 128f0 ? 128f0 : 0f0
-    return (sp == 11 || sp == 12 || sp == 16) ? rmailm : sp == 13 ? rmaias : rmai
+    rmailm = _adjmai(101, si[11], 10f0); rmailm > 128f0 && (rmailm = 128f0)
+    return (sp == 11 || sp == 12 || sp == 16) ? rmailm : sp == 13 ? rmaias : 0f0
 end
 
 function crown_ratio_update!(s::StandState, ::CentralIdaho; fint::Float32 = 10.0f0, lstart::Bool = false,

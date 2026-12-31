@@ -18,7 +18,7 @@ function _w_climate!(c::FvsCommon, K::KeyRun, code::Int)
     for (f, g) in _RST_CLSP; copyto!(c[f], getfield(q, g)); end
     # CLMORTS sets the calibration in cycle 1; FVSjl has it when the cycle begins.
     Int(s.control.cycle) == 0 && code != 6 && code != 5 ? fill!(c[:SPCALIB], 0f0) : for i in eachindex(q.spcalib); c[:SPCALIB][i] = c[:INDXSPECIES][i] == 0 ? 0f0 : q.spcalib[i]; end
-    mr_climrept(s) || setval!(c, :JCLREF, -1); q.dbs_stop && setval!(c, :ICLIM, 0)
+    mr_climrept(s) || setval!(c, :JCLREF, -1)
     if code >= 5                                                                          # clgmult.f: for the report
         iy = c[:IY]; ic = Int(val(c, :ICYC)); ty = Float32(iy[ic]) + Float32(iy[ic+1] - iy[ic]) / 2f0; at(k, y) = algslp(y, d.years, view(d.attrs, :, ix[k]))
         x = get(ix, :pSite, 0) > 0 ? clim_xgsite(at(:pSite, ty), at(:pSite, Float32(iy[1]))) : 1f0
@@ -38,6 +38,6 @@ function _r_climate!(c::FvsCommon, s::StandState, code::Int)
     q.nespecies = val(c, :NESPECIES); q.laestb = val(c, :LAESTB) != 0; q.aesntrees = val(c, :AESNTREES); q.aestock = val(c, :AESTOCK); q.mxdenmult = val(c, :CLMXDENMULT)
     for (f, g) in _RST_CLSP; a = getfield(q, g); copyto!(a, 1, c[f], 1, length(a)); end
     q.spcalib = Int(s.control.cycle) == 0 && code < 5 ? Float32[] : c[:SPCALIB][1:length(q.plant_symbols)]
-    q.pending_report = nothing; q.dbs_stop = false; val(c, :JCLREF) >= 0 && (_mrep(s).e[:climrept] = true)
+    q.pending_report = nothing; val(c, :JCLREF) >= 0 && (_mrep(s).e[:climrept] = true)
     return
 end

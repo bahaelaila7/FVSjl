@@ -188,16 +188,19 @@ end
     return base + iszcl
 end
 
+# ISZCL as ls/fmcba.f takes it: 1, 2, ELSE the third row. It is 0 after the first cycle in a stand without trees whose forest type MODTYPE has set (stkval.f:360).
+@inline _ls_iszcl(s::StandState) = (k = Int(s.plot.size_class); k == 1 || k == 2 ? k : 3)
+
 "LS dead surface fuel loading (FUINI, ls/fmcba.f:253): row = _ls_dead_fuel_type(IFFEFT, ISZCL) of the 26-group table."
 @inline function ls_dead_fuel_loading(s::StandState)
-    iffeft = _ls_iffeft(Int(s.plot.forest_type)); iszcl = clamp(Int(s.plot.size_class), 1, 3)
+    iffeft = _ls_iffeft(Int(s.plot.forest_type)); iszcl = _ls_iszcl(s)
     row = @view s.coef.ffe_fuel_dead[_ls_dead_fuel_type(iffeft, iszcl), :]
     return ntuple(i -> row[i], 11)
 end
 
 "LS live herb/shrub fuel loading (FULIV, ls/fmcba.f:138): row = _ls_live_fuel_type(IFFEFT, ISZCL) of the 9-group table."
 @inline function ls_live_fuel_loading(s::StandState)
-    iffeft = _ls_iffeft(Int(s.plot.forest_type)); iszcl = clamp(Int(s.plot.size_class), 1, 3)
+    iffeft = _ls_iffeft(Int(s.plot.forest_type)); iszcl = _ls_iszcl(s)
     ft = _ls_live_fuel_type(iffeft, iszcl)
     return (s.coef.ffe_fuel_live[ft, 1], s.coef.ffe_fuel_live[ft, 2])
 end

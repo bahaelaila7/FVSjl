@@ -118,9 +118,9 @@ function height_growth!(s::StandState, ::Klamath; scale::Float32 = 1.0f0)
         (sp != 12 && h >= 300.0f0) || (htg <= 0.1f0 && (htg = 0.01f0))
         xht = active_multiplier(s.control, :htg, sp, cur_year)   # nc/htgf.f:91,105 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
         D && (sp == 12 || h < 300.0f0) && rptl(s, " I,ISPC,XHT,SCALE,HTG,HTCON= ", i, sp, xht, scale, scale * xht * htg * fexp(htcon), htcon)
-        D && dbg_mark(s, i)
         htg = scale * xht * htg * fexp(htcon)           # nc/htgf.f:221/268 SCALE·XHT·HTG·EXP(HTCON); MISHGF=1 baseline
         htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
+        D && dbg_mark(s, i)                        # behind MISHGF's lines
         t.temhtg[i] = htg                          # nc/htgf.f:277 TEMHTG (copies: htgf_triple_cap!)
         cap = s.control.sp_size_cap[sp, 4]
         (h + htg > cap) && (htg = cap - h; htg < 0.1f0 && (htg = 0.1f0))   # nc/htgf.f:2600 SIZCAP, floored at 0.1

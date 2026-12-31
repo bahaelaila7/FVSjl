@@ -1,0 +1,12 @@
+diff --git a/dbsqlite/dbsprssql.f b/dbsqlite/dbsprssql.f
+index 43102c1..da775b6 100644
+--- a/dbsqlite/dbsprssql.f
++++ b/dbsqlite/dbsprssql.f
+@@ -88,6 +88,7 @@ C         REPLACE KEYWORD WITH VALUE
+             CASE('FVSCASE')
+               CALL DBSCASE(1)
+               NEWSTR = TRIM(NEWSTR)//' '//CASEID
++              KODE = 1
+             CASE DEFAULT
+               IF(LSCHED) THEN
+ C               CHECK AGAINST COMPUTES AND OTHER EVENT MONITOR VARS

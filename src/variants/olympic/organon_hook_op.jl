@@ -85,7 +85,7 @@ function op_organon_prepare!(s::StandState)
     npts = max(1, Int(round(pival)))
     dbg_prepare_trees!(s, count(==(1), iorg), species, dbh1, ht1or, cr1, expan1, stage, bhage)
     res = op_prepare_nwo(species, dbh1, ht1or, cr1, expan1, n, npts, stage, bhage, si_1, si_2; radgro = radgro,
-                         ieven = ieven, ver = op_organon_version(s))
+                         ieven = ieven, ver = op_organon_version(s), msdi = _op_organon_msdi(s))
     dbg_prepare_out!(s, count(==(1), iorg), iorg, dbh1, res.ht, res.cr, res.acalib)
     # --- write ORGANON-dubbed HT/CR back into the valid-ORGANON records that were MISSING them
     #     (op/cratet.f:338-354: only IORG=1 trees reloaded) ---
@@ -143,10 +143,11 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
                         mort = s.control.org_inds[9] == 1, ver = op_organon_version(s),
                         resubmax = organon_resubmax(s)) : nothing   # MORT = INDS(9) (execute2.f:116)
     organon_common_store!(c, g, n; ran = g !== nothing, nobig6 = !buf.runs && s.control.lorganon)
-    (g !== nothing && _ev_wants_org(s)) &&
+    g !== nothing &&
         ev_organon_sog!(s, buf, g.spgrp, op_crnclo(g.spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, buf.ntrees; ver = op_organon_version(s)), 3)
     err && (g = organon_common_growth(c, buf, isp_fvs, op_organon_dds))
     D = dbg(s, "DGDRIV")
+    D && dbg_mdg_hold!(s)
     D && dbg_organon_dgdriv!(s, buf, wk2, stage, bhage, cyclg, th, err, op_organon_dds, op_organon_version(s))
     # Fold the ORGANON DGRO→DDS into WK2 for the IORG=1 trees (op/dgdriv.f:432-441).
     if g !== nothing

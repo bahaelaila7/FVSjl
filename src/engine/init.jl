@@ -182,9 +182,21 @@ function _grinit_location!(s::StandState)
     return s
 end
 
+"OPEXPN (fvs.f:155, ppbase instnd.f): what has no date gets one for each cycle, once the cycles are known."
+function opexpn!(s::StandState)
+    opexpn_copies!(s)                              # the every-cycle copies, where something is scheduled during the run
+    opexpn_fire!(s)                                # SIMFIRE dated ≤ 0 ⇒ one per cycle
+    opexpn_estab!(s)                               # … and TALLY*/STOCKADJ/SPECMULT/HTADJ dated ≤ 0
+    s.wpbr isa WpbrState && opexpn_acts!(s, s.wpbr.activities, s.wpbr.act_done)
+    s.root_disease === nothing || opexpn_acts!(s, s.root_disease.acts, s.root_disease.act_done)
+    opexpn_econ!(s)
+end
+
 function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString;
-                     inherited_format::AbstractString = "", inherited_seed::Union{Nothing,Float32} = nothing)
+                     inherited_format::AbstractString = "", inherited_seed::Union{Nothing,Float32} = nothing,
+                     inherited_jsp::Union{Nothing,Vector{String}} = nothing, expand::Bool = true)
     load_species_coefficients!(s, s.variant)      # BLOCK DATA (species, TREFMT, RNG seed)
+    (inherited_jsp === nothing || inherited_jsp == s.coef.code_alpha) || set_jsp!(s, inherited_jsp)     # JSP is COMMON: what SPCODES made of it stays
     _init_merch_specs!(s)                         # grinit.f per-variant merch-spec defaults (before keywords)
     _grinit_location!(s)                          # grinit.f TLAT/TLONG/ELEV/ASPECT/SLOPE defaults (before LOCATE/STDINFO/DB)
     # TREFMT persists across stands in FVS (it lives in COMMON; INITRE never resets it —
@@ -269,12 +281,7 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
     finalize_design!(s)                            # INITRE end: PI:=IPTINV, GROSPC
     build_cycle_schedule!(s)                       # fvs.f:103-135 IY, NCYC
     _tr_late(dftm_ops!, s, :tr_tmops, s; on = s.dftm !== nothing && rpt_on(s))          # fvs.f:145 TMOPS
-    opexpn_copies!(s)                              # the every-cycle copies, where something is scheduled during the run
-    opexpn_fire!(s)                                # fvs.f:155 OPEXPN: SIMFIRE dated ≤ 0 ⇒ one per cycle
-    opexpn_estab!(s)                               # … and TALLY*/STOCKADJ/SPECMULT/HTADJ dated ≤ 0
-    s.wpbr isa WpbrState && opexpn_acts!(s, s.wpbr.activities, s.wpbr.act_done)
-    s.root_disease === nothing || opexpn_acts!(s, s.root_disease.acts, s.root_disease.act_done)
-    opexpn_econ!(s)
+    expand && opexpn!(s)
     # initre.f:331 FVS38 is fatal: INITRE runs on into closed files, then fvs.f:100-101 RETURNs before the projection.
     s.control.fatal && return :fatal
     rpt_sitset_model(s)
@@ -395,20 +402,12 @@ Base.IteratorSize(::Type{StandReader}) = Base.SizeUnknown()
 Base.eltype(::Type{StandReader}) = StandState
 Base.iterate(r::StandReader, _ = nothing) = (s = next_stand!(r); s === nothing ? nothing : (s, nothing))
 
-"Whether an IF card may follow (in this file or in one that ADDFILE names)."
-function _has_events(kr::KeywordReader)
-    p = position(kr.io); f = any(l -> occursin(r"^\s*(IF|ADDFILE)\b"i, l), eachline(kr.io)); seek(kr.io, p)
-    return f
-end
-
 "The next stand of the keyword file, or `nothing` after the last one."
 function next_stand!(r::StandReader)::Union{Nothing,StandState}
     r.done && return nothing
     kr = r.kr; prev = r.last
     s = StandState(r.variant; faithful = r.faithful)
     if prev !== nothing
-        s.variant isa BritishColumbia && (s.control.bc_crlnccf = bc_crlnccf_left(prev))
-        s.control.crn_left = crn_left(prev)
         s.control.ak_forfound = prev.control.ak_forfound   # ak/forkod.f SAVEd FORFOUND (forkod_errgro.jl)
         s.control.dbs_out_file = prev.control.dbs_out_file # DSNOUT stays open across stands (DBSINIT does not reset it)
         for f in (:dg_cor2, :htg_cor2, :regh_cor2)         # COR2, HCOR2, RCOR2 (base/keywds' BLOCK DATA only): GRINIT sets just their switches, so
@@ -419,18 +418,16 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
     s.control.dbs_case_no = r.ncase + 1
     if r.report !== nothing                                                # LFLAG=.TRUE. (fvs.f:94): each stand starts a page
         s.control.ev_x.mrep = MainReport(r.report...)
-        prev === nothing || (e = _mrep(s).e; e[:ipvec] = prev.control.ipvec; e[:imodty] = Int(prev.plot.model_type))   # still in COMMON
-        s.variant isa Union{SoutheastAlaska,Klamath} && (_mrep(s).e[:jocalb] = kr.jocalb)
-        prev === nothing || for u in (:joregt, :josum1, :lscrn, :joscrn); haskey(_mrep(prev).e, u) && (_mrep(s).e[u] = _mrep(prev).e[u]); end      # JOREGT, JOSUM: no stand resets them
+        prev === nothing || (e = _mrep(s).e; q = prev.plot; e[:ipvec] = prev.control.ipvec; e[:imodty] = Int(q.model_type);   # still in COMMON
+                             e[:fortyp0] = (Int(q.size_class), Int(q.stocking_class), Int(q.inv_forest_type)))
+        prev === nothing || for u in (:joregt, :josum1, :lscrn, :joscrn, :hab_pcom, :sitset_si); haskey(_mrep(prev).e, u) && (_mrep(s).e[u] = _mrep(prev).e[u]); end      # JOREGT, JOSUM, PCOM: no stand resets them
         kr.rep_state = s; kr.heading_done = false
         dbg_new_stand!(s, kr)
-    elseif _has_events(kr)                                                 # nothing is printed; `opexpn_copies!` says whether its numbers are needed
-        s.control.ev_x.mrep = MainReport("", ""); _mrep(s).e[:silent] = true
     end
-    rc0 = kr.record_count; kr.icl1 = 0                                     # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it
+    kr.icl1 = 0                                     # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it
     prev === nothing || copyto!(s.control.ipvec, prev.control.ipvec)      # IPVEC is COMMON: a stand without trees prints the number left in it (intree.f:346)
     reason = initialize!(s, kr, r.base; inherited_format = prev === nothing ? "" : prev.control.tree_format,
-                         inherited_seed = prev === nothing ? nothing : prev.rng.ss)
+                         inherited_seed = prev === nothing ? nothing : prev.rng.ss, inherited_jsp = prev === nothing ? nothing : prev.coef.code_alpha)
     r.dbsinit = s.control.dbs_inited
     r.done = reason !== :process
     if reason === :fatal
@@ -451,7 +448,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
             return nothing
         end
         # no keyword read ⇒ LFIRST stayed .TRUE., GRINIT never ran ⇒ NPLT is still the previous stand's
-        if kr.record_count == rc0 && prev !== nothing
+        if !s.control.ev_x.kw_found && prev !== nothing
             s.plot.stand_id = prev.plot.stand_id
             fill!(s.control.error_sids, String(strip(s.plot.stand_id)))   # the NPLT each DBSERROR saw
         end

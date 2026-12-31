@@ -22,7 +22,6 @@
 # =============================================================================
 
 const OP_FORMAX = 950.0f0                    # op/sitset.f DATA FORMAX/950./
-const OP_PMSDIU = 85.0f0                     # op/grinit.f PMSDIU
 
 # op/forkod.f JFOR / KFOR (all 1). Reservation pseudo-codes → NF/BLM forest index.
 const OP_JFOR = Int[609, 612, 800, 708, 709, 712]
@@ -171,7 +170,7 @@ function op_sitset!(s::StandState)
         sdi[i] <= 0f0 && (sdi[i] = sdi[isisp])
     end
     s.control.ba_max <= 0f0 &&
-        (s.control.ba_max = sdi[isisp]*(OP_PMSDIU/100f0)*0.54542f0)   # BAMAX (op/sitset.f:207)
+        (s.control.ba_max = sdi[isisp] * (s.plot.pct_sdimax_mort_hi > 0f0 ? s.plot.pct_sdimax_mort_hi : 0.85f0) * 0.54542f0)   # BAMAX (op/sitset.f:207)
     p.site_species = Int32(isisp)
     return s
 end

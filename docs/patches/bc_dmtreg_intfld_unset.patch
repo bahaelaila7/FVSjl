@@ -1,0 +1,12 @@
+diff --git a/canada/newmist/dmtreg.f b/canada/newmist/dmtreg.f
+index 137f597..eced1f0 100644
+--- a/canada/newmist/dmtreg.f
++++ b/canada/newmist/dmtreg.f
+@@ -371,6 +371,7 @@ C Source 'v' and Target 'u'.
+ 
+                   DO r = 1,MXHT
+                     SprFld(r) = 0.0
++                    IntFld(r) = 0.0
+                   ENDDO
+ 
+ C Get the index to the source tree and the number of occurrences.

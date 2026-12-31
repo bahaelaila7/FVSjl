@@ -91,11 +91,10 @@ function _w_fire!(c::FvsCommon, K::KeyRun, code::Int)
     size(fs.params.setdecay, 1) == 11 && copyto!(c[:SETDECAY], fs.params.setdecay)
     for (f, g) in _RST_FMSP, (k, y) in getfield(fs.params, g); 1 <= k <= length(c[f]) && (c[f][k] = y); end
     for (k, y) in fs.params.snag_htx, j in 1:4; 1 <= k <= size(c[:HTX], 1) && (c[:HTX][k, j] = y[j]); end
-    isnan(fs.params.htr1) || setval!(c, :HTR1, fs.params.htr1)
     s.variant isa SouthCentralOregon && fs.fuels_init && _w_sngcoe_so!(c)
     for (i, q) in enumerate(fs.params.potf)
-        q.mois[1] < 0f0 || (c[:PRESVL][i, 1] = 1f0; for j in 1:7; c[:PRESVL][i, j+1] = q.mois[j] * 0.01f0; end)
-        q.wind < 0f0 || (c[:PREWND][i] = q.wind); q.temp < 0f0 || (c[:POTEMP][i] = q.temp); q.season == 0 || (c[:POTSEAS][i] = q.season); q.pab < 0f0 || (c[:POTPAB][i] = q.pab)
+        potf_set(q.mois[1]) && (c[:PRESVL][i, 1] = 1f0; for j in 1:7; c[:PRESVL][i, j+1] = q.mois[j]; end)
+        potf_set(q.wind) && (c[:PREWND][i] = q.wind); potf_set(q.temp) && (c[:POTEMP][i] = q.temp); potf_set(q.season) && (c[:POTSEAS][i] = q.season); potf_set(q.pab) && (c[:POTPAB][i] = q.pab)
     end
     for (k, (load, sav, dep, mext)) in fs.defulmod                          # DEFULMOD
         for i in 1:2, j in 1:4; c[:FMLOAD][k, i, j] = load[i, j]; c[:SURFVL][k, i, j] = _rst_cv(Int32, unsafe_trunc(Int32, sav[i, j])); end
@@ -130,7 +129,7 @@ function _r_fire!(c::FvsCommon, s::StandState, code::Int; vol::Bool)
     for i in 1:n; g = c[:GROW][i]; t.ffe_grow[i] = code <= 2 && g < 1 ? g - 1 : g; end          # FMCROW runs again after stop point 2
     # rates
     s.control.cfim.nfmods = val(c, :NFMODS)
-    fs.params.dkr = copy(c[:DKR]); fs.params.prduff = copy(c[:PRDUFF]); fs.params.setdecay = copy(c[:SETDECAY]); fs.params.htr1 = val(c, :HTR1); unset = _dkr_unset(v) && !fs.fuels_init
+    fs.params.dkr = copy(c[:DKR]); fs.params.prduff = copy(c[:PRDUFF]); fs.params.setdecay = copy(c[:SETDECAY]); unset = _dkr_unset(v) && !fs.fuels_init
     unset && all(==(-1f0), fs.params.dkr) && (fs.params.dkr = Matrix{Float32}(undef, 0, 0))
     for (f, g) in _RST_FMSP
         d = getfield(fs.params, g); empty!(d); T = valtype(d)
@@ -138,7 +137,7 @@ function _r_fire!(c::FvsCommon, s::StandState, code::Int; vol::Bool)
     end
     h = c[:HTX]; empty!(fs.params.snag_htx); for k in 1:Int(nspecies(v)); q = (h[k, 1], h[k, 2], h[k, 3], h[k, 4]); (any(!iszero, q) || fmvinit_snag_htx(v, s.coef, k) !== nothing) && (fs.params.snag_htx[Int32(k)] = q); end
     for (i, q) in enumerate(fs.params.potf)
-        c[:PRESVL][i, 1] == 1f0 && (q.mois = ntuple(j -> _percent(c[:PRESVL][i, j+1]), 7))
+        c[:PRESVL][i, 1] == 1f0 && (q.mois = ntuple(j -> c[:PRESVL][i, j+1], 7))
         q.wind = c[:PREWND][i]; q.temp = c[:POTEMP][i]; q.season = c[:POTSEAS][i]; q.pab = c[:POTPAB][i]
     end
     d0 = rst_init(lowercase(variant_code(v))); empty!(fs.defulmod); L = c[:FMLOAD]; S = c[:SURFVL]
@@ -152,7 +151,7 @@ function _r_fire!(c::FvsCommon, s::StandState, code::Int; vol::Bool)
     # snags; the volumes of the stems as FMSADD's trees had them
     sn = fs.snags; m = Int(val(c, :NSNAG)); bole = _r6_snag_bolefn(s)
     for (f, g) in _RST_SNAG; y = getfield(sn, g); resize!(y, m); copyto!(y, 1, c[f], 1, m); end
-    sn.year = copy(sn.yrdead); sn.softened = [c[:HARD][i] == 0 for i in 1:m]; sn.latch_year = Int32(_fm_next_year(s, code)); resize!(sn.bolevol, m); resize!(sn.fallvol, m)
+    sn.year = copy(sn.yrdead); sn.softened = [c[:HARD][i] == 0 for i in 1:m]; sn.late = fill(false, m); sn.latch_year = Int32(_fm_next_year(s, code)); resize!(sn.bolevol, m); resize!(sn.fallvol, m)
     for i in 1:m; (sn.bolevol[i], sn.fallvol[i]) = vol && sn.origden[i] > 0f0 ? bole(Int(sn.sp[i]), sn.dbh[i], sn.height[i]) : (0f0, 0f0); end
     fs.o_large = val(c, :LARGE); fs.o_small = val(c, :SMALL)                                # fmtret.f:372: OLARGE and OSMALL of the next FMTRET
     w = c[:CWD]; for j in 1:11, k in 1:2, l in 1:4; fs.cwd[j, k, l] = w[1, j, k, l] + w[2, j, k, l]; end
@@ -172,5 +171,3 @@ function _r_fire!(c::FvsCommon, s::StandState, code::Int; vol::Bool)
     fs.cwrec = t.crown_width[1:n]; code >= 3 && (fs.salv_year = Int32(current_cycle_year(s)))
     return
 end
-"The percentage POTFMOIS had for the fraction `f` of PRESVL."
-_percent(f::Float32) = (p = f * 100f0; for q in (p, nextfloat(p), prevfloat(p)); q * 0.01f0 == f && return q; end; p)

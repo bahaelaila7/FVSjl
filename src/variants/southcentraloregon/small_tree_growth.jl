@@ -18,10 +18,8 @@ const SO_SMHT_WFGRP = (4, 12)      # WF/GF (·1.2)
 const SO_SMHT_PYGRP = (20, 21, 23, 25, 26, 28, 29, 30, 31, 33)  # WC PY-form
 
 # so/smhtgf.f — 5/10-yr small-tree height increment (ft). `cr1` = ICR (integer percent, 0..100).
-# so/smhtgf.f:234 CASE(27) WO: BAL=((100−PCT(I))/100)·BA with I the SPECIES index ⇒ PCT of tree SLOT 27, not of the tree
-# being grown: record 27's PCT when slot 27 is live (≤ n), else what the slot last held (t.stale_pct; 0 if never used).
-# FIA SO 644959130126144 (3 records): live POTHTG 5.46800 = BAL=BA (PCT(27)=0), jl used the tree's own PCT.
-@inline so_pct_slot27(t, n::Int, pct::AbstractVector{Float32}) = 27 <= n ? pct[27] : t.stale_pct[27]
+# CASE(27) WO: BAL=((100−PCT)/100)·BA with the percentile of the tree. so/smhtgf.f:234 reads PCT(I) with I the SPECIES number,
+# the percentile of record 27: docs/patches/so_smhtgf_percentile.patch.
 
 function so_smhtgf(sp::Int, d::Float32, h::Float32, cr1::Float32, dtime::Float32, mode::Int;
                    si::Float32, ba::Float32, pct::Float32, avh::Float32)::Float32
@@ -135,7 +133,7 @@ end
 # jump to 23 after their XDWT blend (no DGBND). DBH(K)=D for every slot (dgdriv.f tripling copies DBH(I)).
 function _so_regent_dg(s::StandState, sp::Int, ifor::Int, d::Float32, h::Float32, htg::Float32, icr::Float32,
                        si_raw::Float32, bkpt::Float32, scale::Float32, scale2::Float32, dgmx::Float32,
-                       dglt::Float32, xrdgro::Float32, i::Int, icr_i::Float32)
+                       dglt::Float32, xrdgro::Float32, i::Int)
     t = s.trees; sd = s.coef.species
     d >= bkpt && return (-1f0, dglt)
     hk = h + htg
@@ -158,7 +156,7 @@ function _so_regent_dg(s::StandState, sp::Int, ifor::Int, d::Float32, h::Float32
         hlk = hk - 4.5f0
         dk = 0.000231f0*hlk*icr - 0.00005f0*hlk*tpccf + 0.001711f0*icr + 0.17023f0*hlk + 0.3f0
     elseif ht_calibrated(s, sp)                        # NOHTDREG with a fitted AA (IABFLG=0)
-        dk, dkk = _so_calibrated_dk_dkk(s, sp, d, h, hk, icr_i)   # JCR comes from ICR(I) for every slot (regent.f:296)
+        dk, dkk = _so_calibrated_dk_dkk(s, sp, d, h, hk, icr)   # JCR comes from ICR(I) for every slot (regent.f:296)
     elseif sp == 24                                    # AS — HT1(24)/HT2(24) ln-form (GOTO 300, no override)
         dk = (SO_RG_HT2_24/(flog(hk - 4.5f0) - SO_RG_HT1_24)) - 1f0
         dkk = h <= 4.5f0 ? d : (SO_RG_HT2_24/(flog(h - 4.5f0) - SO_RG_HT1_24)) - 1f0
@@ -246,7 +244,7 @@ function small_tree_growth!(s::StandState, stash, ::SouthCentralOregon; fint::Fl
             htgr *= 2.40f0; htgr *= 0.75f0                 # Dixon 8-27-92 −25%
         else
             pothtg = so_smhtgf(sp, d, h, icr, 10f0, 1; si = si_raw, ba = ba,
-                               pct = so_pct_slot27(t, t.n, t.crown_ratio), avh = avh)
+                               pct = t.crown_ratio[i], avh = avh)
             htgr = (sp == 9 || sp == 27) ? pothtg*con : pothtg*pctred*vigor*con  # SH/WO skip PCTRED·VIGOR
         end
         xmn = SO_RG_XMIN[sp]; xmx = SO_RG_XMAX[sp]
@@ -274,13 +272,9 @@ function small_tree_growth!(s::StandState, stash, ::SouthCentralOregon; fint::Fl
             htg = htgr*(1f0 - xwt) + xwt*lthg
             htg < 0.1f0 && (htg = 0.1f0)
             (h + htg > cap) && (htg = max(cap - h, 0.1f0))
-            # WB DK/DKK read ICR(K) (so/regent.f:494-512). A tripled copy K = ITRN+2I−2+L is the copy's FUTURE slot, which
-            # TRIPLE fills only later ⇒ FVS reads that slot's current contents: 0 if never used, else what TREDEL left
-            # (t.stale_icr) — the same quirk as bm/regent.f (MEASURED FVSso_g16 15184869010497 2020 WB K=416: ICR 0).
-            icrk = l == 0 ? icr : Float32(t.stale_icr[n + 2i - 2 + l])
             tr && so_rg_tree!(s, i, l == 0 ? i : n + 2i - 2 + l, sp, d, h, false, false, pothtg, htgr0, con, xrhgro, xrdgro, fnt, zzran, lthg, dglt, htg,
                               s.density.point_ccf[Int(t.plot_id[i])], avh)
-            dbhk, dg = _so_regent_dg(s, sp, ifor, d, h, htg, icrk, si_raw, bkpt, scale, scale2, dgmx, dglt, xrdgro, i, icr)
+            dbhk, dg = _so_regent_dg(s, sp, ifor, d, h, htg, icr, si_raw, bkpt, scale, scale2, dgmx, dglt, xrdgro, i)
             if l == 0
                 t.ht_growth[i] = htg; t.diam_growth[i] = dg
                 dbhk >= 0f0 && (t.dbh[i] = dbhk)
@@ -344,7 +338,7 @@ function so_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
                 edh *= 2.4f0; edh *= 0.75f0
                 edh < 0f0 && (edh = 0f0)
             else
-                pct = so_pct_slot27(t, min(t.n, length(c.cratet_pct)), c.cratet_pct)
+                pct = i <= length(c.cratet_pct) ? c.cratet_pct[i] : t.crown_ratio[i]
                 pothtg = so_smhtgf(sp, saved_dbh[i], h, icr, 10f0, 1; si = si_raw, ba = ba, pct = pct, avh = avh)
                 edh = (sp == 9 || sp == 27) ? pothtg * rhcon : pothtg * pctred * vigor * rhcon
                 tr && smhtgf_trace!(s, s.variant, sp, pothtg, 10f0; h = h, cr1 = icr, avh = avh)
@@ -388,7 +382,6 @@ function so_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
                     pccf_pre::Vector{Float32} = Float32[])
     p, t, c = s.plot, s.trees, s.calib
     nstart >= t.n && return s
-    pct27 = isnan(s.estab.pct27) ? so_pct_slot27(t, t.n, t.crown_ratio) : s.estab.pct27
     sd = s.coef.species
     lskiph = fint <= 5f0
     fnt = lskiph ? fint : fint - 5f0
@@ -448,7 +441,7 @@ function so_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
             else
                 # ESTAB's new records carry PCT=0 (estab.f:647, esuckr.f:320) until the next DENSE.
                 pothtg = so_smhtgf(sp, d, h, icr, 10f0, 1; si = si_raw, ba = ba_pre,
-                                   pct = pct27,
+                                   pct = 0f0,
                                    avh = avh_pre)
                 htgr = (sp == 9 || sp == 27) ? pothtg*con : pothtg*pctred*vigor*con
             end

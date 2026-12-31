@@ -1,11 +1,11 @@
-# The event monitor in the metric builds (ON, BC link metric/base/evldx.f) vs the strict oracles, value-for-value over the
+# The event monitor in the metric builds (ON, BC link metric/base/evldx.f) vs FVS with the repairs of docs/patches, value-for-value over the
 # whole FVS_Compute table (golden.txt from make_goldens.py):
 #  * every stand variable is converted at load by its TSTV slot (÷ACRtoHA, ·FT3pACRtoM3pHA, ·FT2pACRtoM2pHA, ·FTtoM, ·INtoCM —
 #    quirks kept: LAT ÷ACRtoHA, ACCF/ASDI unconverted), and the MCFV/SCFV volume totals are 0 (never loaded by the metric vols.f);
-#  * a numeric literal is a PARMS constant from the top of the pool (code ≥ 7000) that metric evldx.f no longer loads (< 7000):
-#    any expression with a literal is an argument error — a COMPUTE stays undefined, an IF is FVS21 and never fires — and so are
-#    the PPE constants AVBTPA…MSPERIOD (7001-7010);
-#  * literal-free function calls take metric bounds and return metric results (SPMCDBH, SUMSTAT, DBHDIST, HTDIST, STRSTAT, ACORNS,
+#  * a number in an expression is a PARMS constant from the top of the pool (code ≥ 7000). metric/base/evldx.f:77 refuses it, a fault
+#    that docs/patches/metric_evldx_constants.patch and FVSjl repair: the functions of on_vars/bc_vars and the IF conditions of
+#    on_fn/bc_fn have numbers in them;
+#  * function calls take metric bounds and return metric results (SPMCDBH, SUMSTAT, DBHDIST, HTDIST, STRSTAT, ACORNS,
 #    the FFE functions), with the metric-only argument limits (SPMCDBH L ≤ 14, SUMSTAT J ≤ 17, DBHDIST I ≤ 11);
 #  * FIRE/FIREYEAR/MINSOIL after a burn (every fmcons.f's EVSET4 — the ls_ffe case is the imperial control) and the FFE COMMON
 #    RFINAL a burn's FMCFIR leaves for a later POTSRATE(3|4).
@@ -17,7 +17,7 @@ const _EMM_VARIANT = Dict("on" => FVSjl.Ontario(), "bc" => FVSjl.BritishColumbia
 
 _emm_field(v) = (v === missing || v === nothing) ? "N" : bytes2hex(reinterpret(UInt8, [hton(Float64(v))]))
 
-@testset "event monitor in the metric builds (ON/BC) vs FVS{on,bc,ls}_up" begin
+@testset "event monitor in the metric builds (ON/BC) vs the repaired FVS" begin
     gold = Dict{String,Vector{String}}()
     for l in readlines(joinpath(_EMM_FIX, "golden.txt"))
         isempty(strip(l)) && continue

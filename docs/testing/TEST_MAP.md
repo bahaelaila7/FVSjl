@@ -85,6 +85,15 @@ What the last column says:
 |---|---|---|---|
 | 1 to 40 is a cycle, any other date a year (also 41 to 999) | engine/event_monitor.jl; engine/fire/ffe_acts.jl `act_year` | test_act_dates.jl: \*_early_\*, \*_zero_\* | compares with live |
 | Activities added during a run with years of any size; runs from year 0 | engine/event_monitor.jl `_parms_store!`; engine/simulate.jl | test_act_dates.jl: \*_y0_\* | compares with live |
+| A copy of a stand made in the first cycle keeps the growth measurement period | engine/ppe_run.jl | test_ppe_landscape_runs.jl: v_bm_alt | 2014 program with ppevmi_growth_period.patch; without it the report is another |
+| Harvests without PCTSPEC, costs of PCTVRCST, present values over 400 years | engine/econ_calc.jl | test_repairs1230.jl: econ_example1a, econ_pct, econ_long | repaired reference; stock FVS differs |
+| One run for each fault of FVS corrected before 2026-12-30 (ids A01 to D21), planting without a species (B24), stands with dead trees only in KT and WS (B37, B38) | the places named in docs/FVS_SOURCE_BUGS.md | test_faults_fvs.jl | repaired reference, all tables and text files; stock FVS differs in each case |
+| Density in the calibration of a stand without living trees (ON); small-tree heights with dead trees (KT) | ontario/height_growth.jl `on_cratet_dead_density`; kootenai/height_growth.jl `kt_dub_missing_heights!` | test_faults_fvs.jl: B37 | repaired reference |
+| Undefined last argument of an Event Monitor function | engine/event_monitor.jl | test_repairs1230.jl: evt_last | repaired reference; stock FVS differs |
+| THINAUTO in NE with paper birch; pruned crowns in the fuels | engine/cuts.jl `_autstk_ne`, `_fmprun!` | test_repairs1230.jl: auto_ne, prune_ie | repaired reference; stock FVS differs |
+| Diameter growth: bark factor (ON), limit of the stand diameter (CS, LS), weight of the model (PN, WC, OP); height growth of infected trees (BC) | variants/*/diameter_growth.jl; inlandempire/mistoe_coefficients.jl | test_repairs1230.jl: bark_on, qmd_\*, atten_\*, mist_bc | repaired reference; stock FVS differs |
+| Crowns: limber pine (IE, CI), dead trees (TT), tripled copies (BM, SO) | variants/*/crown.jl, regent.jl, small_tree_growth.jl | test_repairs1230.jl: lm_site_*, tt_dead, copy_crown_* | repaired reference; stock FVS differs |
+| Best trees of the last point; other conifers in Kamloops (BC); diameter classes of the mistletoe report (BC) | engine/establishment.jl, britishcolumbia/v2_sei.jl, engine/mistletoe_report.jl | test_repairs1230.jl: best_trees, bc_oc, classes_bc | repaired reference; stock FVS differs |
 | CRNMULT also acts on later stands | engine/keyword_dispatch.jl `crn_left`, `crn_state` | test_act_dates.jl: \*_zero_crn; test_crnmult_oracle.jl; test_ppe_landscape_runs.jl: t4, t5 | compares with live; 2014 program |
 | TIMEINT for all cycles clears single cycle lengths | engine/keyword_dispatch.jl `kw_timeint!` | test_kwmethods.jl: ie_timeall; unit/test_report_echo_base.jl | compares with live; fails when the line is broken |
 | A card with PARMS keeps its year | engine/event_monitor.jl `_parms_store!` | test_kwfin_parms.jl | compares with live; fails when the line is broken |
@@ -130,12 +139,13 @@ What the last column says:
 | Item | Source | Test | How it protects |
 |---|---|---|---|
 | Diameter ranges and class bounds as given | engine/cuts.jl; engine/keyword_dispatch.jl `_thin_params` | test_report.jl: keys~\*_kw_ms\*, \*_kw_s\*; unit/test_thin_species.jl | compares with live |
-| THINQFA: cutting direction with an SDI target | engine/cuts.jl `_thin_qfa!` | test_report.jl: \*sdi_then_qfa | compares with live; fails when the line is broken |
+| THINQFA with an SDI target after another thinning of the cycle: no direction, SDI of the trees that are left | engine/cuts.jl `_thin_qfa!` | test_thinqfa_direction.jl; test_report.jl: \*sdi_then_qfa | repaired FVS (fvs-60); 10 of 17 checks fail with the direction kept |
 | THINQFA: target type from column 1 | engine/keyword_dispatch.jl `kw_thinqfa!` | test_report.jl: keys~\*_kw_qf2, \*_kw_wqf\* | compares with live; fails when the line is broken |
 | THINAUTO with lower limit 0, or a stand of 1 sq ft or less | engine/cuts.jl `_thin_auto!` | test_cheapo_files.jl: ie_auto_out; test_thinauto.jl; test_act_dates.jl: \*_early_auto | compares with live |
 | Efficiency written back into the activity | engine/cuts.jl (OPCHPR) | test_whole_runs.jl: \*-th; test_ppe_landscape_runs.jl | compares with live; 2014 program |
 | Cut code of a reused slot | engine/establishment.jl; engine/sprout.jl; variants/\*/establishment.jl | test_whole_runs.jl: \*_prscnt | compares with live; fails when the line is broken |
 | YARDLOSS alone, cancelled thinnings | engine/cuts.jl; io/main_report.jl `mr_cuts_cancel!` | test_tree_lists.jl: ie_yard; test_report.jl | compares with live |
+| SETPTHIN and THINPT: status, place in the activity summary, a point or group that does not exist | engine/cuts.jl `_setpthin!`, `_thinpt_dispatch!` | test_point_status.jl | compares with live, 2 lines with the repaired reference; fails when the change is taken back |
 
 ## Planting and regeneration
 
@@ -164,6 +174,7 @@ What the last column says:
 | FVS35, a stand without stockable plots | engine/standstats.jl | test_plotdata.jl; test_kwmethods.jl: ws_rejslot | compares with live; fails when the line is broken |
 | The slot after a rejected last record, every value | core/trees.jl `carry_tree_slots!` | unit/test_undefined_memory.jl | unit value |
 | Unknown species codes, unused species slots | engine/treeinput.jl; engine/species_translation.jl | unit/test_fvsmodern.jl; test_kwfin_misc.jl | compares with live; fails when the line is broken |
+| A second read of the stand data keeps the habitat | io/fia_database.jl | test_stand_second_read.jl | compares with live; fails when the change is taken back |
 
 ## Root disease
 
@@ -187,6 +198,7 @@ What the last column says:
 | FUELMODL and DEFULMOD: unreadable records, metric units | engine/keyword_dispatch.jl | test_fires.jl: ie_fuelmodl_\*, ie_defulmod_\*, on_defulmod | compares with live; fails when the line is broken |
 | SO: first fuel load and activity fuels | engine/fire/fmcba.jl; engine/fire/fuel_additions.jl | test_fires.jl: so_yardloss, so_activity, so_nocarry; test_kwfields.jl | compares with live; fails when the line is broken |
 | BC: salvage and cut fuels by the 8-argument volume call | engine/fire/carbon.jl; engine/fire/snag.jl | test_cfim.jl: bc_salvage | repaired build; fails when the line is broken |
+| Quadratic mean diameter that selects the fuel model in EC | engine/fire/ec_fuel_model.jl | test_ec_fuel_qmd.jl | repaired FVS (fvs-135); live FVS differs in 6 of 24 rows |
 | Moisture used for the fuel models in BC and ON | engine/fire/fmpofl.jl | test_cfim.jl: bc_pmsev, bc_multi | repaired build; fails when the line is broken |
 | Crown lift uses the coming cycle's length | io/summary.jl; engine/fire/fuel_additions.jl `compute_crown_lift!` | test_whole_runs.jl: \*_u-fi, \*_v-fi | compares with live; fails when the line is broken |
 | SNAGBRK by species group | engine/keyword_dispatch.jl | test_kwmethods.jl: \*_spfgrp1, \*_spbgrp, ie_spfgrp15 | compares with live; fails when the line is broken |
@@ -247,7 +259,8 @@ What the last column says:
 
 | Item | Source | Test | How it protects |
 |---|---|---|---|
-| Canker model and tables in IE, CR and SO | engine/wpbr.jl | test_brust.jl: 50 cases | FVS with the rust sources linked; fails when the line is broken |
+| Canker model and tables in IE, CR and SO | engine/wpbr.jl | test_brust.jl: 52 cases | repaired FVS with the rust sources linked (fvs-55, fvs-136); fails when the line is broken |
+| Status of the second host species; DEVFACT and STOCK of a host above species 2; dated EXSPECS in inches; diameter classes of the report; central record of a tripled tree | engine/wpbr.jl; engine/svs.jl `svs_svtrip!` | test_brust.jl: cr_can, so_canf, cr_dev2, cr_stk2, ie_dev3, ie_exdm; test_brust_reports.jl: ie_b1, so_b1 | repaired FVS with the rust sources linked |
 | Canker growth in cycles of any length | engine/wpbr.jl | test_brust.jl: ie_tint5, ie_grow | FVS with the rust sources linked; fails when the line is broken |
 | New trees of strp/estab.f get their rust data | engine/simulate.jl `wpbr_brestb_new!` | test_brust.jl: \*_plnt, ie_nstk | FVS with the rust sources linked; fails when the line is broken |
 | Beetles and budworm: decision before growth, damage on the tripled list | engine/insects.jl `insect_gradd!` | test_insects.jl: 48 cases | FVS with the insect models linked |

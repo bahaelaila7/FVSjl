@@ -102,6 +102,15 @@ is in scope for certification: `run_keyfile(...; output = :mainout)` returns it,
 When the roadmap order is clear, don't stop-and-ask — proceed and validate. The
 off-switch is the user's call.
 
+## 13. FVS's limits are not FVSjl's limits
+The comparison with FVS checks that the meaning of the model is ported correctly. A difference means that FVSjl is wrong, or that FVS is wrong; the code of the port is changed only in the first case. The default verdict on every difference is that FVSjl is wrong. "FVS is wrong" needs all five points: the whole path is read; two independent pieces of evidence; the best counter-argument is refuted; a run in which the wrong value is used and changes a result; and exactly one plausible correction. In doubt FVSjl does what FVS does. FVSjl carries no state and no code whose only purpose is to repeat an accident of FVS.
+
+FVS works inside fixed arrays and memory that other statements have left behind. FVSjl does not copy that for its own sake.
+- Ordinary input: FVSjl gives the results of FVS (sections 1 to 5). That includes a limit of FVS that shapes an ordinary run, for example the number of tree records above which records are no longer tripled.
+- Unusual or senseless input: FVSjl follows FVS only where FVS does something defined and meaningful. It does not copy values left in memory, reads and writes outside an array, table sizes, or the loss of input that it can use itself.
+- Such a difference is no fault. It gets one line in the documentation, with the lines of the FVS source that show the limit or the leftover value.
+- A change that makes a sensible input give a worse result is not made, also when FVS does the same.
+
 ## Executing a fix — the method (how, not just what)
 1. **UPSTREAM-FIRST / least-dependent first.** Work the most-upstream, least-dependent
    divergence first — dependents inherit the corrected upstream behavior, so a downstream

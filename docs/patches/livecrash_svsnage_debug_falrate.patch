@@ -1,0 +1,10 @@
+--- a/base/svsnage.f
++++ b/base/svsnage.f
+@@ -99,6 +99,7 @@
+ C  Update snag crown diameter, and snag crown ratio
+ C----------
+ 
++      FALRATE = 0.0
+       SNHT = SNGLEN(IDEAD)
+       SNDI = SNGDIA(IDEAD)
+       SNCRDI = CRNDIA(IDEAD)*(0.90**(ITIDIF))

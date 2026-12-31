@@ -123,7 +123,7 @@ function _ak_buck_lm(dibat, lmerch::Float32, mtop::Float32, stump::Float32, rg =
     rawdib[1] = _butt_dib(dibat, stump)
     ht2 = stump
     @inbounds for i in 1:numseg
-        ht2 += _AK_VOL_TRIM + loglen[i]
+        ht2 = ht2 + _AK_VOL_TRIM + loglen[i]
         rawdib[i + 1] = dibat(ht2)
     end
     rawdib[numseg + 1] < mtop && (rawdib[numseg + 1] = mtop)
@@ -862,7 +862,7 @@ function compute_volumes_ak!(s::StandState)
             t.merch_top_cf[i] = d >= m.dbhmin ? htb[1] : 0f0
             t.merch_top_bf[i] = d >= m.bfmind ? htb[2] : 0f0
         end
-        bfok = (1 <= sp <= 23) && west_bf_ok(s.control, sp, d, i)   # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = (1 <= sp <= 23) && west_bf_ok(s.control, sp, d)   # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         bfok || (bf = 0f0)
         if tkill && tcf > 0f0 && 1 <= sp <= 23
             bark = bk > 0f0 ? bk : ak_bratio(sp, d)          # vols.f:150 BARK=BRATIO(ISPC,D,H)

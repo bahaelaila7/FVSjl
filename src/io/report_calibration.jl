@@ -37,7 +37,7 @@ function _cratet_iref(s)
 end
 
 "cratet.f, from the headings to the count of missing crown ratios; the records must still be as read (ORGANON's PREPARE excepted)."
-function mr_calibration_open!(s)
+function mr_calibration_open!(s, ht = s.trees.height, cr = s.trees.crown_pct)
     m = _mrep(s); m === nothing && return
     t = s.trees; v = s.variant; n = t.n; nd = Int(t.ndead); on = v isa Ontario
     if v isa Southern                                                      # sn/cratet.f:82-93
@@ -47,8 +47,6 @@ function mr_calibration_open!(s)
             rpt(s, "('SDI MAX ',10F8.0)", (s.plot.sp_sdi_def[k] for k in j:jj)...)
         end
     end
-    warn() = !dbg_any(s) && _adjmai_illegal(s) && _adjmai_warn!(s)                       # CRATET's MAICAL (with DEBUG: dbg_maical!)
-    n == 0 && warn()                                                                      # its first branch, ITRN = 0
     n + nd == 0 && return
     seq = length(s.calib.input_seq) == n + nd ? sortperm(s.calib.input_seq) : collect(1:n+nd)    # the order the records were read in
     order, cnt = _cal_iref(s, seq)
@@ -59,7 +57,6 @@ function mr_calibration_open!(s)
     names(order); under(min(length(order), 11))
     row(title, k; kw...) = _cal_row(s, title, "I4,2X", k; col = c0, kw...)
     row(["NUMBER OF RECORDS PER SPECIES"], [cnt[sp] for sp in order])
-    warn()
     if nd > 0
         dbg_sec!(s, :dead); dbg_cratet_dead!(s)
         k = [count(i -> Int(t.species[i]) == sp && t.mort_code[i] == 7, n+1:n+nd) for sp in order]
@@ -74,11 +71,12 @@ function mr_calibration_open!(s)
     plain = v isa BlueMountains || v isa Teton || v isa WestSierra || v isa EastCascades
     k0 = dbg_sec!(s, :heights)
     cn(f) = [count(i -> Int(t.species[i]) == sp && f(i), 1:n) for sp in order]
-    row(["NUMBER OF RECORDS WITH MISSING HEIGHTS"], cn(i -> t.height[i] <= 0f0 && t.norm_ht[i] >= 0); plain)
+    # K4, the dubbed ones without a broken top, + KNTOHT, those ORGANON has filled, with a broken top or not ({oc,op}/cratet.f:338-348, :726)
+    row(["NUMBER OF RECORDS WITH MISSING HEIGHTS"], cn(i -> ht[i] <= 0f0 && (t.norm_ht[i] >= 0 || t.height[i] > 0f0)); plain)
     _cal_row(s, ["NUMBER OF RECORDS WITH BROKEN OR DEAD TOPS"], "I4,2X", cn(i -> t.norm_ht[i] < 0); plain,
              col = v isa SoutheastAlaska ? 549 : c0)                        # ak/cratet.f FORMAT 9007 has T549
     dbg_sec!(s, :missing_cr)
-    row(["NUMBER OF RECORDS WITH MISSING CROWN RATIOS"], cn(i -> t.crown_pct[i] <= 0); plain)
+    row(["NUMBER OF RECORDS WITH MISSING CROWN RATIOS"], cn(i -> cr[i] <= 0); plain)
     dbg_any(s) && dbg_cratet_calls!(s)
     dbg_sec!(s, k0)
     return

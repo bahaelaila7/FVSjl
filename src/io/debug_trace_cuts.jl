@@ -43,6 +43,7 @@ function dbg_cuts_open!(s, text::Bool = true)
     rpt(s, "(/' IN CUTS: VALUES OF PROB (15/LINE):'/)")
     rpt(s, "(1X,12F10.4)", view(t.tpa, 1:n)...)
     n > 0 && rpt(s, "(/' IN CUTS, TOTALLY DEAD TREES=',I5,'; TOT TREES=',I5)", count(i -> t.tpa[i] <= 1f-10, 1:n), n)
+    any(<=(1f-10), view(t.tpa, 1:n)) && (evmon!(s); cuts_entry_tredel!(s; save_ptbal = true))      # cuts.f:274 TREDEL, with its text, follows here
     rptl(s, "ECON PRETEND MODE= ", _ec_cut_on(s) && s.econ.calc.is_pretend_active)
     return
 end
@@ -74,9 +75,9 @@ end
 function dbg_cuts_trial!(s)
     x = _dbg_cuts(s); (x === nothing || x.trial) && return
     x.trial = true; D = dbg(s, "CUTS"); t = s.trees; n = t.n; c = s.control; on = s.variant isa Ontario
-    codes = on ? filter(v -> v != 206 && v != 237, _MYACTS) : _MYACTS; m = length(codes)
+    codes = _MYACTS; m = length(codes)
     yr = Int(current_cycle_year(s))
-    lnoaut = op_find!(s, codes[on ? 6 : 7]:237...) > 0
+    lnoaut = op_find!(s, codes[7]:237...) > 0
     ntodo = op_find!(s, codes[2:m-1]...)
     todo = [op_get(s, i) for i in 1:ntodo]
     D && rpt(s, "(' IN CUTS:  NTODO=',I4,'; MYACTS=',22I5)", ntodo, codes[2:end]...)
@@ -112,13 +113,13 @@ function _dbg_cuts_loop!(s, x::DbgCuts, todo, trees::Float32, D::Bool)
 end
 "cuts.f:1535-1564"
 function _dbg_cuts_min!(s, x::DbgCuts, q::_CutsLoc, trees::Float32, D::Bool)
-    x.tcut = q.tcut; t = s.trees; c = s.control; n = t.n
+    x.tcut = q.tcut; t = s.trees; c = s.control; n = t.n; met = _metric_variant(s.variant)      # MCFV = SCFV = 0 there
     if q.tcut > 0f0
         rem = trees - q.tcut
         if rem > 0f0 && rem < 0.01f0
             for i in 1:n
                 w = x.wk4[i]; w > 0f0 || continue
-                q.cfcut += w * t.cuft_vol[i]; q.cmcut += w * t.merch_cuft_vol[i]; q.sccut += w * t.saw_cuft_vol[i]; q.bfcut += w * t.bdft_vol[i]
+                q.cfcut += w * t.cuft_vol[i]; met || (q.cmcut += w * t.merch_cuft_vol[i]; q.sccut += w * t.saw_cuft_vol[i]); q.bfcut += w * t.bdft_vol[i]
                 q.bacut += w * t.dbh[i] * t.dbh[i] * _BA_PER_TREE; q.tcut += w; x.wk4[i] = 0f0
             end
         end
@@ -485,7 +486,8 @@ function _dbg_cuts_1100!(s, x::DbgCuts, q::_CutsLoc, icflag::Int, ctc, wk2, lno,
             ctc[it] += prem
         end
         wk4[it] -= prem; x.yrd[it] += prem * q.prlost
-        q.cfcut += prem * t.cuft_vol[it]; q.cmcut += prem * y * t.merch_cuft_vol[it]; q.bfcut += prem * y * t.bdft_vol[it]; q.sccut += prem * y * t.saw_cuft_vol[it]
+        q.cfcut += prem * t.cuft_vol[it]; q.bfcut += prem * y * t.bdft_vol[it]
+        _metric_variant(s.variant) || (q.cmcut += prem * y * t.merch_cuft_vol[it]; q.sccut += prem * y * t.saw_cuft_vol[it])
         q.bacut += prem * d * d * _BA_PER_TREE; q.tcut += prem; this += prem
         D && rpt(s, "(' IT=',I4,' TOTCUT=',F10.3,' CUT=',F10.3,' WK4(IT)=',F8.3,' CUTEFF=',F8.3,' PREM=',F8.3,' PRLOST=',F5.3,' PRDSNG=',F5.3/8X," *
                     "' CFCUT=',F9.2,' BFCUT=',F9.2,' DSNG=',F7.2,' SSNG=',F7.2,' CTCRWN=',F7.2,' YRDLOS=',F10.5)",
@@ -569,7 +571,12 @@ function dbg_cuts_1700!(s)
     x = _dbg_cuts(s); x === nothing && return
     m = _mrep(s); q = m.out; m.out = IOBuffer(); txt = Tuple{Int,Vector{UInt8}}[]
     dbg(s, "CUTS") && _dbg_cuts_1700!(s, x, txt)
-    dbg_sdicls!(s; wk = x.wk4, prob = x.wk4)                                              # CALL FVSSTD (2), cuts.f:1738
+    if dbg(s, "SDICLS")                                                                    # CALL FVSSTD (2), cuts.f:1738
+        dbg_sdicls!(s; wk = x.wk4, prob = map(1:length(x.wk4)) do i                       # PROB as DO 1700 leaves it (:1622-1647)
+            p0 = s.trees.tpa[i]; prem = p0 - x.wk4[i]; p = p0 - prem
+            !(p > 0.0005f0 || prem == 0f0) ? 0f0 : prem < 0.00001f0 ? p0 : p
+        end)
+    end
     push!(txt, (0, take!(m.out))); m.out = q; m.e[:cuts1700] = txt
     return
 end
@@ -610,6 +617,6 @@ function dbg_cuts_close!(s, ntodo::Int)
     dbg_cuts_salv!(s, 0f0); dbg_cuts_trial!(s)
     dbg(s, "CUTS") || return
     rpt(s, "(' ','CUTS: TESTING FOR SALVAGE W/O CUT: SALVTPA=',F7.2,', TCUT=',F7.2)", dbg_saved(s)[:salvtpa], x.tcut)
-    rpt(s, "(' CUTS: PRUNE, NTODO=',I4,' ITRN=',I4)", ntodo, s.trees.n)
+    rpt(s, "(' CUTS: PRUNE, NTODO=',I4,' ITRN=',I4)", ntodo, count(i -> s.trees.tpa[i] > 1f-10, 1:s.trees.n))       # after TREDEL (cuts.f:255-275)
     return
 end

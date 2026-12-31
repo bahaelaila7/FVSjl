@@ -1,0 +1,26 @@
+diff --git a/pg/getstd.f b/pg/getstd.f
+index f912e61..f082971 100644
+--- a/pg/getstd.f
++++ b/pg/getstd.f
+@@ -853,7 +853,7 @@ C     IF (LBWE) CALL BWEPPGT (WK3,IPNT,ILIMIT,1)
+ C
+ C     GET THE FIRE MODEL VARIABLES
+ C
+-      IF (LFM) CALL FMPPGET (WK3,IPNT,ILIMIT)
++      IF (LFM .OR. JSVOUT.NE.0) CALL FMPPGET (WK3,IPNT,ILIMIT)
+ 
+ C
+ C     GET THE ECONOMIC MODEL VARIABLES
+diff --git a/pg/putstd.f b/pg/putstd.f
+index 0a0a82d..8ae68d6 100644
+--- a/pg/putstd.f
++++ b/pg/putstd.f
+@@ -865,7 +865,7 @@ C     IF (LBWE) CALL BWEPPPT (WK3,IPNT,ILIMIT,1)
+ C
+ C     WRITE THE FIRE MODEL VARIABLES
+ C
+-      IF (LFM) CALL FMPPPUT (WK3,IPNT,ILIMIT)
++      IF (LFM .OR. JSVOUT.NE.0) CALL FMPPPUT (WK3,IPNT,ILIMIT)
+ 
+ C
+ C     WRITE THE ECONOMIC MODEL VARIABLES

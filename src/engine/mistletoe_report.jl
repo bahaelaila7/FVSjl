@@ -36,7 +36,9 @@ function _dm_report_active(s::StandState)::Bool
     @inbounds for i in 1:t.n
         t.dmr[i] > 0 && (any = true; break)
     end
-    s.control.cycle == 0 && (s.control.dm_flag = any)                  # misprt.f:266-375; it stays when MISTOE leaves early (ITRN = 0)
+    # misprt.f:266-375: cleared in cycle 0, set in every cycle by a rated tree of any species, host or not. MISTOE clears it at its next call, but
+    # leaves early without trees (mistoe.f:189): the row after a clearcut is printed then.
+    (any || s.control.cycle == 0) && (s.control.dm_flag = any)
     return any
 end
 
@@ -111,9 +113,9 @@ function mistletoe_report(s::StandState; fint::Float32, top4::Vector{Int}, nage:
     @inbounds for i in 1:t.n
         sp = Int(t.species[i]); (sp < 1 || sp > maxsp) && continue
         p = t.tpa[i]; idmr = Int(t.dmr[i]); dbh = t.dbh[i]; cfv = t.cuft_vol[i]
-        # metric/newmist/misprt.f:491-493: 5-cm classes, `IVAL/5+MOD(IVAL,5)` as written there (7 cm falls in class 3)
+        # metric/newmist/misprt.f:491-493: 5-cm classes 0-5, 5-10, ... 95+ (docs/patches/metric_misprt_dbh_class.patch)
         ival = met ? trunc(Int, dbh * IN_TO_CM) : trunc(Int, dbh)
-        idbh = met ? clamp(ival ÷ 5 + ival % 5, 1, 20) : clamp(ival ÷ 2 + ival % 2, 1, 20)
+        idbh = met ? clamp(ival ÷ 5 + 1, 1, 20) : clamp(ival ÷ 2 + ival % 2, 1, 20)
         DCTPA[idbh] += p
         dbh >= dmrmin && (DCTPAX[idbh] += p)
         DCMRT[idbh] += dmm[i]

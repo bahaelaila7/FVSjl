@@ -81,7 +81,9 @@ function r8_natcrs_cuft(s::StandState, sp::Int, d::Float32, h::Float32)
         isempty(c.voleq_cf) || (h = r8_call_h(eq, _natcrs_intfor(s), d, h))        # the board call's H (r8vol.jl TOTHT)
     end
     bfeq = isempty(c.sp_bf_vol_eq) ? eq : c.sp_bf_vol_eq[sp]
-    if d >= c.sp_bf_dbhmin[sp] && (bfeq != eq || c.sp_bf_dbhmin[sp] != c.sp_scf_dbhmin[sp] ||
+    if lv_veqnnb_blank(s, sp)                                      # BFVOLUME's method: the board call has no equation, HT1PRD = 0
+        d >= c.sp_bf_dbhmin[sp] && (v4 = 0f0)
+    elseif d >= c.sp_bf_dbhmin[sp] && (bfeq != eq || c.sp_bf_dbhmin[sp] != c.sp_scf_dbhmin[sp] ||
                                    c.sp_bf_stump[sp] != c.sp_scf_stump[sp] || c.sp_bf_topd[sp] != c.sp_scf_topd[sp])
         _, bht1, _ = _R8CLARK_VOL(bfeq, d, h, c.sp_bf_topd[sp], topd, c.sp_bf_stump[sp], "01"; spflg = false)
         bht1 < 10f0 && (v4 = 0f0)

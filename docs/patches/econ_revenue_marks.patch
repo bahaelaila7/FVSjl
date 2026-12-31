@@ -1,0 +1,10 @@
+--- a/econ/ecinit.f
++++ b/econ/ecinit.f
+@@ -36,6 +36,7 @@ C Author Fred Martin, WA DNR,
+       logDibFt3 = 0.0
+ 
+ !    Initialize revenue arrays recieving their value from keyword entries
++      hasRevAmt   = .false.                                              !Array(1:MAXSP, 1:MAX_REV_UNITS)
+       hrvRevCnt   =   0                                                  !Array(1:MAXSP, 1:MAX_REV_UNITS)
+       hrvRevDia   = 0.0                                                  !Array(1:MAXSP, 1:MAX_REV_UNITS, 1:MAX_KEYWORDS)
+       hrvRevPrice = 0.0                                                  !Array(1:MAXSP, 1:MAX_REV_UNITS, 1:MAX_KEYWORDS)

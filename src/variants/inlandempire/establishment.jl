@@ -20,17 +20,6 @@ const _IE_ES_BNORML = Float32[1.0, 1.0, 1.0, 1.046, 1.093, 1.139, 1.186, 1.232, 
 
 # ie/essubh.f UHAB(5,MAXSP): subsequent-height coef by H.T. group
 #   [WET-DF, DRY-DF, GRAND-F, WRC/WH, SAF] × species. Nonzero only sp2,3,7,8,10,12.
-# ---- ITYPE 17 after a SETSITE (habitat 570 in IE and KT, 580-593 in CI, none in EM): an out-of-bounds read reproduced on purpose --
-# grincr.f:105-107 stores the growth habitat index ITYPE (1-30) in every IPHAB(I); estab.f:491 indexes 16-row tables with it. Row 17
-# exists nowhere: FVS runs on with what follows each column in memory (ITYPE 18-30 stop with SIGFPE/SIGSEGV; see
-# setsite_habitat!). These are those values (docs/FVS_SOURCE_BUGS.md):
-#   COMMON arrays, column-major: T(17,j) = T(1,j+1); past the last column the next array of the COMMON (common/ESCOM2.F77,
-#   ESCOMN.F77) — `_IE_CHAB17`, `_IE_DHAB17`, `_IE_FHAB17`, `_IE_OCURHT17`, next to their tables;
-#   DATA locals of ESTAB and ESTOCK: whatever the compiler put behind them, read from .data of FVS{ie,kt,ci}_up (the same in all
-#   three) — the 17th entry of `_IE_MAXTPP`, `_IE_MAXSPP`, `_IE_MAXING`, `_IE_MYHTS`, `_IE_ESTAB_MYHABG`, `_IE_ESTOCK_SHAB`.
-# MYHTS(17) = 9 makes IHTSER index the 5-row THAB/UHAB past their column in turn: T(9,s) = T(4,s+1).
-@inline _ihtser_coef(T, ih, s) = @inbounds ih <= 5 ? T[ih, s] : T[ih - 5, s + 1]
-
 const IE_ESSUBH_UHAB = let m = zeros(Float32, 5, 23)
     m[:, 2]  = Float32[-0.01541, -0.03814,  0.11409,  0.35334, 0.0]
     m[:, 3]  = Float32[-0.21858, -0.03354,  0.22756,  0.51988, 0.0]
@@ -78,7 +67,7 @@ function ie_essubh(sp::Integer, age::Real, baa::Real, ihtser::Integer, iprep::In
                    xcos::Real, xsin::Real, slo::Real, elev::Real, disp::Real; bwaf::Real = 0.0, bwb4::Real = 0.0)::Float32
     a = Float32(age); a < 1f0 && (a = 1f0)
     aln = flog(a); baa = Float32(baa); ih = Int(ihtser); ip = Int(iprep); iph = Int(iphy)
-    uhab(s) = _ihtser_coef(IE_ESSUBH_UHAB, ih, s); @inbounds upre(s) = IE_ESSUBH_UPRE[ip, s]; @inbounds uphy(s) = IE_ESSUBH_UPHY[iph, s]
+    @inbounds uhab(s) = IE_ESSUBH_UHAB[ih, s]; @inbounds upre(s) = IE_ESSUBH_UPRE[ip, s]; @inbounds uphy(s) = IE_ESSUBH_UPHY[iph, s]
     xcos = Float32(xcos); xsin = Float32(xsin); slo = Float32(slo); elev = Float32(elev); disp = Float32(disp)
     pn = 0f0; sig = 0f0; fixed = -1f0
     if sp == 1                                                                # WP
@@ -383,7 +372,6 @@ const _IE_CPRE = Float32[
  -0.8986977  0.0 -0.9135126 -0.9944621 -1.1545026 -0.5937042 0.0 -0.7526562 -0.7226382 -0.5682936;
  -0.8739164  0.0 -1.5960879 -1.9561505 -3.1841443 -1.3850973 0.0 -0.9553895 -1.4396372 -0.7261403;
   0.0        0.0 -1.2667466 -1.3659292 -1.4654944 -1.5701306 0.0 -0.1442125 0.0        0.0]
-const _IE_CHAB17 = Float32[_IE_CHAB[1, 2:10]; _IE_CPRE[1, 1]]              # CHAB(17,1:10)
 
 """
     ie_espadv(ihab, iprep, ifo, iphy, xcos, xsin, slo, time, baa, elev, regt, bwaf, occ, over) -> NTuple{10,Float32}
@@ -398,7 +386,7 @@ function ie_espadv(ihab::Integer, iprep::Integer, ifo::Integer, iphy::Integer, x
     xc = Float32(xcos); xs = Float32(xsin); sl = Float32(slo); tm = Float32(time)
     ba = Float32(baa); el = Float32(elev); rg = Float32(regt); bw = Float32(bwaf); b4 = Float32(bwb4)
     basq = ba*ba; elsq = el*el; baln = ba > 0f0 ? flog(ba) : 0f0
-    ch(i) = (1 <= ihab <= 16) ? _IE_CHAB[ihab, i] : ihab == 17 ? _IE_CHAB17[i] : 0f0
+    ch(i) = (1 <= ihab <= 16) ? _IE_CHAB[ihab, i] : 0f0
     cp(i) = (1 <= iprep <= 4) ? _IE_CPRE[iprep, i] : 0f0
     ov(i) = over[i] > 9.95f0
     logistic(pn) = 1f0 / (1f0 + fexp(-pn))
@@ -498,7 +486,6 @@ const _IE_FPRE = Float32[
   0.0  0.7580304 -0.4115679 -0.4249178 -0.2623001 -0.0647744  0.0321509  0.9904144 -0.5096514  0.0;
   0.0  0.6728193 -0.4939831 -0.8300082 -0.5655652  0.1818555 -0.6495806  0.5408921 -0.8132929  0.0;
   0.0  1.9293740  0.0397986 -0.2121915 -0.1897423  0.5362320 -0.5745220  1.5293173  0.2181278  0.0]
-const _IE_FHAB17 = Float32[_IE_FHAB[1, 2:10]; _IE_FPRE[1, 1]]              # FHAB(17,1:10)
 
 """
     ie_espxcs(ihab, iprep, ifo, iphy, xcos, xsin, slo, time, baa, elev, regt, bwaf, bwb4, occ, over) -> NTuple{10,Float32}
@@ -512,7 +499,7 @@ function ie_espxcs(ihab::Integer, iprep::Integer, ifo::Integer, iphy::Integer, x
     xc = Float32(xcos); xs = Float32(xsin); sl = Float32(slo); tm = Float32(time)
     ba = Float32(baa); el = Float32(elev); rg = Float32(regt); bw = Float32(bwaf); b4 = Float32(bwb4)
     basq = ba*ba; elsq = el*el; baln = ba > 0f0 ? flog(ba) : 0f0
-    fh(i) = (1 <= ihab <= 16) ? _IE_FHAB[ihab, i] : ihab == 17 ? _IE_FHAB17[i] : 0f0
+    fh(i) = (1 <= ihab <= 16) ? _IE_FHAB[ihab, i] : 0f0
     fp(i) = (1 <= iprep <= 4) ? _IE_FPRE[iprep, i] : 0f0
     ov(i) = over[i] > 9.95f0
     logistic(pn) = 1f0 / (1f0 + fexp(-pn))
@@ -623,8 +610,6 @@ const _IE_OCURHT = let m = zeros(Float32, 16, 23)
     m
 end
 
-const _IE_OCURHT17 = _IE_OCURHT[1, 2:23]     # OCURHT(17,sp) = OCURHT(1,sp+1); (17,MAXSP) = OCURNF(1,1) = 0
-
 """
     ie_ocurht(ihab, sp) -> Float32
 
@@ -656,8 +641,7 @@ end
     (1 <= ifo <= 20) ? ((1 <= sp <= 10) ? @inbounds(IE_AUTOES_OCURNF[sp, ifo]) : 0f0) : 1.0f0
 
 @inline ie_ocurht(ihab::Integer, sp::Integer)::Float32 =
-    (1 <= ihab <= 16 && 1 <= sp <= 23) ? @inbounds(_IE_OCURHT[ihab, sp]) :
-    (ihab == 17 && 1 <= sp <= 22) ? @inbounds(_IE_OCURHT17[sp]) : 0f0
+    (1 <= ihab <= 16 && 1 <= sp <= 23) ? @inbounds(_IE_OCURHT[ihab, sp]) : 0f0
 
 # =============================================================================
 # ie_estab_pick_species — AUTOES single species draw from a selection distribution (estab.f:745-753).
@@ -861,13 +845,12 @@ end
 
 # AUTOES per-habitat caps (estab.f:108-112 DATA), indexed by IHAB (1-16):
 #   MAXTPP = max trees per stocked plot; MAXSPP = max species per plot; MAXING = max trees/plot for INGROWTH.
-# (the 17th entries: ITYPE 17, `_ihtser_coef`)
-const _IE_MAXTPP = Int[9, 7, 5, 5, 10, 8, 9, 5, 21, 25, 10, 10, 11, 7, 10, 8, 4]
-const _IE_MAXSPP = Int[4, 3, 3, 3, 5, 4, 6, 4, 6, 6, 4, 5, 5, 4, 6, 4, 10000000]
-const _IE_MAXING = Int[4, 4, 3, 3, 5, 4, 5, 4, 7, 7, 5, 5, 5, 4, 5, 4, 4]
+const _IE_MAXTPP = Int[9, 7, 5, 5, 10, 8, 9, 5, 21, 25, 10, 10, 11, 7, 10, 8]
+const _IE_MAXSPP = Int[4, 3, 3, 3, 5, 4, 6, 4, 6, 6, 4, 5, 5, 4, 6, 4]
+const _IE_MAXING = Int[4, 4, 3, 3, 5, 4, 5, 4, 7, 7, 5, 5, 5, 4, 5, 4]
 # MYHTS(IHAB) → IHTSER habitat-SERIES (1-5) for ESADVH/ESSUBH THAB/UHAB tables (estab.f:111 DATA MYHTS/1,3*2,
 # 4*3,2*4,6*5/, line 493 IHTSER=MYHTS(IHAB)). Distinct from ISER=MYHABG(IHAB).
-const _IE_MYHTS = Int[1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 5, 5, 5, 5, 5, 5, 9]
+const _IE_MYHTS = Int[1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 5, 5, 5, 5, 5, 5]
 
 # =============================================================================
 # ie_autoes_tally — AUTOES per-species ingrowth TPA for one tally (ie/estab.f, task #143 chunk A2c).
@@ -1032,8 +1015,10 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
                                    Float32(elev), b609.sqregt, b609.sqbwaf, b609.bwb4,
                                    occ_q, over_p)) :
                  zeros(Float32, 10)
-            sb = zeros(Float32, nsp); sb[1:10] .= pa .+ ps; sb ./= sum(sb)
-            (sb, px, count(>(1f-4), sb), padv_raw, ps_full)
+            sb = zeros(Float32, nsp); sb[1:10] .= pa .+ ps
+            nz = count(>(1f-4), sb)                                          # NSPNZ: before the division by SUM (estab.f:726-735)
+            tsb = _sum_in_order(sb); tsb > 0f0 && (sb ./= tsb)
+            (sb, px, nz, padv_raw, ps_full)
         end
     end
     sumup_base, pxcs, nspnz, padv_raw, psub_raw = _prep_tables(1, iprep)   # default (point 1); loop recomputes per point
@@ -1252,14 +1237,14 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
         for i in 1:numspe
             iplot += 1; j = ie_estab_pick_species(wk6s[i], su); _c = esprob(iplot) * scale
             tally[j] += _c; _fillpt && (tally_pt[j, _ptof(n)] += _c); ibest[j] = 1
-            su[j] = 0f0; t = sum(su); t > 0 && (su ./= t)
+            su[j] = 0f0; t = _sum_in_order(su); t < 0.0001f0 || (su ./= t)       # estab.f:752-758
         end
         we = zeros(Float32, nsp)
         for i in 1:10
             we[i] = pxcs[i] * ibest[i]; (ibest[i] == 1 && we[i] < 0.0001f0) && (we[i] = 0.0001f0)
         end
         wk6 === nothing || copyto!(wk6, 1, we, 1, nsp)                       # DO 141, before the division by SUM
-        twe = sum(we); twe > 0 && (we ./= twe)
+        twe = _sum_in_order(we); twe > 0 && (we ./= twe)
         # ADV/SUBS + heights (estab.f DO 63 ICHOI[nsp] + DO 122 WK6[2·nsp]). Draw them in-order (identical RNG
         # consumption to the prior bulk discard), then — for the emit path — reproduce ESADVH/ESSUBH per best
         # species: ICHOI (advance if draw ≤ PADV/(PADV+PSUB)) → ESDLAY delay → ESADVH/ESSUBH height + STOMLT.
@@ -1416,9 +1401,7 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
             c_sp = Vector{Int}(undef, itp); c_ht = Vector{Float32}(undef, itp)
             @inbounds for i in 1:itpp; c_sp[i] = e_sp[i]; c_ht[i] = e_ht[i]; end
             @inbounds for k in 1:_nphl; c_sp[itpp + k] = _ph_sp[k]; c_ht[itpp + k] = _ph_ht[k]; end
-            # NOTE(99) lives for the whole ESTAB call: DO 40 zeroes it once, each plot's DO 144 only 1..ITPP+NOFSPE. A planted
-            # tree beyond that keeps the best-tree flag an earlier plot gave its position (more than NOFSPE PLANT/NATURAL cards).
-            fill!(view(note_e, 1:min(itpp + nsp, length(note_e))), 0)
+            fill!(note_e, 0)                                   # estab.f DO 144 only 1..ITPP+NOFSPE: docs/patches/estab_best_tree_flags.patch
             if p1n >= 0.00011f0                                              # ISTART=1 unless PROB1<0.00011 (estab.f:1088)
                 null_sp = zeros(Int, nsp); nbest = 0
                 for _step in 1:2                                             # STEP 1: 2 tallest regardless of species
@@ -1557,7 +1540,7 @@ function ie_esadvh(sp::Integer, emsqr::Real, dilate::Real, agel::Real, bnorm::Re
                    bwaf::Real = 0.0, bwb4::Real = 0.0)::Float32
     al = Float32(agel); ba = Float32(baa); el = Float32(elev); xc = Float32(xcos); xs = Float32(xsin)
     sl = Float32(slo); bw4 = Float32(bwb4); bwf = Float32(bwaf); disp = Float32(emsqr)*Float32(dilate)*Float32(bnorm)
-    th(s) = _ihtser_coef(_IE_ADVH_THAB, Int(ihtser), s)
+    @inbounds th(s) = _IE_ADVH_THAB[ihtser, s]
     tp(s) = (1 <= iprep <= 4) ? _IE_ADVH_TPRE[iprep, s] : 0f0
     ty(s) = (1 <= iphy <= 5) ? _IE_ADVH_TPHY[iphy, s] : 0f0
     pn = 0f0; sig = 0f0
@@ -1679,7 +1662,6 @@ const _IE_DPRE = Float32[
  0.1547952 0.9831529 0.2274977 0.1840748 0.2282684 0.6319225 0.6404021 1.1533183 0.2232152 0.6788768;
  0.0230249 1.1296833 0.4415658 0.0475563 0.6218803 1.0655327 0.3812159 1.0900837 0.1324877 0.7407734;
  0.5517443 1.5132390 0.6000910 0.5660518 0.6568975 1.4428914 0.7928200 1.4772912 0.9357350 0.8536627]
-const _IE_DHAB17 = Float32[_IE_DHAB[1, 2:10]; _IE_DPRE[1, 1]]              # DHAB(17,1:10)
 
 """
     ie_espsub(ihab, iprep, ifo, iphy, xcos, xsin, slo, time, baa, baaln, elev, sqregt, sqbwaf, bwb4, occ, over) -> NTuple{10,Float32}
@@ -1692,7 +1674,7 @@ function ie_espsub(ihab::Integer, iprep::Integer, ifo::Integer, iphy::Integer, x
                    bwb4::Real, occ::AbstractVector, over::AbstractVector)::NTuple{10,Float32}
     xc=Float32(xcos); xs=Float32(xsin); sl=Float32(slo); tm=Float32(time); ba=Float32(baa)
     baln=Float32(baaln); el=Float32(elev); elsq=el*el; srg=Float32(sqregt); sbw=Float32(sqbwaf); b4=Float32(bwb4)
-    st=sqrt(tm); dh(i)=(1<=ihab<=16) ? _IE_DHAB[ihab,i] : ihab==17 ? _IE_DHAB17[i] : 0f0; dp(i)=(1<=iprep<=4) ? _IE_DPRE[iprep,i] : 0f0
+    st=sqrt(tm); dh(i)=(1<=ihab<=16) ? _IE_DHAB[ihab, i] : 0f0; dp(i)=(1<=iprep<=4) ? _IE_DPRE[iprep,i] : 0f0
     ov(i)=over[i]>9.95f0; lg(pn)=1f0/(1f0+fexp(-pn)); p=zeros(Float32,10)
     # WP(1)
     pn=-2.4158523f0+dh(1)-0.0190109f0*xc-1.3862606f0*xs-1.8366897f0*sl+dp(1)-0.0096275f0*ba-0.0480603f0*el+0.5816639f0*st
@@ -2543,7 +2525,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         # is the previously-validated 43303 chain (no regression). The post-tally ESAVE is written back so the NEXT
         # cycle's esuckr!/tally continue the same stream (both directions of the ESS0 ↔ ESUCKR coupling).
         dr = esrann!(s.rng)                                                   # estab.f:291 — advances shared ESS0
-        seed0 = floor(Int, dr * 100000f0 + 0.5f0)
+        seed0 = trunc(Int, dr * 100000f0 + 0.5f0)
         est.es_seed = Float32(seed0)                                          # save for the continuation
     else
         seed0 = round(Int, est.es_seed)                                       # continuation reuses seed0
@@ -3248,13 +3230,7 @@ function _ie_book_natural!(s::StandState, bk, bi::Int)::Bool
     # of cuft). Correct volume is filled by next cycle's compute_volumes!.
     t.cuft_vol[n]       = 0f0; t.merch_cuft_vol[n] = 0f0
     t.saw_cuft_vol[n]   = 0f0; t.bdft_vol[n]       = 0f0
-    # HT2TD: estb/estab.f:1230-1231 zeroes it in the DO 33 best block only; the DO 228 excess block (:1292) leaves the
-    # slot's value — a TREDEL/ESCPRS leftover until the next VOLS (ie/vols.f:86-90 zeroes all MAXTRE).
-    if bk.bbest[bi]
-        t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0
-    else
-        t.merch_top_cf[n] = t.stale_ht2cf[n]; t.merch_top_bf[n] = t.stale_ht2bf[n]
-    end
+    t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0           # estb/estab.f:1230 for the best trees; not set for the others (:1292)
     return true
 end
 

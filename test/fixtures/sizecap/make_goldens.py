@@ -8,7 +8,9 @@ height cap sits below many of the stand's trees: <v>_cap (default tripling), <v>
 (a thin from above at the second tripling cycle, so the copies' future slots hold stale tall records), plus the
 keyword-form cases below. Writes <case>.key.in (@DB@/@OUT@ placeholders), <case>.sum.save and tables.sha256 (SHA-256
 over FVS_TreeList rows (BC and ON: their metric tables), every column but CaseID; REAL big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim,
-NULL 'N'; '|'-joined, '\\n'-ended, ordered by Year,TreeIndex). test/integration/test_sizecap.jl hashes FVSjl alike."""
+NULL 'N'; '|'-joined, '\\n'-ended, ordered by Year,TreeIndex). test/integration/test_sizecap.jl hashes FVSjl alike.
+Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
+htgf_size_cap_copies."""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))

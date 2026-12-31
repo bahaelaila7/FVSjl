@@ -1,0 +1,104 @@
+diff --git a/ci/habtyp.f b/ci/habtyp.f
+index f381bfb..934ee59 100644
+--- a/ci/habtyp.f
++++ b/ci/habtyp.f
+@@ -24,6 +24,8 @@ C
+       INCLUDE 'CICOM.F77'
+ COMMONS
+ C----------
++      INTEGER LAST
++      SAVE LAST
+       LOGICAL LPVCOD,LPVREF,LPVXXX
+       CHARACTER*10 KARD2
+       INTEGER NIHMAP(130),I
+@@ -40,6 +42,15 @@ C  DUMMY ARGUMENT NOT USED WARNING SUPPRESSION SECTION
+ C----------
+       RDANUW = ARRAY2
+ C----------
++C  A BLANK CARD WITH A NEGATIVE CODE (OPTION SETSITE IN INITRE) PUTS THE
++C  INDEX BACK THAT WAS THERE BEFORE THE LAST CALL.
++C----------
++      IF(KARD2.EQ.' ' .AND. ARRAY2.LT.0.) THEN
++        ICINDX=LAST
++        RETURN
++      ENDIF
++      LAST=ICINDX
++C----------
+ C  INITIALIZATIONS
+ C----------
+       LPVREF=.FALSE.
+diff --git a/em/habtyp.f b/em/habtyp.f
+index cb82e7a..06c61db 100644
+--- a/em/habtyp.f
++++ b/em/habtyp.f
+@@ -31,6 +31,8 @@ C----------
+       REAL ARRAY2
+       CHARACTER*10 KARD2
+       INTEGER NIHMAP(118),J
++      INTEGER LAST
++      SAVE LAST
+       LOGICAL LPVCOD,LPVREF,LPVXXX
+       REAL RDANUW
+ C----------
+@@ -62,6 +64,15 @@ C----------
+      & 24,27,27,27,28,29,28,28,29,29,
+      & 29,27, 9,20,21,27,24,30/
+ C----------
++C  A BLANK CARD WITH A NEGATIVE CODE (OPTION SETSITE IN INITRE) PUTS THE
++C  INDEX BACK THAT WAS THERE BEFORE THE LAST CALL.
++C----------
++      IF(KARD2.EQ.' ' .AND. ARRAY2.LT.0.) THEN
++        IEMTYP=LAST
++        RETURN
++      ENDIF
++      LAST=IEMTYP
++C----------
+ C  DUMMY ARGUMENT NOT USED WARNING SUPPRESSION SECTION
+ C----------
+       RDANUW = ARRAY2
+diff --git a/kt/habtyp.f b/kt/habtyp.f
+index 9a76e2c..59732f1 100644
+--- a/kt/habtyp.f
++++ b/kt/habtyp.f
+@@ -29,6 +29,8 @@ C----------
+       REAL ARRAY2
+       CHARACTER*10 KARD2
+       INTEGER KTYPE(95),MTYPE(30),K
++      INTEGER LAST
++      SAVE LAST
+       LOGICAL LPVCOD,LPVREF,LPVXXX
+       REAL RDANUW
+ C----------
+@@ -42,6 +44,15 @@ C----------
+      &            470,510,520,530,540,550,570,610,620,640,
+      &            660,670,680,690,710,720,730,830,850,999/
+ C----------
++C  A BLANK CARD WITH A NEGATIVE CODE (OPTION SETSITE IN INITRE) PUTS THE
++C  INDEX BACK THAT WAS THERE BEFORE THE LAST CALL.
++C----------
++      IF(KARD2.EQ.' ' .AND. ARRAY2.LT.0.) THEN
++        KKTYPE=LAST
++        RETURN
++      ENDIF
++      LAST=KKTYPE
++C----------
+ C  DUMMY ARGUMENT NOT USED WARNING SUPPRESSION SECTION
+ C----------
+       RDANUW = ARRAY2
+diff --git a/vbase/initre.f b/vbase/initre.f
+index 9911d45..19c1250 100644
+--- a/vbase/initre.f
++++ b/vbase/initre.f
+@@ -5715,6 +5715,12 @@ C
+         CALL HABTYP (KARD(2),ARRAY(2))
+         ARRAY(2)=FLOAT(KODTYP)
+         IHAB=KODTYP
++C
++C       IN THESE VARIANTS HABTYP HAS ALSO CHANGED THE HABITAT INDEX OF THE
++C       STAND (IEMTYP, KKTYPE, ICINDX).
++C
++        IF(VARACD.EQ.'EM' .OR. VARACD.EQ.'KT' .OR. VARACD.EQ.'CI')
++     &    CALL HABTYP ('          ',-1.)
+         ICL5=IDUM1
+         ITYPE=IDUM2
+         KODTYP=IDUM3

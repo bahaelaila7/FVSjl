@@ -20,10 +20,8 @@
 # (ls/dgf.f:236-251 SELECT CASE(ISPC)).
 # =============================================================================
 
-# Per-species QMD≥5 caps (ls/dgf.f:238-244) — like CS, the Fortran mutates the stand-wide QMDGE5 in
-# place inside the species loop (an order-dependent latent quirk). We apply the cap to a per-tree LOCAL
-# copy — bit-identical whenever at most one capping species is present (lst01 QMDGE5 stays below 13, so
-# no cap fires). Revisit if a multi-capping-species stand ever diverges.
+# The bounds of QMDGE5 by species (ls/dgf.f:383-390). ls/dgf.f writes the bound into the QMDGE5 of the stand, so that every species of a
+# higher number has it too; here, as in docs/patches/dgf_qmd_bound_by_species.patch, a bound applies to its species only.
 @inline function _ls_qmd_cap(spc::Int, q::Float32)::Float32
     (spc == 1 || spc == 2 || spc == 10 || (37 <= spc <= 39) || spc == 59) && return min(q, 13f0)  # JP,SC,TA,BH,PH,SH,BG
     spc == 11 && return min(q, 15f0)                                                                # WC
@@ -75,25 +73,6 @@ function dgf!(s::StandState, ::LakeStates)
     bage5 <= 0f0 && (bage5 = 10f0)
     ba_v = p.basal_area
 
-    # Per-species effective QMDGE5. FVS caps the stand-wide QMDGE5 IN PLACE as it walks species in
-    # INDEX order (ls/dgf.f:362-390, DO 200 ISPC=1,MAXSP): each PRESENT cap-species mutates the shared
-    # QMDGE5 (a running min), so a species sees the value capped by ALL LOWER-INDEXED present cap-species,
-    # not just its own cap. jl previously applied a LOCAL per-tree cap (_ls_qmd_cap(sp, qmdge5)), so an
-    # UNCAPPED species (e.g. white pine sp5) missed the cap that a lower-indexed cap-species (jack pine
-    # sp1, cap 13) had already applied to the shared value — biasing its RDBH/RDBHSQ terms (live-verified:
-    # sp5 QMD5 13.0 not jl's uncapped 14.51). Replicate the cumulative walk here.
-    nsp = nspecies(s.variant)
-    present = falses(nsp)
-    @inbounds for i in 1:t.n
-        (t.dbh[i] > 0f0 && t.tpa[i] > 0f0) && (present[Int(t.species[i])] = true)
-    end
-    qmd_eff = fill(qmdge5, nsp)
-    qcur = qmdge5
-    @inbounds for spc in 1:nsp
-        present[spc] && (qcur = _ls_qmd_cap(spc, qcur))
-        qmd_eff[spc] = qcur
-    end
-
     D = dbg(s, "DGF"); ord = dbg_ord(s, D)
     D && _dbg_dgf_enter!(s)
     @inbounds for k in 1:t.n
@@ -104,7 +83,7 @@ function dgf!(s::StandState, ::LakeStates)
         conspp = c.dg_const[sp] + c.dg_cor[sp]                 # DGCON + COR
         cr = Float32(t.crown_pct[i]);  cr <= 0f0 && (cr = 10f0)
         cr = _ls_cr_cap(sp, cr)
-        q  = qmd_eff[sp]                                       # cumulative species-order cap (see above)
+        q  = _ls_qmd_cap(sp, qmdge5)                             # the bound of this species (docs/patches/dgf_qmd_bound_by_species.patch)
         reldbh = q > 0f0 ? d / q : 0f0
         reldbhsq = q > 0f0 ? d * d / q : 0f0
         bal = (1f0 - t.crown_ratio[i] / 100f0) * ba_v          # PCT = BA percentile

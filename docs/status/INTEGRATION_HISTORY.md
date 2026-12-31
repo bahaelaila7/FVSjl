@@ -4,6 +4,19 @@
 > current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md). Moved here unchanged from
 > those two files on 2026-12-27.
 
+## Version 0.4.4 of 2026-12-31 (`final-sweep`, `release-publish`)
+
+The trials of the final sweep: 4,291 runs with random mixes of stands, keywords, reports and extensions, 4,180 of the 4,188 that both programs completed are equal. 2,357 of them were repeated with the later corrections: 2,280 equal and the same 8
+different. New cases in BC and ON: 114 of 118 equal. A search over the limits of every input field (16,286 runs) is closed and will not be repeated.
+
+From this version on, proven faults of FVS are corrected instead of reproduced: 72, each with a patch for FVS, a run with only that patch left out, and a section in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md). The reference for these cases is FVS
+with the patches. The expected results of the tests that these corrections change were made again with that reference and compared by a second program (704 cases, about 5,300 files, all equal).
+
+Tests on the frozen commit `decdf6b47`: full suite of 417 test files and tiered suite of 24 variants (2,488 cases, 12,484,547 values, 0 differences): 195,813 checks passed, none failed. Scripts for the library interface: 143 of 164 equal (131 before the last corrections), 18 different, 3 stops of FVS.
+Web app: 170 and 88 checks passed on the merged version. They showed that the app converted the target of a thinning by share twice in BC and ON, which had been hidden by a fault of FVS; corrected in the app.
+
+Released with known differences by decision of the project owner; they are listed in the change log and in [FINAL_SWEEP.md](../testing/FINAL_SWEEP.md#known-differences) and are to be settled in 0.4.5.
+
 ## Review of the web app, 2026-12-30 (`release-publish`)
 
 After the report that FIA stands of the list were not shown on the map, the whole web app was reviewed: every page in the browser, and the server side by a second reader. About 40 faults were corrected (see the change log).

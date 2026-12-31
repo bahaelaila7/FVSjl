@@ -11,7 +11,7 @@ function _hc_rf(si, ag, k1, k2)
     t = ag * fexp(ag * (-0.0440853f0)) * k1; t2 = 50f0 * Float32(exp(Float64(50f0 * (-0.0440853f0)))) * k1
     return (t, si * t - k2 * t * t + 5.72474f-4, t2, si * t2 - k2 * t2 * t2 + 5.72474f-4)
 end
-_hc_nf(si) = (z = si - 4.5f0; (-564.38f0 + 22.25f0 * z - 0.04995f0 * z * z, 6.80f0 + 2843.21f0 * fpowi(z, -1) + 34735.54f0 * fpowi(z, -2)))
+_hc_nf(si) = (z = si - 4.5f0; (-564.38f0 + 22.25f0 * z - 0.04995f0 * (z * z), 6.80f0 + 2843.21f0 * fpowi(z, -1) + 34735.54f0 * fpowi(z, -2)))
 _hc_dunning(si) = si <= 44f0 ? 6 : si <= 52f0 ? 5 : si <= 65f0 ? 4 : si <= 82f0 ? 3 : si <= 98f0 ? 2 : 1
 
 function dbg_htcalc(s, ::BlueMountains, sp::Int, si::Float32, ag::Float32)
@@ -344,10 +344,12 @@ function dbg_findag(s, v::Union{CentralStates,LakeStates,Northeast}, i, sp, d1, 
         rptl(s, "params: ", " MODE0,IVAR,ISPC,SITEAR(ISPC),YRS,H,AGET,HTMAX,HTG1")
         rptl(s, " values: ", 0, v isa CentralStates ? 2 : 1, sp, _dbg_si(s, sp), 10f0, h, 0f0, 0f0, 0f0)
     end
-    a, hh, hmax, g = dbg_htcalc(s, v, 0, sp, 0f0, h)
+    old = v isa Northeast ? get(dbg_statics(s), :findag_aget, 0f0) : 0f0      # ne/findag.f never clears AGET: a tree at the top height prints the last one's
+    a, hh, hmax, g = dbg_htcalc(s, v, 0, sp, old, h)
     if hmax - h <= 1f0
         h = hmax - 1.1f0; a, = dbg_htcalc(s, v, 0, sp, a, h; htg1 = g)
     end
+    v isa Northeast && (dbg_statics(s)[:findag_aget] = a)
     rpt(s, "(' FINDAG - I,ISPC,AGE,H ',2I5,2F10.2)", i, sp, a, h)
     rpt(s, "(' LEAVING SUBROUTINE FINDAG')")
 end

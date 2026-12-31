@@ -46,9 +46,9 @@ function nvel_formclass(s::StandState, sp::Int, d::Float32)::Int
     v isa InlandEmpire       && return ie_formcl(sp, ifor, d; frmcls = f)
     v isa BlueMountains      && return bm_formcl(sp, bm_kodfor_remap(Int(s.plot.user_forest_code)) % 100, d; frmcls = f)
     if v isa OregonCoast
-        return r6_voleq_oc_op(s, sp) === nothing ? oc_formcl(sp, ifor; frmcls = f) : ca_formcl(sp, ifor, d; frmcls = f)
+        return r6_voleq_oc_op(s, sp) === nothing && ifor > 7 ? oc_formcl(sp, ifor; frmcls = f) : ca_formcl(sp, ifor, d; frmcls = f)
     elseif v isa Olympic
-        return r6_voleq_oc_op(s, sp) === nothing ? op_formcl(sp, ifor; frmcls = f) : pn_formcl(sp, ifor, d; frmcls = f)
+        return r6_voleq_oc_op(s, sp) === nothing && ifor > 3 ? op_formcl(sp, ifor; frmcls = f) : pn_formcl(sp, ifor, d; frmcls = f)
     elseif v isa Klamath && !(f > 0f0)
         ifor == 4 && return nc_siskfc(sp, d; frmcls = f)
         ifor == 7 && return trunc(Int, NC_BLM712_FC[sp])
@@ -195,7 +195,7 @@ end
 function natcrs_west(s::StandState, sp::Int, eqc::AbstractString, eqb::AbstractString, d::Float32, h::Float32,
                      bark::Float32, live::Bool, brkht::Float32, htb::Vector{Float32}; lbf = nothing, lft = nothing)::NatcrsVol
     c = s.control; topd = c.sp_top_diam[sp]
-    startswith(eqc, "NVB") || (brkht = 0f0)                       # fvsvol.f:80-87 tests VOLEQ = VEQNNC, for both calls
+    startswith(eqc, "NVB") || c.fia_nvb || (brkht = 0f0)                       # fvsvol.f:80-87 tests VOLEQ = VEQNNC, for both calls
     vc = nvel_volinit(s, sp, eqc, d, h, bark, NvelCall(false, topd, topd, c.sp_stump_ht[sp], live, brkht), htb; logs = lft)
     tcf = max(vc.v1, 0f0)
     merch = d >= c.sp_dbh_min[sp]
@@ -241,7 +241,7 @@ function natcrs_west!(s::StandState, ecl)
         itrunc = Int(t.trunc[i])
         tkill && (h = Float32(t.norm_ht[i]) / 100f0)
         bark = live && t.vol_bark[i] > 0f0 ? t.vol_bark[i] : variant_bratio(s, sp, d, h)
-        eqc = lv_veqnnc_blank(s, sp) ? "" : invref_voleq(s, sp)      # a legacy method leaves its equation blank
+        eqc = c.fia_nvb ? String(c.fvb.nvbeq[sp]) : lv_veqnnc_blank(s, sp) ? "" : invref_voleq(s, sp)      # a legacy method leaves its equation blank
         eqb = lv_veqnnb_blank(s, sp) ? "" : _invref_bf_voleq(s, sp)
         nvb = startswith(eqc, "NVB")
         lbf, lft = econ_log_bufs(ecl)
@@ -252,7 +252,7 @@ function natcrs_west!(s::StandState, ecl)
             lv_note!(s.scratch, i, r.bfmax, bark, h)                 # BFVOL's BFTOPK takes NATCRS's BFMAX
             nvb || ((tcf, mcf) = _west_cftopk(s, sp, merch, tcf, mcf, d, h, vmax, bark, itrunc))
         end
-        bf = west_bf_ok(c, sp, d, i) ? r.bbfv : 0f0
+        bf = c.fvb.raw_bf || west_bf_ok(c, sp, d) ? r.bbfv : 0f0      # FIAVBC: the gate comes after its own cubic (_fiavbc_override!)
         tkill && bf > 0f0 && r.bfmax > 0f0 && (bf = bftopk(merch, sp, d, h, bf, r.bfmax, bark, itrunc))
         t.cuft_vol[i] = tcf; t.merch_cuft_vol[i] = mcf; t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = bf
         t.merch_top_cf[i] = r.ht2cf; t.merch_top_bf[i] = r.ht2bf

@@ -115,7 +115,7 @@ non-positive density.
 """
 function add_snag!(fs::FireState, sp::Integer, dbh::Float32, density::Float32, year::Integer;
                    bolevol::Float32 = 0f0, height::Float32 = 0f0, yrdead::Integer = year,
-                   htcur::Float32 = -1f0, fallvol::Float32 = -1f0, slot::Int = 0)
+                   htcur::Float32 = -1f0, fallvol::Float32 = -1f0, slot::Int = 0, late::Bool = false)
     density > 0f0 || return
     sn = fs.snags
     if slot > 0                                    # FMSADD reuses an emptied record (fmsadd.f:47-56, see fmsadd_bin!)
@@ -127,7 +127,7 @@ function add_snag!(fs::FireState, sp::Integer, dbh::Float32, density::Float32, y
         sn.bolevol[slot] = bolevol; sn.fallvol[slot] = fallvol >= 0f0 ? fallvol : bolevol
         sn.height[slot] = height; sn.htcur[slot] = htcur > 0f0 ? htcur : height
         sn.htcur_soft[slot] = sn.htcur[slot]            # HTIS = HTIH at creation (fmsadd.f:414-417, :433-436)
-        sn.pbfris[slot] = 0f0; sn.pbfrih[slot] = 0f0; sn.softened[slot] = false
+        sn.pbfris[slot] = 0f0; sn.pbfrih[slot] = 0f0; sn.softened[slot] = false; sn.late[slot] = late
         return
     end
     # SNAGPSFT: a PSOFT fraction of the new snags is soft at creation (default 0 ⇒ all hard).
@@ -144,7 +144,7 @@ function add_snag!(fs::FireState, sp::Integer, dbh::Float32, density::Float32, y
     push!(sn.den_hard, hard);  push!(sn.den_soft, soft)
     push!(sn.origden, density);  push!(sn.year, Int32(year)); push!(sn.yrdead, Int32(yrdead))
     push!(sn.bolevol, bolevol);  push!(sn.fallvol, fv);  push!(sn.height, height); push!(sn.htcur, hc); push!(sn.htcur_soft, hc)
-    push!(sn.pbfris, 0f0); push!(sn.pbfrih, 0f0); push!(sn.softened, false)
+    push!(sn.pbfris, 0f0); push!(sn.pbfrih, 0f0); push!(sn.softened, false); push!(sn.late, late)
     return
 end
 
@@ -154,7 +154,7 @@ function add_empty_snag!(fs::FireState, sp::Integer, year::Integer; yrdead::Inte
     push!(sn.sp, Int32(sp)); push!(sn.dbh, 0f0); push!(sn.den_hard, 0f0); push!(sn.den_soft, 0f0)
     push!(sn.origden, 0f0); push!(sn.year, Int32(year)); push!(sn.yrdead, Int32(yrdead))
     push!(sn.bolevol, 0f0); push!(sn.fallvol, 0f0); push!(sn.height, 0f0); push!(sn.htcur, 0f0); push!(sn.htcur_soft, 0f0)
-    push!(sn.pbfris, 0f0); push!(sn.pbfrih, 0f0); push!(sn.softened, false)
+    push!(sn.pbfris, 0f0); push!(sn.pbfrih, 0f0); push!(sn.softened, false); push!(sn.late, false)
     return
 end
 
@@ -240,7 +240,7 @@ function fmsadd_bin!(s::StandState, items, year::Integer; yrdead::Integer = year
         end
         bv, fv = bolefn(k[1], r[2], r[3])
         add_snag!(fs, k[1], r[2], r[1], year; bolevol = bv, fallvol = fv, height = r[3],
-                  htcur = ityp == 3 ? r[4] : r[3], yrdead = yrdead, slot = j)
+                  htcur = ityp == 3 ? r[4] : r[3], yrdead = yrdead, slot = j, late = ityp == 4)
         j == 0 && push!(ctx.taken, length(fs.snags.sp))
     end
     recno === nothing || _tr_fmsadd_recs(s, keys3, recno)
@@ -581,6 +581,7 @@ function _snag_hard_flag(s::StandState, i::Int, iyr::Integer)::Bool
     sn = s.fire.snags
     sn.softened[i] && return false
     (iyr - 1) >= max(Int(s.control.cycle_year[1]), Int(sn.latch_year)) || return true
+    sn.late[i] && iyr - 1 <= sn.yrdead[i] && return true       # no FMSNAG since it was added: shows with a decay time of 0 (SNAGDCAY 0)
     sp = Int(sn.sp[i])
     dcx = get(s.fire.params.snag_decayx_ovr, Int32(sp), coef_col(s.coef, :snag_decayx)[sp])
     return Float32(iyr - 1 - Int(sn.yrdead[i])) < _snag_dktime(s, sp, sn.dbh[i], dcx)
@@ -660,7 +661,7 @@ function ffe_snag_height_loss!(s::StandState, nyears::Integer;
     # HTR1 (first-50%-height loss rate) is VARIANT-specific (fmvinit.f): SN/CS 0.01, NE 0.015, LS 0.1. HTR2
     # (after-50%) = 0.01 all four. jl formerly hardcoded 0.1 (the LS value) — inert for NE (snag_htx empty)
     # but a latent cross-variant bug; NE now populates snag_htx (=1.0), so its HTR1 must be its own 0.015.
-    HTR1 = _snag_htr1(s); HTR2 = _snag_htr2(s.variant); HTXSFT = _snag_htxsft(s.variant)
+    HTR1 = _snag_htr1(s.variant); HTR2 = _snag_htr2(s.variant); HTXSFT = _snag_htxsft(s.variant)
     ci75 = s.variant isa CentralIdaho
     # PN/WC/BM/EC/OP (+ SO's Oregon forests) FMSNGHT call FMR6HTLS (fmsnght.f:74-93) on EVERY call — one RANN per
     # FMSNGHT, i.e. per snag record per non-empty hard/soft pool — and use its SNHTLS loss whenever the pool's HTX is
@@ -1070,7 +1071,7 @@ function ffe_add_snaginit!(s::StandState)
         fallvol = tcuft * v2t[sp] / 2000f0
         # each SNAGINIT is its own FMSADD(YEAR,-JDO) call (fmsnag.f:99): it may reuse an emptied record
         slot = _fmsadd_slot!(fs, _fmsadd_ctx(fs))
-        add_snag!(fs, sp, d, den, yr; bolevol = bolevol, fallvol = fallvol, height = h, htcur = htc, slot = slot)
+        add_snag!(fs, sp, d, den, min(yr, invyr); yrdead = yr, bolevol = bolevol, fallvol = fallvol, height = h, htcur = htc, slot = slot)    # a blank age is -1: dead next year, falls from this one
         x = slot == 0 ? length(fs.snags.sp) : slot
         fs.snags.htcur[x] = fs.snags.htcur_soft[x] = htc     # also -1 (blank field 4), which add_snag! takes as "not given"
         tr && dbg(s, "FMCBIO", 1) && ffmt(io, "(' ENTERING FMCBIO CYCLE = ',I2)", 1)
@@ -1185,13 +1186,12 @@ function _fmsalv!(s::StandState)::Bool
                 # NATCRS at (DBHS, HTDEAD) then CFTOPK at INT(XHT·100) ⇒ VOL2HT = the trimmed MCF (fmsvol.f:152-153, no
                 # cone floor). jl booked no western salvage products: MEASURED FVSut_up 2402179010690 SALVAGE 2013
                 # FVS_Hrv_Carbon 2013 Products 0.0028948 live / 0 jl.
-                # BC's 8-argument FMSVL2 (see _fmscut_total) takes the 0 passed for ICR as LMERCH: the TOTAL volume.
-                lmerch = !(s.variant isa BritishColumbia)
+                # (BC's own FMSVL2 has 8 arguments for these 10: docs/patches/fmsvl2_arguments.patch.)
                 sp_i = Int(sn.sp[i])
                 isoftv2 = cutdis > 0f0 ? ffe_west_snag_vol_at(s, sp_i, sn.dbh[i], sn.height[i], sn.htcur_soft[i];
-                                                              always = true, merch = lmerch) : 0f0
+                                                              always = true, merch = true) : 0f0
                 ihardv2 = cutdih > 0f0 ? ffe_west_snag_vol_at(s, sp_i, sn.dbh[i], sn.height[i], sn.htcur[i];
-                                                              always = true, merch = lmerch) : 0f0
+                                                              always = true, merch = true) : 0f0
                 accrue_harvest_carbon!(s, sp_i, sn.dbh[i],
                                        (cutdis * isoftv2 + cutdih * ihardv2) * (v2t[sp_i] / 2000f0) * (1f0 - proplv), yr)
             end

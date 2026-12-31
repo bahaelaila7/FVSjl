@@ -1,0 +1,116 @@
+--- a/vcovr/cvcbms.f
++++ b/vcovr/cvcbms.f
+@@ -60,7 +60,8 @@
+       INTEGER I,ISPI,IICR
+       INTEGER MAPISP(49),MAPAK(49),MAPCA(49),MAPBM(49),MAPCI(49),
+      &         MAPCR(49),MAPEC(49),MAPEM(49),MAPIE(49),MAPNI(49),
+-     &         MAPSO(49),MAPTT(49),MAPUT(49),MAPWC(49),MAPWS(49)
++     &         MAPSO(49),MAPTT(49),MAPUT(49),MAPWC(49),MAPWS(49),
++     &         MAPNC(49)
+       REAL RMSD,TPA,ALNTPA,D,H,CL,RD,DDS,AGE
+       REAL BINT11(11), BCL11(11)
+       REAL BINT12(11), BCL12(11)
+@@ -96,10 +97,18 @@
+ C
+ C
+       DATA MAPAK /
+-C     WS=ES,RC=RC,SF=GF,MH=MH,WH=WH,YC=RC,LP=LP,SS=ES,AF=AF,RA=WL
+-     &    8,    6,    4,   11,    5,    6,    7,    8,    9,    2,
+-C     CW=WL,OH=WL,OS=MH
+-     &    2,    2,   11, 36*0/
++C     SF=GF,AF=AF,YC=RC,TA=WL,WS=ES,LS=ES,BE=ES,SS=ES,LP=LP,RC=RC
++     &    4,    9,    6,    2,    8,    8,    8,    8,    7,    6,
++C     WH=WH,MH=MH,OS=MH,AD=WL,RA=WL,PB=WL,AB=WL,BA=WL,AS=WL,CW=WL
++     &    5,   11,   11,    2,    2,    2,    2,    2,    2,    2,
++C     WI=WL,SU=WL,OH=WL
++     &    2,    2,    2, 26*0/
++C
++      DATA MAPNC /
++C     OS=MH,SP=WP,DF=DF,WF=GF,MA=WL,IC=RC,BO=WL,TO=WL,RF=AF,PP=PP
++     &   11,    1,    3,    4,    2,    6,    2,    2,    9,   10,
++C     OH=WL,RW=RC
++     &    2,    6, 37*0/
+ C
+ C
+       DATA MAPBM /
+@@ -221,8 +230,10 @@
+ C    
+       SELECT CASE (VARACD)
+ C  ORIGINAL 11 SPECIES VARIANTS
+-      CASE('KT','NC')
++      CASE('KT')
+         MAPISP=MAPNI
++      CASE('NC')
++        MAPISP=MAPNC
+       CASE('AK')
+         MAPISP=MAPAK
+       CASE('BM')
+@@ -288,7 +299,9 @@
+ C  ENTER TREE LOOP
+ C----------
+       DO 110 I = 1,ITRN
+-      ISPI = MAPISP(ISP(I))
++      ISPI = 6
++C     REDWOOD (CA, OC: 50) = RC, LIKE GIANT SEQUOIA
++      IF (ISP(I) .LE. 49) ISPI = MAPISP(ISP(I))
+       D = DBH(I)
+       H = HT(I)
+       IICR = ICR(I)
+--- a/vcovr/cvshap.f
++++ b/vcovr/cvshap.f
+@@ -54,7 +54,8 @@
+       INTEGER I,ISPI,J
+       INTEGER MAPISP(49),MAPAK(49),MAPCA(49),MAPBM(49),MAPCI(49),
+      &        MAPCR(49),MAPEC(49),MAPEM(49),MAPIE(49),MAPNI(49),
+-     &        MAPSO(49),MAPTT(49),MAPUT(49),MAPWC(49),MAPWS(49)
++     &        MAPSO(49),MAPTT(49),MAPUT(49),MAPWC(49),MAPWS(49),
++     &        MAPNC(49)
+       REAL TPA,RAD,CR,CL,SCORM1
+       REAL CONST(5,11),BCR(5,11),BHT(5,11),BRAD(5,11),
+      &          BDBH(5,11),BCL(5,11),BTPA(5,11),SCORE(5)         
+@@ -162,10 +163,18 @@
+ C
+ C
+       DATA MAPAK /
+-C     WS=ES,RC=RC,SF=GF,MH=MH,WH=WH,YC=RC,LP=LP,SS=ES,AF=AF,RA=WL
+-     &    8,    6,    4,   11,    5,    6,    7,    8,    9,    2,
+-C     CW=WL,OH=WL,OS=MH
+-     &    2,    2,   11, 36*0/
++C     SF=GF,AF=AF,YC=RC,TA=WL,WS=ES,LS=ES,BE=ES,SS=ES,LP=LP,RC=RC
++     &    4,    9,    6,    2,    8,    8,    8,    8,    7,    6,
++C     WH=WH,MH=MH,OS=MH,AD=WL,RA=WL,PB=WL,AB=WL,BA=WL,AS=WL,CW=WL
++     &    5,   11,   11,    2,    2,    2,    2,    2,    2,    2,
++C     WI=WL,SU=WL,OH=WL
++     &    2,    2,    2, 26*0/
++C
++      DATA MAPNC /
++C     OS=MH,SP=WP,DF=DF,WF=GF,MA=WL,IC=RC,BO=WL,TO=WL,RF=AF,PP=PP
++     &   11,    1,    3,    4,    2,    6,    2,    2,    9,   10,
++C     OH=WL,RW=RC
++     &    2,    6, 37*0/
+ C
+ C
+       DATA MAPBM /
+@@ -287,8 +296,10 @@
+ C    
+       SELECT CASE (VARACD)
+ C  ORIGINAL 11 SPECIES VARIANTS
+-      CASE('KT','NC')
++      CASE('KT')
+         MAPISP=MAPNI
++      CASE('NC')
++        MAPISP=MAPNC
+       CASE('AK')
+         MAPISP=MAPAK
+       CASE('BM')
+@@ -351,7 +362,9 @@
+ C  ENTER TREE LOOP.
+ C----------
+       DO 100 I=1,ITRN
+-      ISPI = MAPISP(ISP(I))
++      ISPI = 6
++C     REDWOOD (CA, OC: 50) = RC, LIKE GIANT SEQUOIA
++      IF (ISP(I) .LE. 49) ISPI = MAPISP(ISP(I))
+       RAD = TRECW(I)*.5
+       CR = ICR(I)/100.
+       CL = CR*HT(I)

@@ -1,0 +1,22 @@
+diff --git a/rd/rdspor.f b/rd/rdspor.f
+index 58dde03..8e90615 100644
+--- a/rd/rdspor.f
++++ b/rd/rdspor.f
+@@ -246,14 +246,13 @@ C....       infected stumps within their arrays.
+                      RTUIN(IDI,I,J,ISPINT+1)  = RTUIN(IDI,I,J,ISPINT)
+                      RTUIN(IDI,I,J,ISPINT)    = 0.0
+ 
+-                     ISDATE(ISPINT+1)         = ISDATE(ISPINT)
+-                     ISDATE(ISPINT)           = 0
+-
+-                     LSPFLG(ISPINT+1)         = LSPFLG(ISPINT)
+  1100             CONTINUE
+  1200          CONTINUE
+  1300       CONTINUE      
+ 
++            ISDATE(ISPINT+1) = ISDATE(ISPINT)
++            ISDATE(ISPINT)   = 0
++            LSPFLG(ISPINT+1) = LSPFLG(ISPINT)
+             LSPFLG(ISPINT) = .FALSE.
+          ENDIF
+  1400 CONTINUE

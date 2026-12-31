@@ -543,7 +543,7 @@ function _fw2_merch_cuft(dibat, h::Float32, mtop::Float32, stump::Float32, minle
     dibl = _fw2_dclass(_butt_dib(dibat, stump))
     ht2 = stump; vol4 = 0f0
     @inbounds for i in 1:numseg
-        ht2 += _NVB_R3_TRIM + loglen[i]
+        ht2 = ht2 + _NVB_R3_TRIM + loglen[i]
         dib = dibat(ht2)
         (i == numseg && dib < mtop) && (dib = mtop)   # GETDIB forces the top log ≥ MTOPP
         dibs = _fw2_dclass(dib)
@@ -570,7 +570,7 @@ function _fw2_board(dibat, h::Float32, bftop::Float32, stump::Float32, minlen::F
     loglen, numseg = _nvb_segmnt(opt, _NVB_R3_EVOD, lmerch, _NVB_R3_MAXLEN, minlen, _NVB_R3_TRIM, numseg)
     ht2 = stump; vol2 = 0f0
     @inbounds for i in 1:numseg
-        ht2 += _NVB_R3_TRIM + loglen[i]
+        ht2 = ht2 + _NVB_R3_TRIM + loglen[i]
         dib = dibat(ht2)
         (i == numseg && dib < bftop) && (dib = bftop)
         dibs = _fw2_dclass(dib)                    # small-end inch class

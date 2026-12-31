@@ -113,8 +113,14 @@ end
 function mr_esout!(s)
     m = _mrep(s)
     b = pop!(m.e, :regt, nothing)
-    s.control.es_iprint == 0 && return
     lu = _list_units(s)
+    if s.control.es_iprint == 0                                 # nothing is copied, and the file that ESINIT opened stays, with a HABGROUP table in it
+        u = _joregt(s); x = b === nothing ? "" : String(take!(b))
+        (lu === nothing || u == 16 || ppe_link(s) !== nothing) && return
+        f = get(lu.kr.units, u, u == 17 ? _regen_file(lu) : "fort.$u")
+        (isempty(x) && f in lu.kr.written) || (isempty(x) && u != 17) || unit_write!(lu.kr, f, x)
+        return
+    end
     if lu !== nothing && _regen_file(lu) in lu.kr.written                   # what an earlier stand with OUTPUT 0 left
         f = _regen_file(lu); old = read(f, String); rm(f); delete!(lu.kr.written, f)
         b = IOBuffer(old * (b === nothing ? "" : String(take!(b))))

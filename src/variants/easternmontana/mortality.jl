@@ -238,7 +238,7 @@ function mortality!(s::StandState, ::EasternMontana; fint::Float32 = 10.0f0, boo
         (abs(d10 - d10n) > 0.1f0 && d10n > dia0) || break
         d10 = d10n
     end
-    sdimax >= 5f0 && msb_mortality!(killed, s, n, fint, 10f0, (sp, d, h) -> em_bratio(sp, d), const_, d10, pmsdiu, dthresh)   # em/morts.f:798-866
+    msb_mortality!(killed, s, n, fint, 10f0, (sp, d, h) -> em_bratio(sp, d), const_, d10, pmsdiu, dthresh)   # em/morts.f:798-866
     size_cap_mortality!(killed, s, n, fint, 10f0, (sp, d, h) -> em_bratio(sp, d))      # em/morts.f:869-885
     # BA check (em/morts.f:874-943): residual BA ≤ BAMAX, scaling every record's kill by (1+ADJFAC) (≤100 passes).
     begin

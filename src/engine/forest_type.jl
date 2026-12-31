@@ -133,7 +133,7 @@ FORTYP: classify the stand into an FIA forest-type code (e.g. 520 = mixed upland
 hardwoods) from the per-group stocking array, and store it in `plot.forest_type`.
 """
 function compute_forest_type!(st::StandState; trace::Bool = false, ls::Bool = false)
-    dbg_any(st) && get!(dbg_saved(st), :ifortp, st.plot.forest_type)      # IFORTP before DISPLY's first FORTYP
+    dbg_any(st) && get!(dbg_saved(st), :ifortp, st.plot.forest_type == 0 ? st.plot.user_forest_type : st.plot.forest_type)      # IFORTP before DISPLY's first FORTYP
     KODFOR = Int(st.plot.user_forest_code)
     # VARACD gates the FORTYP upland SN-vs-else split (fortyp.f:841 SELECT CASE(VARACD): CASE('SN') routes
     # beech/birch to OAK-HICKORY; CASE DEFAULT routes them to MAPLE-BEECH-BIRCH). Was hardcoded "SN" ⇒ NE/CS
@@ -158,10 +158,12 @@ function compute_forest_type!(st::StandState; trace::Bool = false, ls::Bool = fa
     return st.plot.forest_type
 end
 
+const _FORTYP_WARN = "(/' ********   WARNING, INITIAL USER INPUT FOREST TYPE DOES NOT MATCH FOREST TYPE CALCULATED BY MODEL')"
 # IN FORTYP_9 and IN FORTYP_10 of the trace (fortyp.f:1142-1160)
 function _fortyp_9(s, ift::Integer, ls::Bool)
     p = s.plot; j = ls ? p.user_forest_type : p.forest_type; rptl(s, " IN FORTYP_9: IFT,JFT,LSTART = ", ift, j, ls)
     ift == 0 && (ift = 998)
+    ls && j > 0 && j != ift && (_mrep(s).e[:fortyp_told] = true; rpt(s, _FORTYP_WARN))
     ((ls && j > 0 && j != ift) || p.forest_type_const) && (ift = j)
     rptl(s, " IN FORTYP_10: ICYC,IFT = ", dbg_icyc(s), ift)
 end

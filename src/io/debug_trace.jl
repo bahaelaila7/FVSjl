@@ -204,7 +204,7 @@ const _DBG_STEPS = (
     (:dense2, "(' CALLING DENSE, CYCLE=',I2)"), (:crown, "(' CALLING CROWN, CYCLE=',I2,'  NPLT= ',A)"), (:cwidth, ""), (:cvcnop, ""), (:tregro, ""))
 
 # The same for fvs.f:167-215, CRATET above all. No headings: CRATET's DEBUG lines are written where they belong.
-const _DBG_SETUP = ((:setup, ""), (:sdicls, ""), (:sitear, ""), (:cratet, ""), (:mbacal, ""), (:maical, ""), (:rcon, ""), (:dense_bk, ""), (:dead, ""), (:dub, ""), (:heights, ""), (:crown, ""),
+const _DBG_SETUP = ((:setup, ""), (:sdicls, ""), (:sitear, ""), (:bare, ""), (:cratet, ""), (:mbacal, ""), (:maical, ""), (:rcon, ""), (:dense_bk, ""), (:dead, ""), (:dub, ""), (:heights, ""), (:crown, ""),
     (:missing_cr, ""), (:ages, ""), (:dgdriv, ""), (:ages2, ""), (:regent, ""), (:dense, ""), (:miscnt, ""), (:esfltr, ""), (:cwidth, ""), (:vols, ""))
 
 mutable struct DbgSections
@@ -245,10 +245,10 @@ function dbg_stop!(s, p::Int)
     m.out = q
     return
 end
-"A stand read from a restart file: WK4 and IIFORTP are not in it, and it is a new object."
+"A stand read from a restart file: WK4 and IIFORTP are not in it (IIFORTP is in AK's, ak/varput.f:45), and it is a new object."
 function dbg_restored!(s)
     dbg_any(s) || return
-    dbg_wk4!(s, _ -> 0f0, 3000); dbg_saved(s)[:iifortp] = 0; dbg_cuts_rekey!(s)
+    dbg_wk4!(s, _ -> 0f0, 3000); s.variant isa SoutheastAlaska || (dbg_saved(s)[:iifortp] = 0); dbg_cuts_rekey!(s)
     fill!(s.trees.stale_dg, 0f0); m = dbg_statics(s); for i in s.trees.n+1:10; delete!(m, _VOL10[i]); delete!(m, _VOL10[i+10]); end
     return
 end
@@ -303,14 +303,23 @@ function dbg_sec!(s, k::Symbol)::Symbol
 end
 "fvs.f:296-316, ahead of STATS; the end of what `dbg_setup!` started."
 function dbg_inventory!(s)
-    dbg_any(s) && (dbg_flush!(s); dbg_icyc!(s, 0))
+    dbg_any(s) && (dbg_cratet_bare!(s); dbg_flush!(s); dbg_icyc!(s, 0))
     d = dbg_any(s) && dbg(s, "MAIN", 0)
     d && rpt(s, "(' CALLING CVBROW, CYCLE=',I2)", 0)
     cover_habitat!(s)
     d || return
-    rpt(s, "(' CALLING CVCNOP, CYCLE =',I2)", 0); rpt(s, "(' CALLING STATS, CYCLE = ',I2)", 0)
+    rpt(s, "(' CALLING CVCNOP, CYCLE =',I2)", 0)
+    s.cover !== nothing && s.cover.active || dbg_stats_head!(s)      # with COVER, CVCNOP's own lines come first (sum_begin)
     return
 end
+"With COVER traced, the text of STATS (`f`) waits for the lines of CVCNOP, which come before it (fvs.f:305-317): `put_stats!`."
+function hold_stats(f, s)
+    (dbg_any(s) && s.cover !== nothing && s.cover.active) || return f()
+    m = _mrep(s); p = m.out.size; r = f(); b = take!(m.out); write(m.out, view(b, 1:p)); m.e[:stats_text] = b[p+1:end]
+    return r
+end
+put_stats!(s) = (m = _mrep(s); m === nothing || write(m.out, pop!(m.e, :stats_text, UInt8[])); nothing)
+dbg_stats_head!(s) = (dbg_any(s) && dbg(s, "MAIN", 0) && rpt(s, "(' CALLING STATS, CYCLE = ',I2)", 0); nothing)      # fvs.f:315
 # DEBUG in GRINCR and GRADD
 dbg_head(s)::Bool = s !== nothing && (m = _mrep(s); m !== nothing && m.sec !== nothing && (m.sec::DbgSections).head)
 "A line of GRINCR or GRADD that not every cycle writes, in step `k`."

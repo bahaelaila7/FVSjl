@@ -1,0 +1,68 @@
+diff --git a/canada/fire/bc/fmburn.f b/canada/fire/bc/fmburn.f
+index bca8fec..bbb19e5 100644
+--- a/canada/fire/bc/fmburn.f
++++ b/canada/fire/bc/fmburn.f
+@@ -413,7 +413,13 @@ C     TO THE FIRE EFFECTS CALCULATIONS.
+ C----------
+       IF (SCH.GT.-1. .AND. FLAME.GT.-1. .AND. CRBURN.GT.-1.) THEN
+          CFTMP='USER_DEF'
+-         IF (SCH .GT. PBSCOR) BURNYR = IYR
++         IF (SCH .GT. PBSCOR) THEN
++           BURNYR = IYR
++         ELSE
++C           THE FIRE IS TOO WEAK FOR THE POST-BURN SNAG RATES, BUT THE
++C           SPROUTS OF **FMKILL** NEED ITS YEAR.
++           PBURNYR = IYR
++         ENDIF
+          IF (CRBURN .GT. 0) THEN
+            IF (CRBURN .LT. 100.0) THEN
+              FIRTYPE = 2 ! PASSIVE
+@@ -494,7 +500,13 @@ C----------
+ C----------
+ C  FIRE OCCURRED
+ C----------
+-      IF (SCH .GT. PBSCOR) BURNYR = IYR
++      IF (SCH .GT. PBSCOR) THEN
++        BURNYR = IYR
++      ELSE
++C           THE FIRE IS TOO WEAK FOR THE POST-BURN SNAG RATES, BUT THE
++C           SPROUTS OF **FMKILL** NEED ITS YEAR.
++        PBURNYR = IYR
++      ENDIF
+ C----------
+ C  DETERMINE THE TYPE OF FIRE AND THE AMOUNT OF CROWN BURNING
+ C  (IF NOT USER ASSIGNED).
+diff --git a/fire/vbase/fmburn.f b/fire/vbase/fmburn.f
+index 69cc17e..2498735 100644
+--- a/fire/vbase/fmburn.f
++++ b/fire/vbase/fmburn.f
+@@ -411,7 +411,13 @@ C     TO THE FIRE EFFECTS CALCULATIONS.
+ C----------
+       IF (SCH.GT.-1. .AND. FLAME.GT.-1. .AND. CRBURN.GT.-1.) THEN
+          CFTMP='USER_DEF'
+-         IF (SCH .GT. PBSCOR) BURNYR = IYR
++         IF (SCH .GT. PBSCOR) THEN
++           BURNYR = IYR
++         ELSE
++C           THE FIRE IS TOO WEAK FOR THE POST-BURN SNAG RATES, BUT THE
++C           SPROUTS OF **FMKILL** NEED ITS YEAR.
++           PBURNYR = IYR
++         ENDIF
+          IF (CRBURN .GT. 0) THEN
+            IF (CRBURN .LT. 100.0) THEN
+              FIRTYPE = 2 ! PASSIVE
+@@ -475,7 +481,13 @@ C----------
+ C----------
+ C  FIRE OCCURRED
+ C----------
+-      IF (SCH .GT. PBSCOR) BURNYR = IYR
++      IF (SCH .GT. PBSCOR) THEN
++        BURNYR = IYR
++      ELSE
++C           THE FIRE IS TOO WEAK FOR THE POST-BURN SNAG RATES, BUT THE
++C           SPROUTS OF **FMKILL** NEED ITS YEAR.
++        PBURNYR = IYR
++      ENDIF
+ C----------
+ C  DETERMINE THE TYPE OF FIRE AND THE AMOUNT OF CROWN BURNING
+ C  (IF NOT USER ASSIGNED).
