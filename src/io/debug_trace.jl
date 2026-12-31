@@ -20,7 +20,7 @@ mutable struct DbStack
     itodo::Base.RefValue{Int}             # ITODO of morts.f
     saved::Dict{Symbol,Any}               # other SAVEd locals
 end
-DbStack() = DbStack(zeros(UInt8, 255), 0, zeros(Float32, 3001), zeros(Float32, 3), Ref(0), Ref(0), Dict{Symbol,Any}())
+DbStack() = DbStack(zeros(UInt8, 255), 0, zeros(Float32, 6001), zeros(Float32, 3), Ref(0), Ref(0), Dict{Symbol,Any}())
 const _DB_ALLSUB = "\$**SUB"              # ALLSUB (dbinit.f)
 
 _db_ch2(icyc::Int) = 0 <= icyc <= 99 || -9 <= icyc < 0 ? lpad(string(icyc), 2) : "**"      # ch2num.f: I2
@@ -248,7 +248,7 @@ end
 "A stand read from a restart file: WK4 and IIFORTP are not in it (IIFORTP is in AK's, ak/varput.f:45), and it is a new object."
 function dbg_restored!(s)
     dbg_any(s) || return
-    dbg_wk4!(s, _ -> 0f0, 3000); s.variant isa SoutheastAlaska || (dbg_saved(s)[:iifortp] = 0); dbg_cuts_rekey!(s)
+    dbg_wk4!(s, _ -> 0f0, variant_maxtre(s.variant)); s.variant isa SoutheastAlaska || (dbg_saved(s)[:iifortp] = 0); dbg_cuts_rekey!(s)
     fill!(s.trees.stale_dg, 0f0); m = dbg_statics(s); for i in s.trees.n+1:10; delete!(m, _VOL10[i]); delete!(m, _VOL10[i+10]); end
     return
 end

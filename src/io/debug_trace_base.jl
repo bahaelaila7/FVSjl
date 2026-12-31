@@ -10,7 +10,7 @@ dbg_wk4(s)::Union{Nothing,Vector{Float32}} = dbg_any(s) ? (d = _mrep(s).dbstk::D
 "CUTS starts with WK3 = 0; the second call of `cuts!` in a cycle keeps what the first one left."
 function dbg_wk4_cuts!(s)
     k = (objectid(s), dbg_icyc(s)); x = dbg_saved(s); get(x, :wk4_cuts, nothing) == k && return
-    x[:wk4_cuts] = k; dbg_wk4!(s, _ -> 0f0, 3000)
+    x[:wk4_cuts] = k; dbg_wk4!(s, _ -> 0f0, variant_maxtre(s.variant))
     return
 end
 "The stand of a restart file is a new object: what the first call of CUTS in this cycle left is still its own."
