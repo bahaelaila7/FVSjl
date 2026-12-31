@@ -4,7 +4,8 @@ _Last updated 2026-12-31. Method: [DOCTRINE.md](../design/DOCTRINE.md). What is 
 changed: [INTEGRATION_HISTORY.md](INTEGRATION_HISTORY.md)._
 
 **In short.** All 24 variants are ported and equal live FVS in every compared cell of the test fixtures. The main text report
-(`.out`) and the DEBUG trace are ported and compared as well. The full test suite passed on 2026-12-31 on the code of version 0.4.4 (195,813 checks in 417 test files and the tiered suite of all variants, none failed). No variant is certified yet: one last sweep of the FIA (Forest Inventory and Analysis) stands comes first.
+(`.out`) and the DEBUG trace are ported and compared as well. The full test suite passed on 2026-12-31 on the code of version 0.4.4 (195,813 checks in 417 test files and the tiered suite of all variants, none failed). After that run, three arrays were made longer for
+stands of more than 3,000 tree records in ON and BC; the 18 test files of the library interface, DEBUG, restart, ON and BC passed again (44,007 checks). No variant is certified yet: one last sweep of the FIA (Forest Inventory and Analysis) stands comes first.
 
 ## What "certified" means here
 

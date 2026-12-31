@@ -30,7 +30,7 @@ mutable struct ApiCommon
     wk6::Vector{Float32}                 # WK6(MAXTRE), a work array several routines write to by slot; no record's move takes its slot along
 end
 ApiCommon() = ApiCommon(zeros(Int32, API_MXSUM, MAXCYC + 1), Dict{String,Float32}(), Dict{String,Float32}(), String[], Float32[], Float32[], 0f0,
-                        nothing, (0f0, 0f0, 0f0), Float32[], zeros(Float32, MAXTRE))
+                        nothing, (0f0, 0f0, 0f0), Float32[], zeros(Float32, 6000))      # MAXTRE of ON, the longest tree list of all variants
 
 """
     ApiView(state, common; stop = 0, grow = nothing)
