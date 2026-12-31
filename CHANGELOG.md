@@ -130,8 +130,12 @@ The 16 cases in which FVSjl still differed from FVS at the end of the trials are
     lists more dead trees than the record had, and has more snags and carbon from them. In a cycle without a fire FVSjl still has the snags and the carbon of FVS.
   - An FIA species code without its leading zero in a tree file ("19" for 019) is read as the species. FVS reads it as other species; its database readers add the zero (dbstreesin.f:123, dbsstandin.f:736).
 
-- **`AUTOESTB` in BC (climate model):** the number of trees per hectare on the card is converted the wrong way round, so that about 6 times too many trees are added, as in FVS (metric/clim/clin.f:404, 429).
-  Without a number on the card the default is used, which is not affected. It will be corrected in the next version.
+- **Cards of BC and ON whose metric values FVS converts wrongly.** FVSjl still does the same as FVS; the corrections are planned for the next version. Until then these cards do something other than what they say:
+  - `THINHT`: the height limits are converted like diameters. Limits of 10 and 20 m become 1.2 and 2.4 m, so that usually nothing is cut (canada/bc/initre.f and metric/vbase/initre.f, option 35).
+  - `FMORTMLT`: the multiplier on the card is not used; the fire kills the same trees as without the card (metric/fire/base/fmin.f, option 54).
+  - `FIRECALC`: the three surface-to-volume ratios are converted the wrong way round and are about 11 times too high, which gives much too high flames (same file, option 49). Leave these fields empty to use the defaults.
+  - `THINPT`: the target is not converted. It is taken in the units inside FVS: trees or square feet per acre.
+  - `AUTOESTB` (climate model, BC): the number of trees per hectare is converted the wrong way round, so that about 6 times too many trees are added (metric/clim/clin.f:404, 429). Leave the field empty to use the default.
 - **SDI as a target in ON and BC:** `THINSDI`, `SDIMAX` and `THINQFA` do not take an SDI in the unit of the reports (per hectare). FVSjl does the same as FVS.
 - **Runs with several stands:** some values of a later stand can come from the stand before it, as in FVS: the merchantable volume in the first row of `FVS_RD_Sum`, the age (`TreeAge`) and the point number (`ActPt`) of some new trees in the tree tables, and the fuel model
   of a stand without trees, on which its fuels and potential fire depend. Growth and summary are not affected. Run the stand alone to get values that do not depend on other stands.
