@@ -1,6 +1,6 @@
 # Thinning and harvest
 
-[All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry)
+[All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry) · [Metric units in BC and ON](../VARIANTS.md#units-of-the-keyword-cards-in-bc-and-on)
 
 Thinning keywords schedule a **cut** on a given cycle. FVSjl processes them in two passes in each cutting cycle, as in FVS `cuts.f`: first the **modifiers** (`SPECPREF`, `SPLEAVE`/`LEAVESP`, `MINHARV`, `SETPTHIN`, `TCONDMLT`) set the parameters used by the methods, then the **methods** (`THIN*`) remove trees. Same-cycle activities apply in input order.
 

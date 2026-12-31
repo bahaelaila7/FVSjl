@@ -593,20 +593,6 @@ function _oplist_key(v::AbstractVariant, code::Int)
     return d !== nothing && uppercase(variant_code(v)) in d[2] ? (k[1], d[1]) : k
 end
 
-"""
-    parms_to_us!(vals, code or keyword)
-
-metric/base/opfind.f:102-128 and oprdat.f:60: the values of PARMS( ) and of an `.es2` file are metric in BC and ON; they are multiplied
-by 1/X of MCNVRT, the factors with which OPLIST prints the activity. MCDEFECT (215) has the factors of the THINQFA case there
-(metric/base/mcnvrt.f:104); its seventh value is that of the list. SIMFIRE's temperature gets the factor 0.554 without the 32 degrees.
-"""
-function parms_to_us!(vals::Vector{Float32}, code::Integer)
-    x = get(_OPLIST_METRIC_X, code == 215 && length(vals) >= 7 && vals[7] > 1f0 ? -215 : Int(code), nothing); x === nothing && return vals
-    for j in 1:min(length(x), length(vals)); vals[j] *= 1f0 / x[j]; end
-    return vals
-end
-parms_to_us!(vals::Vector{Float32}, kw::AbstractString) = parms_to_us!(vals, _parms_code(kw))
-
 function mr_oplist!(s, lfirst::Bool, iy = _op_iy(s), ncyc::Int = _op_ncyc(s))
     m = _mrep(s); m === nothing && return
     o = m.op; io = m.out; met = _metric_variant(s.variant); b = met ? " " : ""
@@ -651,10 +637,7 @@ function mr_oplist!(s, lfirst::Bool, iy = _op_iy(s), ncyc::Int = _op_ncyc(s))
                 ext = "CMPU"; kw = rpad(get(get(m.e, :ctstv5, Dict{Int,String}()), k, ""), 8); j2 = j1
             end
             p = j1 > 0 ? o.parms[j1:j2] : Float32[]
-            if met && !isempty(p)
-                x = get(_OPLIST_METRIC_X, code == 215 && o.parms[7] > 1f0 ? -215 : code, nothing)       # MCNVRT reads PARMS(7) of the store
-                x === nothing || (p = Float32[p[j] * (j <= length(x) ? x[j] : 1f0) for j in eachindex(p)])
-            end
+            met && for (j, u) in activity_units(code, p); j <= length(p) && (p[j] *= u.list); end
             if lfirst
                 ffmt(io, "(T16,A4,T25,A8,I6,((T41,8F11.4)))", ext, kw, idt, p...)
             else

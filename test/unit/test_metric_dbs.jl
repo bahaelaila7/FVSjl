@@ -7,8 +7,8 @@
 # CUTLIST/ATRTLIST, goldens = the live DBs (bcmet.live.db / onmet.live.db) and the live .out summary rows.
 #
 # Asserted exact against live: table names + column names/types, the inventory .sum row and FVS_Summary_Metric row,
-# the ON Summary_East_Metric being EMPTY (its INSERT names MCuM,SCuM,NCuM,… that its CREATE lacks ⇒ prepare fails,
-# dbssumry.f:185-204), and EVERY inventory-year TreeList/CutList/ATRTList column (per-tree volumes and the Cut/ATRT DG
+# the ON Summary_East_Metric (empty in stock FVS, whose INSERT names MCuM,SCuM,NCuM,… that its CREATE lacks, dbssumry.f:185-204;
+# onmet.live.db is from the repaired reference, docs/patches/metric_dbssumry_east_insert.patch), and EVERY inventory-year TreeList/CutList/ATRTList column (per-tree volumes and the Cut/ATRT DG
 # included — the old ≤3e-5 BC volume residual was ITRUNC rounding, intree.f:517 INT(THT*100+.5), fixed 2026-12-24).
 # The live DBs are identical to fresh strict FVSbc_up / FVSon_up runs (re-checked 2026-12-24).
 using Test, FVSjl, SQLite, DBInterface
@@ -43,11 +43,7 @@ _mrows(db, t, yr) = Dict(r[:TreeIndex] => r for r in
 
                 srows(db) = [collect(values(NamedTuple(x)))[2:end] for x in DBInterface.execute(db,
                              "SELECT * FROM FVS_Summary$sfx WHERE Year = $yr0")]
-                if east
-                    @test isempty(srows(live)) && isempty(srows(jl))            # FVS INSERT/CREATE mismatch ⇒ 0 rows
-                else
-                    @test srows(jl) == srows(live)
-                end
+                @test !isempty(srows(live)) && srows(jl) == srows(live)
 
                 for t in tabs[2:4]
                     L = _mrows(live, t, yr0); J = _mrows(jl, t, yr0)

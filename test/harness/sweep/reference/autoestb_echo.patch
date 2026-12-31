@@ -1,0 +1,9 @@
+--- a/metric/clim/clin.f
++++ b/metric/clim/clin.f
+@@ -434,5 +434,5 @@
+   425       FORMAT (/A8,'   DATE/CYCLE=',I5,' TURN ON AUTOMATIC',
+      >      ' ESTABLISHMENT IN THE CLIMATE MODEL. STOCKING THRESHOLD= ',
+-     >      F6.2,' PERCENT'/T12,'BASE NUMBER OF TREES/HA TO ADD ',F6.2,
++     >      F6.2,' PERCENT'/T12,'BASE NUMBER OF TREES/HA TO ADD ',F8.2,
+      >      'MAXIMUM NUMBER OF SPECIES TO ADD =',I3)
+         ENDIF

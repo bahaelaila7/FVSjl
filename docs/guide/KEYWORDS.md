@@ -88,6 +88,7 @@ Most entries have the same structure: what the keyword does, its **parameters**,
   `-2` the second [species group](keywords/run-setup.md#species-groups). The codes of each variant are on its [page](../variants/).
 - Rarely used keywords are listed in tables, with one row for each.
 - The keywords are the same in all 24 variants. A few have no effect in some variants; this is stated in the entry.
+- The units in the entries are those of the US variants. BC and ON use metric units: see [Units of the keyword cards in BC and ON](VARIANTS.md#units-of-the-keyword-cards-in-bc-and-on).
 
 The variant is not a keyword. It is specified when the run is started: `--variant IE`, or `variant: IE` in a YAML file.
 

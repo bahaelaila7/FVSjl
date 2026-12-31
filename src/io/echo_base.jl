@@ -34,7 +34,7 @@ function _kdmp!(s)
     if _metric_variant(s.variant)                                        # these options convert into PRMS or their own variables
         kw = strip(rec.name)
         i = kw in ("THINSDI", "THINPT", "THINCC", "THINRDSL", "THINRDEN") ? (2, 5, 6) : kw == "THINQFA" && s.variant isa Ontario ? (2, 3, 6) : kw == "MORTMSB" ? (1, 4, 5) :
-            kw == "TREESZCP" ? (2, 5) : kw == "CWEQN" ? (2,) : kw in ("TREEDATA", "DATASCRN") ? (1, 2, 3, 4) : ()
+            kw == "TREESZCP" ? (2, 5) : kw == "SETSITE" ? (3, 5, 7) : kw == "CWEQN" ? (2,) : kw in ("TREEDATA", "DATASCRN") ? (1, 2, 3, 4) : ()
         for k in i; v[k] = raw[k]; end
     end
     rpt(s, "(/,' CARD NUM =',I5,'; KEYWORD FIELD = ''',A8,''''/'      PARAMETERS ARE:',12F14.12,/'      COL 11 TO 130 =''',12A10,'''')",
@@ -84,7 +84,7 @@ _is(c::EchoCard, k::Int) = Int(_ifx(c.a[k]))
 _kl(c::EchoCard, k::Int) = _kl(c.s, c.rec, k, _is(c, k))
 _new!(c::EchoCard, code::Int, prms) = op_new!(c.s, c.idt, code, prms)
 
-# common/METRIC.F77: the metric INITREs convert ARRAY on entry (_ON_KW_METRIC) and back for the WRITE.
+# common/METRIC.F77: the metric INITREs convert ARRAY on entry (METRIC_CARDS) and back for the WRITE.
 _met(c::EchoCard) = _metric_variant(c.s.variant)
 _on(c::EchoCard) = c.s.variant isa Ontario
 _xcm(c, x) = _met(c) ? Float32(x) * 2.54f0 : Float32(x)                  # INtoCM
@@ -578,12 +578,12 @@ _ech!("MORTMSB") do c                                                    # opt 1
 end
 _ech!("SETSITE") do c                                                    # opt 138
     a = c.a; is = _is(c, 4)
-    h = c.p[2] ? Float32(get(_mrep(c.s).e, :setsite_kodtyp, _ifx(a[2]))) : a[2]
+    h = c.p[2] ? Float32(get(_mrep(c.s).e, :setsite_kodtyp, _ifx(a[2]))) : a[2]; w = _mrep(c.s).e[:raw]      # printed as read
     c(13830, c.kw, c.idt)
     h != 0f0 && c(13832, _ifx(h))
-    a[3] != 0f0 && c(13836, a[3])
-    a[5] != 0f0 && (c(13833, _kl(c, 4), is, a[5]); c(a[6] == 0f0 ? 13834 : 13835))
-    a[7] != 0f0 && c(13837, a[7])
+    a[3] != 0f0 && c(13836, w[3])
+    a[5] != 0f0 && (c(13833, _kl(c, 4), is, w[5]); c(a[6] == 0f0 ? 13834 : 13835))
+    a[7] != 0f0 && c(13837, w[7])
     _new!(c, 120, (h, a[3], a[4], a[5], a[6], a[7]))
 end
 _ech!("SDICALC") do c                                                    # opt 140

@@ -1,0 +1,37 @@
+--- a/metric/fire/base/fmin.f
++++ b/metric/fire/base/fmin.f
+@@ -2345,15 +2345,15 @@
+ 
+       IF (LNOTBK(2)) PRMS(1) = MAX(0,MIN(2,INT(ARRAY(2))))
+       IF (LNOTBK(3)) PRMS(2) = MAX(0,MIN(2,INT(ARRAY(3))))
+-      IF (LNOTBK(4)) PRMS(3) = MAX(0.0,ARRAY(4)) / FTtoM
+-      IF (LNOTBK(5)) PRMS(4) = MAX(0.0,ARRAY(5)) / FTtoM
+-      IF (LNOTBK(6)) PRMS(5) = MAX(0.0,ARRAY(6)) / FTtoM
++      IF (LNOTBK(4)) PRMS(3) = MAX(0.0,ARRAY(4)) / MtoFT
++      IF (LNOTBK(5)) PRMS(4) = MAX(0.0,ARRAY(5)) / MtoFT
++      IF (LNOTBK(6)) PRMS(5) = MAX(0.0,ARRAY(6)) / MtoFT
+       IF (LNOTBK(7)) PRMS(6) = MAX(0.0,ARRAY(7)) * KGtoLB/M3toFT3
+       IF (LNOTBK(8)) PRMS(7) = MAX(0.0,ARRAY(8)) * KGtoLB/M3toFT3
+       IF (LNOTBK(9)) PRMS(8) = MAX(0.0,ARRAY(9)) * KJtoBTU/KGtoLB
+ C
+       IF(LKECHO)WRITE(JOSTND,4910) KEYWRD,IDT,INT(PRMS(1)),INT(PRMS(2)),
+-     >  PRMS(3)/MtoFT, PRMS(4)/MtoFT, PRMS(5)/MtoFT,
++     >  PRMS(3)*MtoFT, PRMS(4)*MtoFT, PRMS(5)*MtoFT,
+      >  PRMS(6)*(LBtoKG/FT3toM3), PRMS(7)*(LBtoKG/FT3toM3),
+      >  PRMS(8)/(BTUtoKJ/LBtoKG)
+ 
+--- a/metric/base/mcnvrt.f
++++ b/metric/base/mcnvrt.f
+@@ -412,9 +412,9 @@
+       GO TO 61
+ 
+  5849 CONTINUE                    ! FIRECALC 2549
+-      X(3)  = FTtoM
+-      X(4)  = FTtoM
+-      X(5)  = FTtoM
++      X(3)  = MtoFT
++      X(4)  = MtoFT
++      X(5)  = MtoFT
+       X(6)  = LBtoKG/FT3toM3
+       X(7)  = LBtoKG/FT3toM3
+       X(8)  = BTUtoKJ/LBtoKG

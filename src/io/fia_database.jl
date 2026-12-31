@@ -641,7 +641,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         si = _fia_f32(d, "SITE_INDEX", 0f0)
         # BC/ON (both link metric/vdbsqlite/dbsstandin.f:419-422): RSTANDDATA(35)=SITE_INDEX*MtoFt — the DB site index
         # is metres and is converted BEFORE the ≤7 Dunning test; SITEAR is then feet throughout (the SITECODE path is
-        # converted in initre — _ON_KW_METRIC "SITECODE").
+        # converted in initre — METRIC_CARDS "SITECODE").
         (s.variant isa Ontario || s.variant isa BritishColumbia) && (si *= 3.28084f0)
         if si > 7f0                                # a real site index in feet
             if p.site_species >= 1                 # ISISP, a SITECODE card's or GRINIT's included (:776)

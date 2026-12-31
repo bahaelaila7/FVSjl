@@ -1,0 +1,37 @@
+--- a/rd/rdin.f
++++ b/rd/rdin.f
+@@ -1515,13 +1515,19 @@
+       PRMS(2) = ROWMIN
+ 
+       IF (LNOTBK(2)) PRMS(1) = ARRAY(2)
+-      IF (LNOTBK(3)) PRMS(2) = ARRAY(3)
++      IF (LNOTBK(3)) THEN
++        PRMS(2) = ARRAY(3)
++        IF (LMTRIC) PRMS(2) = ARRAY(3) / HAtoACR
++      ENDIF
+       CALL OPNEW (KODE,IDT,MYACT(3),2,PRMS)
+       IF (KODE .GT. 0) GOTO 90
+ 
+ C.... OUTPUT FOR WINDTHR KEYWORD
+ 
+-      IF(LKECHO)WRITE(JOSTND,1401) KEYWRD, IDT,PRMS(1),PRMS(2)
++      IF (LKECHO .AND. LMTRIC) WRITE(JOSTND,1401) KEYWRD, IDT,PRMS(1),
++     &       PRMS(2) / ACRtoHA
++      IF (LKECHO .AND. .NOT. LMTRIC)
++     &       WRITE(JOSTND,1401) KEYWRD, IDT,PRMS(1),PRMS(2)
+  1401 FORMAT(/A8,'   WINDTHROW EVENT TO BE ATTEMPTED IN DATE/CYCLE=',
+      &       I4, ';   PROPORTION TO WINDTHROW =', F4.2,
+      &       /T12, 'MINIMUM ELIGIBLE STEMS FOR EVENT =', F7.0)
+--- a/metric/base/mcnvrt.f
++++ b/metric/base/mcnvrt.f
+@@ -309,8 +309,8 @@
+       X(2) = INtoCM
+       GO TO 61
+ 
+- 5714 CONTINUE   ! windthr  << may not be metric in RDIN
+-      X(3) = HAtoACR
++ 5714 CONTINUE   ! windthr
++      X(2) = HAtoACR
+       GO TO 61
+ 
+  5715 CONTINUE   ! bbtype1

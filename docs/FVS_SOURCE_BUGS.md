@@ -2427,7 +2427,7 @@ Every extension keyword was read by live FVS and by FVSjl with blank, normal and
 Live stops:
 
 - metric/fire/base/fmin.f:2551 (FORMAT 5410): a comma is missing after `F10.2`. FMORTMLT in BC and ON stops at the first card that is echoed.
-- metric/clim/clin.f:435 (FORMAT 425): the same after `F6.2`. AUTOESTB with a date in the CLIMATE block stops BC. FVSjl writes the line as the format was meant.
+- metric/clim/clin.f:435 (FORMAT 425): the same after `F6.2`. AUTOESTB with a date in the CLIMATE block stops BC. FVSjl writes the line as the format was meant. The number of trees is written as F8.2, because the corrected number per hectare (metric_autoestb_units.patch) does not fit in F6.2.
 - rd/rdin.f:267: at the end of the file ERRGRO(.FALSE.,2) returns instead of ending the run, the return code is not tested, and the reader reads on for ever. A RDIN block
   without END hangs the program and fills the disk. The other readers return. FVSjl ends the run with FVS02.
 
@@ -3498,7 +3498,7 @@ live FVS removes nothing; corrected, 418 trees as with one card. Tests: test_thi
 
 The keywords of BC are in metric units. `THINQFA` converts its diameters and prints its target as `TARGET TPH=` (trees per hectare; the comment above says the same) or `TARGET BA=`, but stores the number as it is. CUTS reads it as trees or
 square feet per acre. A target of 150 trees per hectare leaves 150 trees per acre, 371 per hectare; a target of 20 m2 per hectare leaves 4.6. The same keyword in ON converts the target (metric/vbase/initre.f, option 141), and so do
-the other thinning keywords of BC that have a number of trees or a basal area (`THINBTA`, `THINATA`, `THINBBA`, `THINABA`, `THINDBH`, `THINHT`, `THINRDEN`). Correction: the conversion of ON.
+the other thinning keywords of BC that have a number of trees or a basal area (`THINBTA`, `THINATA`, `THINBBA`, `THINABA`, `THINDBH`, `THINHT`). Correction: the conversion of ON.
 
 **Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: `THINQFA` in BC with a target in trees or basal area. Correction for FVS: [bc_thinqfa_target_units.patch](patches/bc_thinqfa_target_units.patch).
 Tests: test_report (bc_kw_qf2, bc_kw_wqf3). Not changed: an SDI as target. `THINSDI` and `SDIMAX` do not convert an SDI in ON and BC, the reports print it per hectare, and `THINQFA` in ON divides it by 0.4047 where the
@@ -3685,6 +3685,144 @@ Measured in CI and KT (CI-43-10, KT-43-21), with one stop at stop point 6: canop
 Correction: `CALL CVGO (LCVATV)` behind label 97.
 
 **Divergence from stock FVS:** the canopy cover rows of a cycle with a stop at stop point 6. FVSjl never had the fault. Correction for FVS: [cover_after_stop_point_6.patch](patches/cover_after_stop_point_6.patch).
+
+## Cards of BC and ON whose metric values are converted wrongly (2026-12-31, repaired in 0.4.4)
+
+The keyword cards of BC and ON are in metric units (canada/bc/initre.f, metric/vbase/initre.f, metric/fire/base/fmin.f, metric/clim/clin.f). The reader of each card converts its fields to the units of the model. All
+223 fields with a unit were compared with the source; 16 of them on eight cards are converted wrongly or not at all, and the unit of 9 is not clear (last paragraph). Each of the 16 is described below. FVSjl has the units
+of all cards in one table (src/engine/metric_cards.jl), which the cards, `PARMS( )`, the list of activities and restart files share. Tests: test/unit/test_metric_cards.jl, test/integration/test_metric_cards.jl, whose
+goldens are those of FVS with the patches named below.
+
+### canada/bc/initre.f:1317, metric/vbase/initre.f:1287 — THINHT converts its heights like diameters (BC, ON)
+
+Fields 2 and 3 are heights: CUTS compares them with `HT` in feet, and the card is echoed as `HEIGHT`. They are multiplied by `CMtoIN` (0.3937) and not by `MtoFT` (3.2808), so that 10 and 20 m become 3.9 and 7.9 feet, which is 1.2 and 2.4 m.
+
+- Independent evidence: the height limits of `THINBTA`, `THINATA`, `THINBBA` and `THINABA` in the same files are multiplied by `MtoFT`; so are those of `HTGSTOP` and `TOPKILL`. `THINDBH`, whose lines are otherwise the same, has diameters in these fields.
+- Best argument for the present code: the fields could be meant in another unit. No unit gives sense to the factor: a height in centimetres would need 0.0328.
+- Run: the card without a class of diameters and `THINATA` with the same height class must cut the same trees. In live FVS `THINHT` cuts nothing or small trees only; corrected, the tables agree in BC, and in ON to 6 parts in 10,000 (the trees are taken in another order).
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: `THINHT` in BC and ON. Correction for FVS: [metric_thinht_heights.patch](patches/metric_thinht_heights.patch).
+
+### vbase/cuts.f:781 — the target of THINPT is taken per acre (BC, ON)
+
+`THINPT` thins points to a target in the attribute that `SETPTHIN` names. For trees and basal area the target goes to CUTS as it is on the card. There it is compared with sums per acre: a target of 300 trees per hectare
+leaves 741, a target of 12 m2 per hectare leaves 2.75. The limits of the diameter class in fields 5 and 6 of the same card are converted.
+
+- Independent evidence: the target of every other thinning card with trees or basal area is converted (`THINBTA`, `THINATA`, `THINBBA`, `THINABA`, `THINDBH`, `THINHT`, and `THINQFA` in ON); the echo and the summary of the cut are per hectare.
+- Best argument for the present code: the reader cannot know the unit, because the attribute is on another card. That explains the omission; it does not make the number an American one. The attribute is known in CUTS, and the correction is there.
+- Run: for the stand as a whole (`SETPTHIN` with point 0), `THINPT` with 300 trees per hectare must leave what `THINBTA` with 300 leaves, and with 12 m2 what `THINBBA` with 12 leaves. After the correction all tables agree.
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: `THINPT` in BC and ON with a target in trees or basal area. Correction for FVS: [metric_thinpt_target.patch](patches/metric_thinpt_target.patch).
+
+### canada/bc/initre.f:5641, metric/vbase/initre.f:5728 — SETSITE does not convert its values (BC, ON)
+
+Fields 3 (maximum basal area), 5 (site index) and 7 (maximum stand density index) are stored as they are. 25 m2 per hectare act as 25 square feet per acre (5.7 m2), 15 m as 15 feet, and an index of 700 per hectare as 1,730.
+
+- Independent evidence: `BAMAX`, `SITECODE` and `SDIMAX` set the same three variables, and their readers convert the same values from m2 per hectare, metres and per hectare. 
+- Best argument for the present code: US units could be intended, because the values are parameters of an activity and go through the same arrays as `PARMS( )` expressions, in which a user can compute with values of the model. This does
+  not hold: the other dated cards (the thinning cards, `MINHARV`, `FIXMORT`, `PLANT`) store their parameters in the same arrays and convert them, and
+  metric/base/opfind.f converts the values of `PARMS( )` from metric units. A test shows it as well: `SETSITE` with the values that a stand already has, per hectare, changes the stand in live FVS; corrected, it changes nothing.
+- Run: `SETSITE` with 25 m2 per hectare leaves no trees in BC and 728 trees per hectare in ON; corrected, the tables are those of `BAMAX` with 25. The same holds in BC for the index and `SDIMAX`.
+
+A percentage in field 5 (field 6 above 0) has no unit and is not converted.
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: `SETSITE` in BC and ON with fields 3, 5 or 7. Correction for FVS: [metric_setsite_units.patch](patches/metric_setsite_units.patch).
+
+### metric/fire/base/fmin.f:2345 — FIRECALC converts surface to volume ratios the wrong way (BC, ON)
+
+A ratio per metre has to be divided by `MtoFT`; the reader divides by `FTtoM`, which multiplies it by 3.28. The ratios are 10.8 times too high. The echo has the same fault, so that it prints the number of the card.
+
+- Independent evidence: `DEFULMOD` in the same file divides the same ratios by `MtoFT`. The defaults of the model are 2,000, 1,800 and 1,500 per foot; 6,561.68, 5,905.51 and 4,921.26 per metre are the same values, and only with the correction do they give the fire of the card with empty fields.
+- Best argument for the present code: none was found; the unit cannot be centimetres or feet, because no factor of 10.8 connects them.
+- Run: with these defaults on the card the flames in BC are 11.3 m high, without them 1.26 m; in ON 3.65 and 1.36 m. Corrected, the results agree to 1 part in 10,000 (the constants are rounded).
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: `FIRECALC` in BC and ON with fields 4 to 6. Correction for FVS: [metric_firecalc_sav.patch](patches/metric_firecalc_sav.patch).
+
+### metric/fire/base/fmin.f:2532 — FMORTMLT does not use its multiplier, and its limits only if they are blank (BC, ON)
+
+The multiplier of the card is replaced by 1 (`PRMS(1) = 1.0`), and `IF(.NOT.LNOTBK(4))` takes the diameter limits when the fields are empty instead of when they are given.
+
+- Independent evidence: fire/base/fmin.f, the US version of the same option, stores the multiplier of the card and its limits, and replaces only an empty limit (by 0 and 999); the card has no other purpose than the multiplier, and the echo prints the values of the card.
+- Best argument for the present code: the author could have switched the card off. Then it would not store an activity, which the report lists as done, with a multiplier of 1.
+- Run: after a fire BC has 642 trees per hectare without the card and with any multiplier. Corrected: 1,040 with 0.5 and 1,381 with 0. ON: 1,801, 2,841 and 3,797. `PARMS( )`, which does not pass the reader, already gave these values in live FVS.
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: `FMORTMLT` in BC and ON. Correction for FVS: [metric_fmortmlt_fields.patch](patches/metric_fmortmlt_fields.patch).
+
+### metric/clim/clin.f:404, 429, metric/clim/clauestb.f:201 — trees per hectare of AUTOESTB, and its column in the climate report (BC)
+
+The number of trees is divided by `ACRtoHA` (0.4047) and not by `HAtoACR` (2.471): 6.1 times too many trees are added. The echo multiplies by `ACRtoHA` and so prints the number of the card. Its field, F6.2, is too narrow for a corrected number of 1,000 or more, thus also for the default; the correction makes it F8.2. The column of the report on climate
+effects, whose heading in the metric version is per hectare, prints the number per acre.
+
+- Independent evidence: `PLANT` and `NATURAL` (metric/strp/esin.f) divide trees per hectare by `HAtoACR`. The default of the model is 500 trees per acre (clim/base/clinit.f:40), which are 1,235 per hectare; on the card this number acts as 7,540 per hectare.
+- Best argument for the present code: none was found; reader and echo cancel each other, so that the fault cannot be seen in the report.
+- Run: with 988.42 trees per hectare, which are 400 per acre, BC has 3,204 trees per hectare in 2027, corrected 1,742. The column shows 60.6 per acre; corrected 149.7 per hectare.
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: `AUTOESTB` in BC with field 3, and the last column of the report on climate effects. Corrections for FVS: [metric_autoestb_units.patch](patches/metric_autoestb_units.patch), [clauestb_tph.patch](patches/clauestb_tph.patch).
+
+### rd/rdin.f:1515 — WINDTHR takes its smallest number of stems per acre (BC)
+
+The smallest number of stems that must be able to fall is compared with a sum per acre (rd/rdowin.f). The reader of the root disease model converts the areas, distances and diameters of its cards if `LMTRIC` is set, but not this number.
+
+- Independent evidence: in the same file `RRINIT` divides its trees per hectare by `HAtoACR` (:672) and the `BBTYPE` cards their smallest density (:1587, :1714, :1810), which is the same kind of threshold for the same kind of event.
+- Best argument for the present code: the field could be meant as a number in the whole stand. Then the program would have to use the area of the stand, which it does not.
+- Run: with a windthrow of up to 19.8 stems per hectare possible, live FVS lets no tree fall from a limit of 8 on; corrected, from 20 on.
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: `WINDTHR` in BC. Correction for FVS: [metric_rdin_windthr.patch](patches/metric_rdin_windthr.patch).
+
+### rd/rdin.f:2523 — DNSCALC converts an exponent (BC)
+
+Field 4 is the slope of Reineke's line, an exponent without a unit. The reader divides it by 2.471 and by 0.3937, which multiplies it by 1.028.
+
+- Independent evidence: the reader accepts values from -2.5 to -0.5, the range of an exponent, and the formula (rd/rdcsd.f:300) is the same in all variants and works with inches and acres; the echo names the value `SLOPE OF SDI FUNCTION`.
+- Best argument for the present code: the unit of the index itself is converted elsewhere by the same two factors. They belong to the index, not to its exponent.
+- Run: the default written on the card must give what the empty field gives. In live FVS the outbreak of `BBTYPE1` starts up to an index of 605 with the empty field and of 585 with -1.605; corrected, 605 with both.
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: `DNSCALC` in BC with field 4. Correction for FVS: [metric_rdin_dnscalc.patch](patches/metric_rdin_dnscalc.patch).
+
+### metric/base/mcnvrt.f, opfind.f, oplist.f — values in PARMS( ) and in the list of activities (BC, ON)
+
+An activity can have its values as `PARMS( )` instead of in fields. MCNVRT has the factors for both ways: OPFIND converts the values of `PARMS( )` with them, and OPLIST prints the values of all activities with them. The same number on the card and in `PARMS( )` must give
+the same result. Of 46 pairs in BC and 44 in ON, 10 in each variant did not. Four faults:
+
+1. MCNVRT finds the card by its option number, modulo 1000, in a list that ends at 115 (a computed `GO TO`). `THINMIST` (122), `THINRDEN` (124), `THINPT` (129), `THINRDSL` (136) and `THINQFA` (141) are above it and are not converted. The lines
+   written for `THINQFA`, whose comment names it, stand at option 41, which is `MCDEFECT`: its first and fourth proportion of defect in `PARMS( )` were multiplied by 0.394 and the fifth by 2.47, and so was the number of the species.
+2. `THINSDI` and `THINCC` have the factor of the diameters on fields 4 and 5 instead of 5 and 6.
+3. OPFIND and OPLIST pass the first parameters of the whole store, not those of the activity, so that the units of `THINQFA` (trees or basal area) and of `SETSITE` (metres or percent) depended on another activity ([metric_mcnvrt_parameters.patch](patches/metric_mcnvrt_parameters.patch)).
+4. `DEFULMOD` has factors for four of its thirteen values ([metric_mcnvrt_defulmod.patch](patches/metric_mcnvrt_defulmod.patch)), and the temperature of `SIMFIRE` is multiplied by 1/0.554 without adding 32, so that 20 degrees Celsius act as 36 degrees Fahrenheit
+   ([metric_simfire_parms_temperature.patch](patches/metric_simfire_parms_temperature.patch); the list prints it without the 32 as well, and FVS says there that this is only close).
+
+- Independent evidence: the reader of each card, in the same variant, converts the same values; and the entries of the other cards in MCNVRT agree with their readers.
+- Best argument for the present code: `PARMS( )` could be meant in US units. MCNVRT, which exists only in the metric versions and is called for this purpose, and the 36 pairs that are right say the opposite.
+- Runs: after the corrections all pairs agree, except `THINQFA` in BC with a class limit of exactly 10 cm, where the rounding of the constant decides on which side of the limit a tree lies. `MCDEFECT` with 0.5 in ON: 198 m3 per hectare in 1999 without the card, 189 with it, 191 with `PARMS( )`;
+  corrected, `PARMS( )` gives 189 as well, and the card does not change. BC has no merchantable volume that a defect could reduce; there only the list of activities changes. `SIMFIRE` with -10 degrees gives the fire of the card.
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed in BC and ON: `PARMS( )` of `THINRDEN`, `THINRDSL`, `THINPT`, `THINQFA`, `THINSDI`, `THINCC`, `THINMIST`, `MCDEFECT`, `SIMFIRE`, `DEFULMOD` and of the cards above, and the values of these cards in the list of activities. Correction for the first two faults:
+[metric_mcnvrt_options.patch](patches/metric_mcnvrt_options.patch).
+
+### Units that are not clear, not changed
+
+A stand density index as a target (`THINSDI`, `THINPT`, `THINQFA`) is read per acre, while `SDIMAX` and the reports are per hectare; `THINQFA` in ON divides it by 0.4047, which is wrong for either unit. A relative density (`THINPT`, `THINRDEN`, `THINRDSL`) is converted
+like a basal area by two cards and not by the third. The coefficients of `CFVOLEQU` and `BFVOLEQU` in ON are used with inches and feet, although the echo says cubic metres. The canopy base height of `CANCALC` is not converted, and its echo names no unit. FVSjl does what FVS does.
+
+## metric/vdbsqlite/dbssumry.f:184 — FVS_Summary_East_Metric is always empty (ON; 2026-12-31, repaired in 0.4.4)
+
+The command that writes a row names the columns `MCuM, SCuM, NCuM, RMCuM, RSCuM, RNCuM`; the table is created a few lines above with `TCuM, MCuM, CCuM, RTCuM, RMCuM, RCCuM`. SQLite refuses the command, and FVS goes on without a message. The table had no row in 6 of 6 runs.
+
+- Independent evidence: the CREATE command in the same routine, and the command for `FVS_Summary_Metric` a few lines below, which names the columns of its own table.
+- Best argument for the present code: none; a table that is created and can never be filled has no purpose.
+- Run: corrected, the table has a row for each row of the `.sum` file, with the same values.
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: `FVS_Summary_East_Metric` in ON has rows. Correction for FVS: [metric_dbssumry_east_insert.patch](patches/metric_dbssumry_east_insert.patch).
+
+## metric/dbsqlite/dbsclsum.f:109 — FVS_Climate_Metric is always empty (BC; 2026-12-31, repaired in 0.4.4)
+
+The rows go to `FVS_Climate`, a table that the metric version does not create, and the list of columns lacks the last one, for which there is a value, and its closing bracket. SQLite refuses the command, and the output of the table is switched off for the run.
+
+- Independent evidence: the CREATE command of the same routine (`FVS_Climate_Metric` with `AutoEstbTPH`), and dbsqlite/dbsclsum.f, the US version, whose command names its own table and all of its columns.
+- Best argument for the present code: none; as above.
+- Run: 33 rows instead of 0.
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: `FVS_Climate_Metric` in BC has rows. Correction for FVS: [dbsclsum_metric_insert.patch](patches/dbsclsum_metric_insert.patch).
 
 ## Patches without a section of their own
 

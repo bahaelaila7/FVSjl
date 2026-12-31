@@ -1,0 +1,15 @@
+--- a/metric/dbsqlite/dbsclsum.f
++++ b/metric/dbsqlite/dbsclsum.f
+@@ -109,10 +109,10 @@
+         ENDIF
+       ENDDO
+ 
+-      WRITE(SQLStmtStr,*)'INSERT INTO FVS_Climate (CaseID,'//
++      WRITE(SQLStmtStr,*)'INSERT INTO FVS_Climate_Metric (CaseID,'//
+      -   'StandID,Year,SpeciesFVS,SpeciesPLANTS,SpeciesFIA,'//
+      -   'Viability,BA,TPH,ViabMort,'//
+-     -   'dClimMort,GrowthMult,SiteMult,MxDenMult '//
++     -   'dClimMort,GrowthMult,SiteMult,MxDenMult,AutoEstbTPH) '//
+      -   'VALUES(''',CASEID,''',''',TRIM(CNPLT),''',',IYR,',',
+      -   '''',TRIM(CSP1),''',',
+      -   '''',TRIM(CSP2),''',',

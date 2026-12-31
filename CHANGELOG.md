@@ -25,6 +25,24 @@ numbers are from FVS with and without the correction: for ON and BC in projectio
 - **CS, LS, PN and WC: small differences in a minority of the stands.** The basal area changed in 10 of 175 stands in CS, 6 of 178 in LS, 17 of 162 in PN and 16 of 151 in WC, mostly by less than 5 percent; the
   largest changes are 4, 14, 13 and 10 percent. In OP no basal area or volume changed.
 
+### Eight cards of BC and ON give other results
+
+FVS converts the metric values of these cards wrongly or not at all; FVSjl did the same until 0.4.3. **Runs of BC and ON with one of these cards give other results from this version on, and other results than FVS.**
+Remove any factor that you put on these cards to make up for the fault.
+
+- `THINHT`: the height limits are heights. Limits of 10 and 20 m acted as 1.2 and 2.4 m, so that usually nothing was cut.
+- `THINPT` with a target in trees or basal area: the target is per hectare. 300 trees left 741.
+- `SETSITE`: the maximum basal area (m2 per hectare), the site index (m) and the maximum SDI (per hectare) act like those of `BAMAX`, `SITECODE` and `SDIMAX`. A maximum of 25 m2 acted as 5.7.
+- `FIRECALC`: the three surface to volume ratios are per metre. They were about 11 times too high, which gave much too high flames.
+- `FMORTMLT`: the multiplier and the diameter limits of the card are used. The fire killed the same trees as without the card.
+- `AUTOESTB` (climate model, BC): the number of trees is per hectare. About 6 times too many trees were added.
+- `WINDTHR` (root disease, BC): the smallest number of stems is per hectare. It was read per acre, so that some windthrows did not take place.
+- `DNSCALC` (root disease, BC): the exponent in field 4 is used as it is. It was multiplied by 1.028.
+- `PARMS( )`: the values have the units of the card. This changes `PARMS( )` of the cards above and of `THINSDI`, `THINCC`, `THINRDEN`, `THINRDSL`, `THINQFA`, `THINMIST`, `SIMFIRE` (temperature), `DEFULMOD` and `MCDEFECT`. The list of
+  activities in the main report shows the values of these cards in the same units.
+
+The tables `FVS_Summary_East_Metric` (ON) and `FVS_Climate_Metric` (BC), which were always empty, have their rows, and the number of established trees in the climate report of BC is per hectare.
+
 ### Changes that can affect results
 
 - **CI:** the fuel conditions of 43 habitat types are assigned as in FVS.
@@ -120,7 +138,7 @@ numbers are from FVS with and without the correction: for ON and BC in projectio
 The 16 cases in which FVSjl still differed from FVS at the end of the trials are settled: the [table](docs/testing/FINAL_SWEEP.md#the-16-open-cases-of-the-trials) names the program that had the fault.
 
 - **`PARMS` with fewer values than the keyword has fields:** FVS takes the missing values from what an earlier activity left in memory, so that its result depends on the other keywords. FVSjl takes 0. Give all
-  values.
+  values. In BC and ON this includes the seventh value of `THINQFA`, which says what the target is.
 - **Logs wider than 120 inches (CS, LS, NE, SN):** FVS reads behind the end of its Scribner table and stops or prints arbitrary board feet. FVSjl uses the last entry of the table.
 - **`TALLYONE` and `TALLYTWO` with a disturbance year far outside the projection:** the activity summary of FVS shows a value from outside its table of years.
 - **Known differences:** FVSjl does not copy the limits of FVS where the input can be used:
@@ -130,17 +148,8 @@ The 16 cases in which FVSjl still differed from FVS at the end of the trials are
     lists more dead trees than the record had, and has more snags and carbon from them. In a cycle without a fire FVSjl still has the snags and the carbon of FVS.
   - An FIA species code without its leading zero in a tree file ("19" for 019) is read as the species. FVS reads it as other species; its database readers add the zero (dbstreesin.f:123, dbsstandin.f:736).
 
-- **Cards of BC and ON whose metric values FVS converts wrongly.** FVSjl still does the same as FVS; the corrections are planned for the next version. Until then these cards do something other than what they say:
-  - `THINHT`: the height limits are converted like diameters. Limits of 10 and 20 m become 1.2 and 2.4 m, so that usually nothing is cut (canada/bc/initre.f and metric/vbase/initre.f, option 35).
-  - `FMORTMLT`: the multiplier on the card is not used; the fire kills the same trees as without the card (metric/fire/base/fmin.f, option 54).
-  - `FIRECALC`: the three surface-to-volume ratios are converted the wrong way round and are about 11 times too high, which gives much too high flames (same file, option 49). Leave these fields empty to use the defaults.
-  - `SETSITE`: the maximum basal area, the site index and the maximum SDI are not converted. A maximum of 25 m2/ha acts like 5.7 and can remove most of a stand. `BAMAX`, `SITECODE` and `SDIMAX` are converted rightly.
-  - `WINDTHR` and field 4 of `DNSCALC` (root disease, BC): the smallest number of stems is taken per acre, and the exponent is multiplied by 1.028.
-  - The same fields inside `PARMS( )`, and some fields of other thinning and fire cards there, are not converted either.
-  - `THINPT`: the target is not converted. It is taken in the units inside FVS: trees or square feet per acre.
-  - `AUTOESTB` (climate model, BC): the number of trees per hectare is converted the wrong way round, so that about 6 times too many trees are added (metric/clim/clin.f:404, 429). Leave the field empty to use the default.
-- **`FVS_Summary_East_Metric` in ON is always empty,** as in FVS, whose command names columns that the table does not have. Use the `.sum` file or the summary of the web app.
-- **SDI as a target in ON and BC:** `THINSDI`, `SDIMAX` and `THINQFA` do not take an SDI in the unit of the reports (per hectare). FVSjl does the same as FVS.
+- **SDI and relative density as a target in ON and BC:** `THINSDI`, `THINPT` and `THINQFA` do not take an SDI in the unit of the reports (per hectare), and `THINPT` does not take a relative density in the unit of `THINRDEN`. FVSjl does the
+  same as FVS, because it is not clear which unit is meant. The [guide](docs/guide/VARIANTS.md#units-of-the-keyword-cards-in-bc-and-on) says how the numbers are read.
 - **Runs with several stands:** some values of a later stand can come from the stand before it, as in FVS: the merchantable volume in the first row of `FVS_RD_Sum`, the age (`TreeAge`) and the point number (`ActPt`) of some new trees in the tree tables, and the fuel model
   of a stand without trees, on which its fuels and potential fire depend. Growth and summary are not affected. Run the stand alone to get values that do not depend on other stands.
 - **Sprouts close to the maximum height of their species:** the diameter that belongs to the height becomes impossibly large, as in FVS, because the height curve ends there. It needs a very high site index.
@@ -172,6 +181,8 @@ intention is not clear is still the same as in FVS.
 - **Event Monitor (BC, ON):** expressions that contain a number, in `COMPUTE` and `IF`, have a value.
 - **Economics:** harvests count without a `PCTSPEC` card; the costs of `PCTVRCST`; a price for all species in the stands after the first; prices and weights for a species group, which FVS gives to other species; runs of several hundred years no longer stop
   in the search for the rate of return.
+- **Cards of BC and ON:** the units of `THINHT`, `THINPT`, `SETSITE`, `FIRECALC`, `FMORTMLT`, `AUTOESTB`, `WINDTHR` and `DNSCALC`, and of the values in `PARMS( )`; the tables `FVS_Summary_East_Metric` and `FVS_Climate_Metric`
+  (see [above](#eight-cards-of-bc-and-on-give-other-results)).
 - **Thinning:** `THINCC` in ON cuts to its target (FVS cuts nothing); a `THINQFA` target in trees or basal area in BC is per hectare, as in ON; `THINQFA` on a stand that is at its target already cuts nothing;
   `THINQFA` with an SDI target after another thinning of the same cycle takes an equal share of each class and counts the trees that are left; `THINAUTO` in NE with paper birch.
 - **Crown ratio (ON):** `CRNMULT` applies to the species of the card; in FVS the species is never set, and the card is ignored, acts on another species or stops the run.

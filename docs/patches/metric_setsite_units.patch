@@ -1,0 +1,45 @@
+--- a/canada/bc/initre.f
++++ b/canada/bc/initre.f
+@@ -5740,6 +5740,11 @@
+ 13837   FORMAT (T12,'STAND DENSITY INDEX=',F5.0)
+       ENDIF
+ C
++C  UNITS OF THE MODEL, AS FOR BAMAX, SITECODE AND SDIMAX.
++C
++      ARRAY(3)=ARRAY(3)*M2pHAtoFT2pACR
++      IF(ARRAY(6).EQ.0.)ARRAY(5)=ARRAY(5)*MtoFT
++      ARRAY(7)=ARRAY(7)/HAtoACR
+       CALL OPNEW (KODE,IDT,120,6,ARRAY(2))
+       GOTO 10
+ C
+--- a/metric/vbase/initre.f
++++ b/metric/vbase/initre.f
+@@ -5826,6 +5826,11 @@
+ 13837   FORMAT (T12,'STAND DENSITY INDEX=',F5.0)
+       ENDIF
+ C
++C  UNITS OF THE MODEL, AS FOR BAMAX, SITECODE AND SDIMAX.
++C
++      ARRAY(3)=ARRAY(3)*M2pHAtoFT2pACR
++      IF(ARRAY(6).EQ.0.)ARRAY(5)=ARRAY(5)*MtoFT
++      ARRAY(7)=ARRAY(7)/HAtoACR
+       CALL OPNEW (KODE,IDT,120,6,ARRAY(2))
+       GOTO 10
+ C
+--- a/metric/base/mcnvrt.f
++++ b/metric/base/mcnvrt.f
+@@ -34,6 +34,14 @@
+       DO I=1,N_METRIC_PRMS
+         X(I) = 1.0
+       ENDDO
++
++C     SETSITE 120: BASAL AREA, SITE INDEX (NOT A PERCENT CHANGE), SDI
++
++      IF (IKEY .EQ. 120) THEN
++        X(2)=FT2pACRtoM2pHA
++        IF (P(5) .EQ. 0.) X(4)=FTtoM
++        X(6)=1.0/ACRtoHA
++      ENDIF
+ 
+ C     This works ONLY because none of the entries in the ITRSL2 array
+ C     in the calling subroutine OPLIST produces a zero-remainder

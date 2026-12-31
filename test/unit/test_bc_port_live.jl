@@ -76,8 +76,8 @@ end
 # The metric builds link metric/dbsqlite + metric/base/sstage.f + metric/newmist/misprt.f + rd/rdpr.f (LMTRIC):
 # FVS_StrClass_Metric (DBHS·INtoCM, INT(ht·FTtoM)); FVS_DM_Stnd_Sum_Metric / FVS_DM_Spp_Sum_Metric (TPH = /ACRtoHA, BA, Vol
 # per ha; the Stnd table keeps only its first row — DBSMIS2's `Commit` with no `Begin` fails ⇒ IDM2=0); FVS_RD_Sum_Metric
-# (metric column names; Live_Merch_CuM sums WK1 = canada/bc/vols.f:167 merch cubic, US builds the DG snapshot); an EMPTY
-# FVS_Climate_Metric (metric dbsclsum.f INSERTs into FVS_Climate ⇒ ICLIM=0). MEASURED FVSbc_dbfix tiered YSM029-250.
+# (metric column names; Live_Merch_CuM sums WK1 = canada/bc/vols.f:167 merch cubic, US builds the DG snapshot); FVS_Climate_Metric
+# (empty in stock FVS: metric dbsclsum.f INSERTs into FVS_Climate; the golden is from the repaired reference). MEASURED FVSbc_dbfix tiered YSM029-250.
 @testset "BC metric extension DBS tables (metric/dbsqlite, sstage.f, misprt.f, rdpr.f LMTRIC)" begin
     for r in ("none", "thinbba", "climate")
         c = _case("YSM029-250", r)
