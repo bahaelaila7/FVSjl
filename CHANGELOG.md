@@ -130,6 +130,8 @@ The 16 cases in which FVSjl still differed from FVS at the end of the trials are
     lists more dead trees than the record had, and has more snags and carbon from them. In a cycle without a fire FVSjl still has the snags and the carbon of FVS.
   - An FIA species code without its leading zero in a tree file ("19" for 019) is read as the species. FVS reads it as other species; its database readers add the zero (dbstreesin.f:123, dbsstandin.f:736).
 
+- **`AUTOESTB` in BC (climate model):** the number of trees per hectare on the card is converted the wrong way round, so that about 6 times too many trees are added, as in FVS (metric/clim/clin.f:404, 429).
+  Without a number on the card the default is used, which is not affected. It will be corrected in the next version.
 - **SDI as a target in ON and BC:** `THINSDI`, `SDIMAX` and `THINQFA` do not take an SDI in the unit of the reports (per hectare). FVSjl does the same as FVS.
 - **Runs with several stands:** some values of a later stand can come from the stand before it, as in FVS: the merchantable volume in the first row of `FVS_RD_Sum`, the age (`TreeAge`) and the point number (`ActPt`) of some new trees in the tree tables, and the fuel model
   of a stand without trees, on which its fuels and potential fire depend. Growth and summary are not affected. Run the stand alone to get values that do not depend on other stands.
