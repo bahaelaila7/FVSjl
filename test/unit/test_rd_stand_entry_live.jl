@@ -21,6 +21,7 @@
 #                     zeroes PAREA(1) (NCENTS(1) centers of radius 0); jl kept the stale RDINIT PAREA(1) = 25, so
 #                     RDGROW (rdgrow.f IF(PAREA(IDI).LE.0) skip) re-weighted the P-type PP/LP records' HTG/DG by
 #                     X·OUTNUM/OUTNUM — 279 TreeList rows 1 ULP off (MEASURED rdgrow.f PAREA live 0.0 in 2012/2022).
+# The cases with stump sprouts come from FVStt with docs/patches/esuckr_root_disease.patch (sprouts enter the root disease model).
 using Test, FVSjl, SQLite, DBInterface
 include(joinpath(@__DIR__, "live_sum_tl.jl"))
 const _RSE_FX = joinpath(@__DIR__, "..", "fixtures", "rd_stand_entry")

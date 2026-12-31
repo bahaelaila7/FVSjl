@@ -87,7 +87,7 @@ function dgf!(s::StandState, ::BlueMountains)
     wk2 = view(s.scratch.wk, 2, :)
     relden = p.relative_density
     ba = p.basal_area
-    alba = ba > 0f0 ? flog(ba) : 0f0                              # dgf.f:370 ALOG(BA)
+    alba = flog0(ba)                              # dgf.f:370 ALOG(BA)
     rmai = p.mai_adj                                            # maical.f RMAI=ADJMAI(ISPNUM(ISISP),SITEAR(ISISP),10) ≤128 (CRATET) — WP(sp1) DDSL term (dgf.f:417)
     nb = ppe_dds(s, s.variant)                    # PPE NBDENEFF (ppe_density.jl)
     D = dbg(s, "DGF"); ord = dbg_ord(s, D)
@@ -158,7 +158,7 @@ function dgf!(s::StandState, ::BlueMountains)
                 cr_raw = Float32(t.crown_pct[i])
                 si = p.sp_site_index[sp]
                 rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd   # DENSE RMSQD (dense.f:250); #195: current RMSQD during DGSCOR calibration
-                aspdg = _em_dgfasp(d, cr_raw, bark, si, rmsqd, ba)
+                aspdg = dgfasp(d, cr_raw, bark, si, rmsqd, ba)
                 cor2 = s.control.dg_cor2[sp] > 0f0 ? s.control.dg_cor2[sp] : 1f0        # ALOG(COR2) whether READCORD is of this stand or an earlier one (LDCOR2 is not asked)
                 dds = aspdg + flog(cor2) + c.dg_cor[sp]                   # dgf.f:504
                 if D
@@ -177,7 +177,7 @@ function dgf!(s::StandState, ::BlueMountains)
             bal = (1f0 - pct / 100f0) * ba
             dds = conspp + BM_DGLD[sp] * ald + cr * (BM_DGCR[sp] + cr * BM_DGCRSQ[sp]) +
                   c.dg_dsq[sp] * d * d + BM_DGDBAL[sp] * bal / flog(d + 1f0) +
-                  BM_DGPCCF[sp] * pccf + BM_DGLBA[sp] * flog(ba) + BM_DGBAL[sp] * bal + BM_DGBA[sp] * ba
+                  BM_DGPCCF[sp] * pccf + BM_DGLBA[sp] * alba + BM_DGBAL[sp] * bal + BM_DGBA[sp] * ba
             D && rpt(s, "('0','IN DGF 8000F',2I5,9F11.4)", i, sp, conspp, d, ba, cr, bal, pccf, relden, t.height[i], p.avg_height)
         end
         if nb !== nothing

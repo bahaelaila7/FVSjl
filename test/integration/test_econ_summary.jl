@@ -12,6 +12,7 @@
 # 2026-12-30: the FVS_EconSummary rows come from the repaired reference (test/harness/sweep/reference): without PCTSPEC a harvest is valued too (D28), PCTVRCST counts (D29); FVS<v>_up gives the rows before.
 # The FVS table-writer quirks are part of the contract: HarvestValue's prepared INSERT keeps the previous row's
 # bindings for columns FVS does not re-bind (<0), and values are REAL→REAL*8 widened.
+using Test, FVSjl
 using SQLite, DBInterface
 
 const _ECON_SCEN = joinpath(@__DIR__, "..", "harness", "scenarios")

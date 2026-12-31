@@ -16,6 +16,7 @@
 #   tt_rdsnag_firetrip  tt_rdsnag_trip + SIMFIRE 2012 (a tripling fire cycle with RD kill)
 #   tt_fire_nord        tt_rdsnag_fire without RDIN: the no-RD non-tripling fire cycle (MortPA = FMKILL(1)'s
 #                       WK2 = MAX(MORTS, FIRKIL), fmkill.f:86; SnagDet in FVS row order)
+# The cases with stump sprouts come from FVStt with docs/patches/esuckr_root_disease.patch (sprouts enter the root disease model).
 using Test, FVSjl, SQLite, DBInterface
 include(joinpath(@__DIR__, "live_sum_tl.jl"))
 const _RSN_FX = joinpath(@__DIR__, "..", "fixtures", "rd_snag")

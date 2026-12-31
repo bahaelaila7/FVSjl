@@ -1,0 +1,111 @@
+diff --git a/base/opinit.f b/base/opinit.f
+index df77d65..c28d81a 100644
+--- a/base/opinit.f
++++ b/base/opinit.f
+@@ -35,6 +35,19 @@ C
+       DO 10 I=1,MXTST4
+       LTSTV4(I)=.FALSE.
+    10 CONTINUE
++C
++C     NO VALUE OF THE STAND BEFORE THIS ONE MAY BE SEEN AT STOP POINT 7:
++C     GROUPS 1 TO 3 ARE COMPUTED LATER (EVTSTV).
++C
++      DO I=1,MXTST1
++        TSTV1(I)=0.
++      ENDDO
++      DO I=1,MXTST2
++        TSTV2(I)=0.
++      ENDDO
++      DO I=1,MXTST3
++        TSTV3(I)=0.
++      ENDDO
+       LBSETS=.FALSE.
+       DO 20 I=1,MAXEVA
+       LENAGL(I)=-1
+diff --git a/canada/bc/initre.f b/canada/bc/initre.f
+index d027832..553e200 100644
+--- a/canada/bc/initre.f
++++ b/canada/bc/initre.f
+@@ -183,6 +183,24 @@ C  WRITE A HEADER.
+ C----------
+       LNOTRE=.FALSE.
+       CALL GRINIT
++C----------
++C  NO TREE VALUE OF THE STAND BEFORE THIS ONE MAY BE SEEN AT STOP POINT 7,
++C  WHERE THE VALUES BELOW ARE NOT COMPUTED YET. THEY ARE 0 THERE, AS IN
++C  THE FIRST STAND OF A RUN.
++C----------
++      DO I=1,MAXTRE
++        PCT(I)=0.
++        PTBALT(I)=0.
++        CRWDTH(I)=0.
++        WK2(I)=0.
++        CFV(I)=0.
++        MCFV(I)=0.
++        SCFV(I)=0.
++        BFV(I)=0.
++      ENDDO
++      DO I=1,MAXSP
++        RELDSP(I)=0.
++      ENDDO
+       CALL OPINIT
+       CALL RANSED(.FALSE.,WK6(1))
+       CALL ESINIT
+diff --git a/metric/vbase/initre.f b/metric/vbase/initre.f
+index e7e39f5..56feb85 100644
+--- a/metric/vbase/initre.f
++++ b/metric/vbase/initre.f
+@@ -179,6 +179,24 @@ C  WRITE A HEADER.
+ C----------
+       LNOTRE=.FALSE.
+       CALL GRINIT
++C----------
++C  NO TREE VALUE OF THE STAND BEFORE THIS ONE MAY BE SEEN AT STOP POINT 7,
++C  WHERE THE VALUES BELOW ARE NOT COMPUTED YET. THEY ARE 0 THERE, AS IN
++C  THE FIRST STAND OF A RUN.
++C----------
++      DO I=1,MAXTRE
++        PCT(I)=0.
++        PTBALT(I)=0.
++        CRWDTH(I)=0.
++        WK2(I)=0.
++        CFV(I)=0.
++        MCFV(I)=0.
++        SCFV(I)=0.
++        BFV(I)=0.
++      ENDDO
++      DO I=1,MAXSP
++        RELDSP(I)=0.
++      ENDDO
+       CALL OPINIT
+       CALL RANSED(.FALSE.,WK6(1))
+       CALL ESINIT
+diff --git a/vbase/initre.f b/vbase/initre.f
+index 9911d45..46e26a2 100644
+--- a/vbase/initre.f
++++ b/vbase/initre.f
+@@ -177,6 +177,24 @@ C  WRITE A HEADER.
+ C----------
+       LNOTRE=.FALSE.
+       CALL GRINIT
++C----------
++C  NO TREE VALUE OF THE STAND BEFORE THIS ONE MAY BE SEEN AT STOP POINT 7,
++C  WHERE THE VALUES BELOW ARE NOT COMPUTED YET. THEY ARE 0 THERE, AS IN
++C  THE FIRST STAND OF A RUN.
++C----------
++      DO I=1,MAXTRE
++        PCT(I)=0.
++        PTBALT(I)=0.
++        CRWDTH(I)=0.
++        WK2(I)=0.
++        CFV(I)=0.
++        MCFV(I)=0.
++        SCFV(I)=0.
++        BFV(I)=0.
++      ENDDO
++      DO I=1,MAXSP
++        RELDSP(I)=0.
++      ENDDO
+       CALL OPINIT
+       CALL RANSED(.FALSE.,WK6(1))
+       CALL ESINIT

@@ -1,0 +1,29 @@
+cmd --keywordfile=s.key
+stop 7 -1
+dims
+codes
+stop 3 2007
+addtrees 1
+stand
+codes
+stop 3 -1
+addact 2017 430 3 200 90
+evmon
+addact 2027 94 0 0.7
+stop -1 -1
+addact 2027 250 0 1 2 3
+settree cratio const 45 1 1
+settree tpa mul 1.2 3 0
+settree mort mul 2 1 0
+species regdmult scfmind maxht maxdbh
+stop 2 2027
+addtrees 7
+stand
+codes
+dims
+trees cratio species defect plotsize tcuft mcuft
+addact 2027 250 0 1 2 3
+stand
+codes
+finish
+summary

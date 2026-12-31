@@ -7,7 +7,7 @@
 # (sp10 only) in the ln(DDS) body. Four DDS branches:
 #   • GENERAL Wykoff ln(DDS): most species (so/dgf.f:693-706)
 #   • JU(11): western-juniper DF-projection (UT-variant form, so/dgf.f:568-586)
-#   • AS(24): aspen DGFASP (UT-variant form, so/dgf.f:591-596) → shared `_em_dgfasp`
+#   • AS(24): aspen DGFASP (UT-variant form, so/dgf.f:591-596) → shared `dgfasp`
 #   • RA(22): red alder decreasing-increment eqn (byte-identical to WC/EC/PN, so/dgf.f:603-616)
 #   Warm Springs (IFOR==10, forest 799) borrows EC/WC eqns for sp {1,2,6,7,18,32} (DGCONS + CONSPP + DDS + PVAR).
 # RMAI (so/maical.f) is a stand constant (ADJMAI, capped 128) computed by `setup_growth!` and cached in
@@ -294,7 +294,7 @@ function dgf!(s::StandState, ::SouthCentralOregon)
     wk2 = view(s.scratch.wk, 2, :)
     ba = p.basal_area; avh = p.avg_height
     rmai = p.mai_adj; relden = p.relative_density
-    alccf = relden > 0f0 ? flog(relden) : 0f0
+    alccf = flog0(relden)
     nb = ppe_dds(s, s.variant)                    # PPE NBDENEFF (ppe_density.jl)
     D = dbg(s, "DGF"); ord = dbg_ord(s, D); m = D ? dbg_statics(s) : nothing
     if D
@@ -319,7 +319,8 @@ function dgf!(s::StandState, ::SouthCentralOregon)
         cor = c.dg_cor[isp]
         si = p.sp_site_index[isp]
         bark = so_bratio(sd, isp, d)
-        relht = avh > 0f0 ? min(t.height[i] / avh, 1.5f0) : 0f0
+        hoavh = min(t.height[i] / avh, 1.5f0)              # so/dgf.f:705-706: 1.5 without a top height, where RELHT (:561-563) is 0
+        relht = avh > 0f0 ? hoavh : 0f0
         # CONSPP = DGCON + COR + 0.01·DGCCFA·RELDEN + 0.01·DGMACC·RMAI·RELDEN
         wspr = Int(p.forest_idx) == 10 && isp in SO_WSPR_SP
         # so/dgf.f:524-530: Warm Springs' borrowed species drop the RELDEN terms (CONSPP = DGCON + COR)
@@ -338,7 +339,7 @@ function dgf!(s::StandState, ::SouthCentralOregon)
         elseif isp == 24                                          # AS: aspen DGFASP (UT), raw crown pct
             cr_raw = Float32(t.crown_pct[i])
             rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd   # DENSE RMSQD (dense.f:250)
-            aspdg = _em_dgfasp(d, cr_raw, bark, si, rmsqd, ba)
+            aspdg = dgfasp(d, cr_raw, bark, si, rmsqd, ba)
             dds = aspdg + flog(cor2_of(s, isp)) + cor
             if D
                 m[:dgf_cr] = cr_raw; dbg_dgfasp(s, d, cr_raw, bark, si, rmsqd, ba, aspdg)
@@ -385,7 +386,7 @@ function dgf!(s::StandState, ::SouthCentralOregon)
                   cr * (SO_DGCR[isp] + cr * SO_DGCRSQ[isp]) +
                   dgdsq * d * d + SO_DGDBAL[isp] * balx / flog(d + 1f0) +
                   SO_DGPCCF[isp] * pccf + dglccf * alccf + dgpcf2 * (pccf * pccf) +
-                  SO_DGHAH[isp] * relht + SO_DGLBA[isp] * flog(ba) + SO_DGBA[isp] * ba + dummy
+                  SO_DGHAH[isp] * relht + SO_DGLBA[isp] * flog0(ba) + SO_DGBA[isp] * ba + dummy
             if D
                 m[:dgf_cr] = cr; m[:dgf_bal] = balx
                 rptl(s, " I,IFOR,ISPC,ICR,PCT,BA= ", i, p.forest_idx, isp, t.crown_pct[i], t.crown_ratio[i], ba)
@@ -393,9 +394,9 @@ function dgf!(s::StandState, ::SouthCentralOregon)
                 rptl(s, " DGCON,COR,DGCCF,RELDEN,DGMACC,RMAI,CONSPP,DGLDS,ALD,DGBALS,BAL,CR,DGCRS,DGCRS2,DGDSQS,D,DGDBLS,DGPCCF,PCCF,DDS,DGLCCF,ALCCF,DGPCF2")
                 rpt(s, "(' IN DGF AT LINE 622',9F12.5/1X,8F12.5/1X,6F12.5/)", c.dg_const[isp], cor, SO_DGCCFA[isp], relden, SO_DGMACC[isp], rmai, conspp,
                     SO_DGLD[isp], flog(d), SO_DGBAL[isp], balx, cr, SO_DGCR[isp], SO_DGCRSQ[isp], dgdsq, d, SO_DGDBAL[isp], SO_DGPCCF[isp], pccf,
-                    isp == 8 ? dds + 0.49649f0 * relht : dds, dglccf, alccf, dgpcf2)
+                    isp == 8 ? dds + 0.49649f0 * hoavh : dds, dglccf, alccf, dgpcf2)
             end
-            isp == 8 && (dds += 0.49649f0 * relht)                # ES HOAVH bonus
+            isp == 8 && (dds += 0.49649f0 * hoavh)                # ES HOAVH bonus
         end
         if nb !== nothing
             isp == 11 && dds < -9.21f0 && (dds = -9.21f0)

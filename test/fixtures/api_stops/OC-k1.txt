@@ -1,0 +1,6 @@
+cmd --keywordfile=s.key
+stop 6 2042
+trees tpa dbh cratio mort
+run
+finish
+summary

@@ -1,0 +1,19 @@
+cmd --keywordfile=s.key
+stop 7 -1
+dims
+codes
+stop 5 2011
+addtrees 7
+setspecies htgmult mul 0.7 1 1
+evmon
+settree wk6 const 0
+settree wk6 const 0.5 2 1
+addact 2011 227 1 -1
+stop 6 2031
+addtrees 1
+svsdims
+svs
+stand
+codes
+finish
+summary

@@ -1,0 +1,13 @@
+cmd --keywordfile=s.key
+stop 1 2010
+setffe fallyrs0 const 20 1 0
+setffe fallyrs1 const 20 1 0
+setffe fallyrs2 const 20 1 0
+setffe fallyrs3 const 20 1 0
+setffe fallyrs4 const 20 1 0
+setffe fallyrs5 const 20 1 0
+ffe
+stop 1 2020
+ffe
+run
+finish

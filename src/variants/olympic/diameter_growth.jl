@@ -203,7 +203,7 @@ RA(JSPC=13) and RW(ISPC=17) use their own forms (op_dgf_dds_ra / handled in dgf!
     jspc = OP_DG_MAPSPC[ispc]
     dds = conspp + OP_DGLD[jspc]*flog(d) + cr*(OP_DGCR[jspc] + cr*OP_DGCRSQ[jspc]) +
           dgdsq*d*d + OP_DGDBAL[jspc]*bal/flog(d + 1f0)
-    dds = dds + OP_DGPCCF[jspc]*pccf + OP_DGHAH[jspc]*relht + OP_DGLBA[jspc]*flog(ba) +
+    dds = dds + OP_DGPCCF[jspc]*pccf + OP_DGHAH[jspc]*relht + OP_DGLBA[jspc]*flog0(ba) +
           OP_DGBAL[jspc]*bal + OP_DGBA[jspc]*ba
     return op_dgf_finish(dds)
 end

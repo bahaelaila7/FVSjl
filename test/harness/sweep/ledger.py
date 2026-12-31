@@ -3,7 +3,8 @@
 
     python3 ledger.py choose <n per variant> <folder of cases.py> ...    choose the cases once: ledger_cases.jsonl.gz (each variant: tree regimes, forms, output levels, keywords)
     python3 ledger.py make <folder>                                       <folder>/<V>/{cases.jsonl, stands.db}, to be run with sweep.py (FVSJL_ROOT = the engine)
-    python3 ledger.py record <folder> <label>                             the states of <folder>/<V>/results.jsonl as column <label> of ledger.tsv; prints each case whose state changed
+    python3 ledger.py record <folder> <label>                             the states of <folder>/<V>/results.jsonl as column <label> of ledger.tsv; prints each case whose state changed. "FINDING": FVSjl
+                                                                          differs now, or agrees only with the clean reference, where it agreed with FVS or the repaired FVS before
 
 States: live (equal to FVS), repaired (equal to FVS with docs/patches only), live, not repaired (equal to FVS where the repaired FVS differs), insects, different, FVS stops, FVSjl stops, both stop. A change from live to any other state needs a named cause."""
 import collections, csv, gzip, json, os, random, re, sqlite3, sys
@@ -71,7 +72,7 @@ def record(folder, label):
     last = [k for k in old[0] if k not in ("id", "variant", "regime", "form", label)]; last = last[-1] if last else None; flips = collections.Counter()
     for r in old:
         x = now.get(r["id"]); r[label] = "not run" if x is None else x["by"] if x["state"] == "equal" or x.get("by") == "live, not repaired" else x["state"]
-        if last and r[last] != r[label]: flips[r[last], r[label]] += 1; print(f"{r['id']:<12}{r['form']:<16}{r[last]} -> {r[label]}  {str((x or {}).get('first') or (x or {}).get('diff') or '')[:200]}")
+        if last and r[last] != r[label]: flips[r[last], r[label]] += 1; print(f"{'FINDING ' if r[last] in ('live', 'repaired', 'insects') and r[label] not in ('live', 'repaired', 'insects', 'not run') else ''}{r['id']:<12}{r['form']:<16}{r[last]} -> {r[label]}  {str((x or {}).get('first') or (x or {}).get('diff') or '')[:200]}")
     with open(TABLE, "w", newline="") as h: w = csv.DictWriter(h, list(old[0]), delimiter="\t", lineterminator="\n"); w.writeheader(); w.writerows(old)
     print(label, dict(collections.Counter(r[label] for r in old)), "changed from", last, {f"{a} -> {b}": n for (a, b), n in flips.items()})
 

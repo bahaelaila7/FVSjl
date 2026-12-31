@@ -14,6 +14,7 @@
 # TREDEL (cuts.f:255-275); jl re-summed the compacted list (1 ULP, 6 aspen records from 2022). .sum, FVS_TreeList and
 # FVS_RD_Sum are now bit-exact through 2032.
 
+# The cases with stump sprouts come from FVStt with docs/patches/esuckr_root_disease.patch (sprouts enter the root disease model).
 using Test, FVSjl, SQLite, DBInterface
 include(joinpath(@__DIR__, "live_sum_tl.jl"))
 const _TRS_FX = joinpath(@__DIR__, "..", "fixtures", "tt_rd_simfire")

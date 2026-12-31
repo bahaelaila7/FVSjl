@@ -1,0 +1,13 @@
+diff --git a/fire/cr/fmcrow.f b/fire/cr/fmcrow.f
+--- a/fire/cr/fmcrow.f
++++ b/fire/cr/fmcrow.f
+@@ -103,6 +103,9 @@
+      >              16, 16, 12, 12, 12, 13, 11, 17/
+ 
+ C     MAKE CHANGE FOR PONDEROSA PINE IN THE BLACK HILLS OR NEBRASKA NF
++C     (ISPMAP KEEPS ITS VALUES: SET IT FOR THE OTHER FORESTS TOO, OR A LATER
++C     STAND OF THE RUN HAS THE CROWNS OF THE BLACK HILLS.)
++      ISPMAP(13) = 13
+       IF ((KODFOR .EQ. 203) .OR. (KODFOR .EQ. 207)) ISPMAP(13) = 25
+ 
+ 

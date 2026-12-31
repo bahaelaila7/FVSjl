@@ -3,6 +3,7 @@
 # over the historical FVSppe objects, bc6e2377^): each case feeds synthetic policy-1 inputs
 # (priority, yield-if-selected, yield-if-not, target, EXACT flag) and dumps IHVSTA + HVPART.
 using Test
+using FVSjl
 using FVSjl: hvsel!, hvccut, EventCtx, eval_event, parse_event_condition, lbmemr, lbunin
 
 # One golden: (label, lprtct, target, [(priority, yield_sel, yield_notsel)...],

@@ -151,7 +151,7 @@ function dgf!(s::StandState, ::PacificNorthwest)
             dgdsq = PN_DGDS[jspc, PN_MAPDSQ[jspc, ifor]]
             dds = conspp + PN_DGLD[jspc] * flog(d) + cr * (PN_DGCR[jspc] + cr * PN_DGCRSQ[jspc]) +
                   dgdsq * d * d + PN_DGDBAL[jspc] * bal / flog(d + 1f0) +
-                  PN_DGPCCF[jspc] * pccf + PN_DGHAH[jspc] * relht + PN_DGLBA[jspc] * flog(ba) +
+                  PN_DGPCCF[jspc] * pccf + PN_DGHAH[jspc] * relht + PN_DGLBA[jspc] * flog0(ba) +
                   PN_DGBAL[jspc] * bal + PN_DGBA[jspc] * ba
         end
         dds < -9.21f0 && (dds = -9.21f0)

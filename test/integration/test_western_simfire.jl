@@ -21,6 +21,7 @@
 # still wipe the stand. The guard pins the crown-fire OUTCOME (near-total kill), which the surface-only
 # regression cannot produce (it left 174 IE / 112 EM TREES alive at 2030).
 
+using Test, FVSjl
 @testset "Western Wykoff FFE SIMFIRE crown fire — IE/EM/KT/CI vs live (regression guard)" begin
     _fixdir = joinpath(@__DIR__, "western_fixtures")
     # (variant, keybase, pre-fire 2020 TREES, post-fire 2030 TREES upper bound, 2020 MORT lower bound)

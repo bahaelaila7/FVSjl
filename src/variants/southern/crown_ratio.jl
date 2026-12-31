@@ -39,8 +39,7 @@ function eastern_cratet_dead_pct!(s::StandState)
         t.n = ntot
         _pctile!(pct, t, ind, ntot)
         s.calib.cratet_dead_pct = pct[(nlive + 1):ntot]
-        nlive == 0 && (s.calib.cratet_dead_pct = Float32[_dead_slot_pct(t, k) for k in 1:nd])   # DENSE does nothing with ITRN = 0 (dense.f:63)
-        _keep_dead_slot_pct!(t, s.calib.cratet_dead_pct)
+        nlive == 0 && fill!(s.calib.cratet_dead_pct, 0f0)             # DENSE computes no percentile with ITRN = 0 (dense.f:63)
         # PTBAL (dense.f:280) after the last, current-DBH pass; CS/LS/NE have none (ptbal.f:60, PTBALT = 0)
         (_r9_variant(s.variant) || nlive == 0) ||
             (s.calib.cratet_dead_ptbal = _cratet_ptbal(s, ind, saved_dbh, ntot)[1][(nlive + 1):ntot])

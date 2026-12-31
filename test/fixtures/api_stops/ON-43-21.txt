@@ -1,0 +1,18 @@
+cmd --keywordfile=s.key
+stop 7 -1
+dims
+codes
+stop -1 -1
+settree dbh add 0.3 2 0
+stop 4 2010
+species regdmult mortmult maxht bfmind
+settree kutkod const 2 1 0
+trees tpa dbh ht cratio dg htg mort
+stop 2 2010
+settree dg mul 1.25 3 1
+stop 1 -1
+settree ht add 1 1 1
+svsdims
+svs
+finish
+summary

@@ -16,7 +16,7 @@ over every column but CaseID/StandID (so a case and its control compare) in rowi
 '|'-joined, '\\n'-ended); 'absent' when the oracle did not create the table. test/integration/test_rdin_keywords.jl hashes
 FVSjl's FVSOut.db alike.
 The values of IE are those of the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
-rd_nonhost_parea0_hht_wk1, livecrash_rd_pkills0 and esuckr_ht2td_unset change them."""
+rd_nonhost_parea0_hht_wk1, livecrash_rd_pkills0, esuckr_ht2td_unset and esuckr_root_disease change them."""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))

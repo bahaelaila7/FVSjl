@@ -1,0 +1,37 @@
+cmd --keywordfile=s.key
+stop 7 -1
+dims
+codes
+stop 3 2012
+addact 2182 77777
+dims
+trees ptbalt species kutkod crwdth plotsize scuft
+settree dbh mul 1.1 3 1
+settree wk6 const 0
+settree wk6 const 0.5 3 0
+addact 2012 227 1 -1
+stop 3 -1
+trees tpa dbh ht cratio dg htg mort
+addact 2092 224 60 0.9 0 999 0 999
+settree wk6 const 0
+settree wk6 const 0.5 2 1
+addact 2022 227 1 -1
+stop 5 -1
+addtrees 3
+addtrees 7
+addact 2012 98 0 1.2
+settree ht add 1 1 1
+run
+addtrees 1
+species maxht bfmind regdmult reghmult
+dims
+trees mort tcuft crwdth defect plotsize kutkod
+addact 2022 250 0 1 2 3
+settree cratio const 45 3 0
+stop 6 -1
+evmon
+addtrees 3
+dims
+trees htg bapctile bdft special crwdth ht
+finish
+summary

@@ -617,9 +617,9 @@ function sum_part1!(run::SumRun)
     # 0) at the cycle-top stand — grincr.f:251, ahead of EVMON(1,1) (grincr.f:270), so this cycle's SQLOUT sees it. The AFTER-thin (cd=1) row is captured post-cuts! below (non-last cycles).
     # dbsstrclass.f:122 writes no row when SSTAGE found no record over 0.00001 TPA (NTREES=0, sstage.f:220-233)
     c == 0 && mr_strclass_head!(s)
-    if !last && dbg_any(s) && pop!(_mrep(s).e, :stop12, false)::Bool   # RDMN2 and FMSDIT (grincr.f:225, :227), else after EVMON: their text belongs ahead of the stop
-        dbg_sec!(s, :rdmn2); root_disease_mn2!(s, Float32(per)); _sum_fmsdit!(s, run.kw.ffe_on && s.control.ev_x.api === nothing, run.kw.ffe_on)
-        _mrep(s).e[:rdmn2_done] = true
+    if !last                                                   # RDMN2 and FMSDIT (grincr.f:225, :227); HVPROJ calls FMSDIT after CUTS (hvproj.f)
+        dbg_sec!(s, :rdmn2); root_disease_mn2!(s, Float32(per))
+        _sum_hvproj(s) || _sum_fmsdit!(s, run.kw.ffe_on)
     end
     last || dbg_grincr_sdi!(s, false)                          # grincr.f:235-248
     dbg_sec!(s, :sstage1)
@@ -640,11 +640,12 @@ function sum_part1!(run::SumRun)
     return true
 end
 
-"FMSDIT (grincr.f:227), before CUTS: FMCROW's height percentiles, FMPROB(I) = PROB(I) (fmsdit.f:81-84), HPCT, GROW and CROWNW(I,0:5) of the records."
-function _sum_fmsdit!(s, run_it::Bool, ffe_on::Bool)
+_sum_hvproj(s)::Bool = s.control.ev_x.ppe !== nothing && ppe_hvproj_trial(s)
+"FMSDIT: FMCROW's height percentiles, FMPROB(I) = PROB(I) (fmsdit.f:81-84), HPCT, GROW and CROWNW(I,0:5) of the records."
+function _sum_fmsdit!(s, ffe_on::Bool)
     k0 = dbg_sec!(s, :fmsdit)
     dbg_any(s) && _tr_fmsdit_head(s)
-    run_it && (ffe_snapshot_hpct!(s); ffe_fmsdit_fmprob!(s); ffe_fmcrow!(s))
+    ffe_on && (ffe_snapshot_hpct!(s); ffe_fmsdit_fmprob!(s); ffe_fmcrow!(s))
     (dbg_any(s) && ffe_on && s.control.cycle == Int32(0)) && _tr_fmsdit_snags(s)
     dbg_sec!(s, k0)
     return
@@ -735,11 +736,7 @@ function sum_part3!(run::SumRun, wwpb_barrier)
     run.fire_now = fire_this_cycle = !last && _ffe_kill_due(s)   # OPCYCL: cycle range contains fire_year
     last && _sum_ffe_reports(run, fire_this_cycle)[1]()
     if !last
-        # FMSDIT (grincr.f:227, before CUTS): FMCROW's height percentiles for this cycle's CROWNW.
-        hvproj = s.control.ev_x.ppe !== nothing && ppe_hvproj_trial(s)     # HVPROJ calls FMSDIT after CUTS (hvproj.f)
-        api = s.control.ev_x.api !== nothing && s.control.ev_x.ppe === nothing    # then it ran before stop point 1 (api_stop!)
-        (ffe_on && hvproj) && (s.fire.fmcrow_on = true)      # so CUTS sees the CROWNW of the last cycle (none in the first): no slash of the trees cut there
-        hvproj || (dbg_any(s) && pop!(_mrep(s).e, :rdmn2_done, false)::Bool) || _sum_fmsdit!(s, ffe_on && !api, ffe_on)
+        (ffe_on && _sum_hvproj(s)) && (s.fire.fmcrow_on = true)      # so CUTS sees the CROWNW of the last cycle (none in the first): no slash of the trees cut there
         # apply this cycle's scheduled thin (CUTS) BEFORE growth; report the removed
         # + after-treatment columns on THIS row (matching the Fortran .sum). cuts! is
         # idempotent, so grow_cycle!'s own cuts! call below is then a no-op.
@@ -752,21 +749,15 @@ function sum_part3!(run::SumRun, wwpb_barrier)
         # disply.f:317-318 prints as a CUT row's start TPA (IOSUM(3)=INT(OLDTPA/GROSPC+.5) when ONTREM(7)>0) in place
         # of gradd.f:289's PCTILE total. MEASURED FVSsn_up 253447536010854 THINBBA 2014: PCTILE 4699.5005 ⇒ 4700 at
         # gradd, OLDTPA 4699.499 ⇒ the printed 4699.
-        oldtpa = 0f0
-        @inbounds for i in _dense_order(s); oldtpa += s.trees.tpa[i]; end
-        s.control.ev_x.api_dense isa NamedTuple && (oldtpa = s.control.ev_x.api_dense.tprob)
+        oldtpa = stand_oldtpa(s)
         s2_on && (s2b = summary2_before(s, oldtpa))
         mr_before!(s, oldtpa)
-        # RDMN2 (grincr.f:225) precedes CUTS (grincr.f:302): the cut's RDSTR scales this cycle's PROBI slots and books its
-        # stumps at the advanced ISTEP, and RDROOT reads the pre-cut OLDTPA/ORMSQD. Idempotent per cycle.
-        dbg_sec!(s, :rdmn2)
-        root_disease_mn2!(s, Float32(per))
         s.control.ev_x.ppe === nothing || ppe_again!(s, 1, Float32(per), ffe_on)
         wwpb_barrier isa PPEWwpbSeam && wwpb_barrier.phase1(s)   # PPE: phase-1 GETSTD of the SVS common
         s.cover === nothing || cover_grincr!(s.cover, s)
         dbg_sec!(s, :svout1)
         svs_grincr!(s)          # grincr.f:287 SVOUT "Beginning of cycle" (ICYC>1), after EVMON/ECSTATUS, before CUTS
-        api && cuts_entry_tredel!(s; save_ptbal = true)                       # with nothing to cut, grow_cycle! does it: after stop points 3 and 4
+        (s.control.ev_x.api !== nothing && s.control.ev_x.ppe === nothing) && cuts_entry_tredel!(s; save_ptbal = true)                       # with nothing to cut, grow_cycle! does it: after stop points 3 and 4
         dbg_sec!(s, :cuts)
         rem = cuts!(s; fint = Float32(per))
         if cutlist_collect !== nothing
@@ -790,7 +781,7 @@ function sum_part3!(run::SumRun, wwpb_barrier)
         dbg_sec!(s, :dense_cut)
         if rem.tpa > 0f0
             s.control.ev_x.api_dense = nothing
-            s.density.ptbal_stale_n = 0      # grincr.f:305-312 post-thin DENSE: PTBALT is fresh (nothing stale to restore)
+            s.density.ptbal_stale_n = -1     # grincr.f:305-312 post-thin DENSE: PTBALT is fresh (nothing stale to restore)
             # its IND: CUTS's re-sort if a TREDEL deleted records, else (first cycle) still CRATET's
             compute_density!(s; cratet_ind = (_fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) &&
                                               !s.density.ind_resorted))
@@ -1131,7 +1122,7 @@ function summary2_before(s::StandState, oldtpa::Float32)
     g = s.plot.gross_space; sf = s.control.ev_sumf; met = _metric_variant(s.variant)
     v(k) = haskey(sf, k) ? sf[k] / g : 0f0
     x = s.control.ev_x.api_dense                                               # the API has changed the trees since DENSE, SDICAL and SDICLS (grincr.f:243-246)
-    sdi = x === nothing ? (sdical_xmax(s), stand_sdi_reineke(s), _ev_sdi_zeide(s)) : (s.control.ev_x.api::ApiCommon).sdi
+    sdi = x === nothing ? (sdical_xmax(s), stand_sdi_reineke(s), stand_sdi_zeide(s)) : (s.control.ev_x.api::ApiCommon).sdi
     (tpa = oldtpa, ba = x === nothing ? stand_ba(s) : x.ba::Float32, rmsqd = x === nothing ? stand_qmd(s) : x.rmsqd::Float32, dr016 = _ev_dr016(s, oldtpa),
      sdi = sdi[2], sdi2 = sdi[3], sdimax = sdi[1],
      tcuft = v(:cuft_vol), mcuft = met ? 0f0 : v(:merch_cuft_vol), scuft = met ? 0f0 : v(:saw_cuft_vol),
@@ -1152,7 +1143,7 @@ function summary2_after(s::StandState, rem, b)
     rv = cut ? Float32[get(sf, :rem_tpa, 0f0), get(sf, :rem_cuft, 0f0), met ? 0f0 : get(sf, :rem_mcuft, 0f0),
                        met ? 0f0 : get(sf, :rem_scuft, 0f0), get(sf, :rem_bdft, 0f0)] : zeros(Float32, 5)
     (tpa = tpa, ba = ba, ccf = ccf, avh = avh, rmsqd = rmsqd, dr016 = dr016,
-     sdi = stand_sdi_reineke(s), sdi2 = _ev_sdi_zeide(s), sdimax = sdical_xmax(s),
+     sdi = stand_sdi_reineke(s), sdi2 = stand_sdi_zeide(s), sdimax = sdical_xmax(s),
      rem = rv, rtpa = rv[1] / g, rtcuft = rv[2] / g, rmcuft = rv[3] / g, rscuft = rv[4] / g, rbdft = rv[5] / g)
 end
 

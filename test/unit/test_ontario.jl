@@ -9,6 +9,7 @@
 # Transcendentals go through glibc logf/expf (native/fmath drift ~1 ULP over the 10-yr loop).
 
 using Test
+using FVSjl
 
 const _ON_HERE = @__DIR__
 _on_h2f(h) = reinterpret(Float32, parse(UInt32, h; base = 16))

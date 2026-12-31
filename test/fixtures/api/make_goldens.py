@@ -6,7 +6,7 @@
 Writes <v>_{a,f,m,s}.key, scripts/<script>.txt (the calls; build/library/api_driver.py says what they mean) and <v>_<script>.txt.gz: what
 the calls returned and what the run wrote, in the short form of `shorten`. The libraries are those of the FVS makefile (bin/makefile, FVS<v>.so).
 Values that these corrections change come from the repaired reference (test/harness/sweep/reference), built as the libraries FVS<v>.so:
-htgf_size_cap_copies, metric_evldx_constants, unapplied_apisubs_small_faults, cuts_cut_code_reset."""
+htgf_size_cap_copies, metric_evldx_constants, unapplied_apisubs_small_faults, cuts_cut_code_reset, cuts_mortality_after_cuts."""
 
 import gzip
 import hashlib
@@ -144,8 +144,8 @@ def shorten(line):
     return line if len(w) <= 8 else " ".join([*w[:3], str(len(w) - 3), sha(" ".join(w[3:]))])
 
 
-def files(d):
-    """The text the run wrote: .sum and .trl line by line, of the others the hash; dates, times and versions masked."""
+def files(d, tables=False):
+    """The text the run wrote: .sum line by line, of the others the hash; dates, times and versions masked."""
     out = []
     for p in sorted(Path(d).iterdir()):
         if p.suffix not in (".sum", ".out", ".trl"):
@@ -153,17 +153,22 @@ def files(d):
         t = re.sub(r"\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (?:ON \()?[0-9a-f]{8}", "#", p.read_text("latin-1"))
         ls = [x.rstrip() for x in t.split("\n")]
         out += [f"file {p.name} {len(ls)} {sha(chr(10).join(ls))}"] + (ls if p.suffix == ".sum" else [])
-    return out + summary2(f"{d}/out.db")
+    return out + summary2(f"{d}/out.db", tables)
 
 
-def summary2(db):
-    """The rows of FVS_Summary2, its numbers as the bits of a double."""
+def summary2(db, tables=False):
+    """The rows of FVS_Summary2, its numbers as the bits of a double; `tables`: of the other tables the number and the hash of the rows."""
     if not os.path.isfile(db):
         return []
     con = sqlite3.connect(db)
-    names = [r[0] for r in con.execute("select name from sqlite_master where name like 'FVS_Summary2%' and type = 'table'")]
     f = lambda x: x if isinstance(x, str) else "null" if x is None else struct.pack(">d", float(x)).hex()
-    return [" ".join([n, *map(f, r[1:])]) for n in names for r in con.execute(f"select * from {n} order by rowid")]
+    out = []
+    for n in [r[0] for r in con.execute("select name from sqlite_master where type = 'table' order by name")]:
+        full = n.startswith("FVS_Summary2")
+        if full or tables and n != "FVS_Cases":
+            rows = [" ".join([n, *map(f, r[1:])]) for r in con.execute(f'select * from "{n}" order by rowid')]
+            out += rows if full else [f"table {n} {len(rows)} {sha(chr(10).join(rows))}"] if rows else []
+    return out
 
 
 def run_case(v, s, lib, d):

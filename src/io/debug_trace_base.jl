@@ -10,7 +10,7 @@ dbg_wk4(s)::Union{Nothing,Vector{Float32}} = dbg_any(s) ? (d = _mrep(s).dbstk::D
 "CUTS starts with WK3 = 0; the second call of `cuts!` in a cycle keeps what the first one left."
 function dbg_wk4_cuts!(s)
     k = (objectid(s), dbg_icyc(s)); x = dbg_saved(s); get(x, :wk4_cuts, nothing) == k && return
-    x[:wk4_cuts] = k; dbg_wk4!(s, _ -> 0f0, variant_maxtre(s.variant))
+    x[:wk4_cuts] = k; dbg_wk4!(s, _ -> 0f0)
     return
 end
 "The stand of a restart file is a new object: what the first call of CUTS in this cycle left is still its own."
@@ -23,11 +23,11 @@ end
 # TREDEL after a cut: TREMOV swaps WK3 of the two records (tremov.f:96, :150), and WK4 is WK3 (grincr.f:306-308).
 _dbg_wk4_hook(s, h) = (iv, ir) -> (h === nothing || h(iv, ir); w = dbg_wk4(s); x = w[iv]; w[iv] = w[ir]; w[ir] = x; nothing)
 dbg_wk4_new!(s, n0::Int) = (w = dbg_wk4(s); w === nothing || (for i in n0+1:s.trees.n; w[i] = s.trees.htimlt[i]; end); nothing)
-dbg_wk4!(s, f, n::Int) = (w = dbg_wk4(s); w === nothing || (@inbounds for i in 1:n; w[i] = f(i); end); nothing)
+dbg_wk4!(s, f, n::Int = variant_maxtre(s.variant)) = (w = dbg_wk4(s); w === nothing || (for i in 1:n; w[i] = f(i); end); nothing)
 
 dbg_lstart(s)::Bool = Int(s.control.cycle) == 0 && dbg_icyc(s) <= 1 && !(_mrep(s).sec !== nothing && (_mrep(s).sec::DbgSections).steps === _DBG_STEPS)
 # IREC2: the dead records of the inventory fill the arrays from MAXTRE (3000, bc 4000, on 6000) downwards, until fvs.f:345
-_dbg_maxtp1(v)::Int = v isa Ontario ? 6001 : v isa BritishColumbia ? 4001 : 3001
+_dbg_maxtp1(v)::Int = variant_maxtre(v) + 1
 dbg_irec2(s)::Int = _dbg_maxtp1(s.variant) - (dbg_lstart(s) ? Int(s.trees.ndead) : 0)
 _dbg_rec(s, i::Integer)::Int = i <= s.trees.n ? Int(i) : _dbg_maxtp1(s.variant) - (Int(i) - s.trees.n)      # Fortran's number of record i
 # IND1 with the dead records of the inventory in their places, as SETUP left it
@@ -239,7 +239,7 @@ function dbg_grincr_sdi!(s, after::Bool)
     (h && !after) && rpt(s, "(' BEFORE SDICAL, BTSDIX, SDIBC, SDIBC2, CYCLE=',F9.1,2F9.1,I2)", v[1], v[2], v[3], n)
     dbg_sdical!(s, 0); dbg_sdicls!(s)
     if !after
-        v[1] = clim_sdical_xmax(s, stand_sdimax(s), Float32(cycle_period_at(s.control, n - 1)); icyc = n); v[2] = stand_sdi_reineke(s); v[3] = _ev_sdi_zeide(s)
+        v[1] = clim_sdical_xmax(s, stand_sdimax(s), Float32(cycle_period_at(s.control, n - 1)); icyc = n); v[2] = stand_sdi_reineke(s); v[3] = stand_sdi_zeide(s)
         h && rpt(s, "(' AFTER SDICAL, BTSDIX, SDIBC, SDIBC2, CYCLE=',F9.1,2F9.1,I2)", v[1], v[2], v[3], n)
     end
     after && dbg_silfty!(s)

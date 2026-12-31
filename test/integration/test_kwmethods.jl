@@ -3,7 +3,7 @@
 #   {ut,tt,ak,wc,pn}_sdi  SDICALC: LZEIDE / DBHZEIDE / DBHSTAGE in every variant's MORTS (wc_sdi0: the control without the card)
 #   ie_fertparms, ie_defparms, ie_defdates  PARMS and date order for FERTILIZ, MCDEFECT, BFDEFECT (volkey.f, in UPDATE's VOLS)
 #   ie_carryrd   RDPR's Live_Merch_CuFt reads WK1 of the dead records' slots, which the previous stand's DGDRIV left
-#   ci_carrypct  a dead record's BAPctile is the previous stand's PCT in its slot
+#   ci_carrypct  the second stand has dead trees only: their BAPctile is 0, not the PCT that the stand before left (fvs_tree_values_of_earlier_stand.patch)
 #   ws_carryhtg, ws_carry3  WS HTGF reads HTG in the slots above ITRN: the previous stand's
 #   ws_rejslot              a rejected last tree record (no DBH, IMC 8, HISTORY 6, site tree) keeps its HTG in slot ITRN+1; FVS35 before FVS14
 #   bc_mistsize  FVS_DM_Sz_Sum_Metric    bc_stats, on_stats  the metric STATS table (metric/base/stats.f)

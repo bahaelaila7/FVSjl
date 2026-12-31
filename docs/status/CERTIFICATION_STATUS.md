@@ -4,8 +4,8 @@ _Last updated 2026-12-31. Method: [DOCTRINE.md](../design/DOCTRINE.md). What is 
 changed: [INTEGRATION_HISTORY.md](INTEGRATION_HISTORY.md)._
 
 **In short.** All 24 variants are ported and equal live FVS in every compared cell of the test fixtures. The main text report
-(`.out`) and the DEBUG trace are ported and compared as well. The full test suite passed on 2026-12-31 on the code of version 0.4.4 (195,813 checks in 417 test files and the tiered suite of all variants, none failed). After that run, three arrays were made longer for
-stands of more than 3,000 tree records in ON and BC; the 18 test files of the library interface, DEBUG, restart, ON and BC passed again (44,007 checks). No variant is certified yet: one last sweep of the FIA (Forest Inventory and Analysis) stands comes first.
+(`.out`) and the DEBUG trace are ported and compared as well. The full test suite passed on 2026-12-31 on the code of version 0.4.4 (commit `85cd68db9`:
+196,113 checks in 419 test files and the tiered suite of all variants, none failed). No variant is certified yet: one last sweep of the FIA (Forest Inventory and Analysis) stands comes first.
 
 ## What "certified" means here
 
@@ -73,8 +73,8 @@ the Fortran names ([LIBRARY.md](../guide/LIBRARY.md)). `test/integration/test_ap
 stop point, and runs in which trees, species values, event monitor variables and activities are changed. rFVS itself has not been run, because R was not available.
 
 **Scripts that change trees during a run (2026-12-31).** 164 scripts with random calls to the library (stop points, changed, added and removed trees, activities, event monitor values), in all variants, were compared with
-shared libraries built from the corrected FVS: 143 are equal, 18 differ, and in 3 the FVS library stops. 25 further scripts: 21 equal, 4 differ. The differences are listed under
-[Known differences](../testing/FINAL_SWEEP.md#known-differences); they are to be settled for 0.4.5.
+shared libraries built from the corrected FVS, and 25 further scripts: of the 189, 183 are equal, 3 differ, and in 3 the FVS library stops. The 3 differences are listed under
+[Known differences](../testing/FINAL_SWEEP.md#known-differences); [another table](../testing/FINAL_SWEEP.md#the-16-open-cases-of-the-trials) has the cases that were open at the end of the trials, and which program had the fault.
 
 **Every code item is ported (135 of 135, 2026-12-29).** That includes what the project owner added since 2026-12-27: the blister rust text files, landscape runs, red alder
 plantations, leftover sawlog volumes, repaired insect models, the text of the DEBUG keyword, the command line with stop points and restart, the shared libraries, and
@@ -100,8 +100,7 @@ These numbers are from one version of the code (3f3184848): of the 4,188 runs th
 Each of the 8 differences was traced to what causes it in the input: a landscape keyword that no FVS program of today has linked (3), a `PARMS( )` list with too few values (2), a root disease type that does not exist (1),
 a stopped run with two stands, in which FVS gives up the second stand after the restart, while each of the two alone is equal (1), and a sprout with an impossible diameter at the end of its height curve (1). The first trial, with version 0.4.2 on 2,491 stands, had 148 runs that differed or stopped only in FVSjl; the corrections are in version 0.4.4.
 
-Known faults that a normal run can meet, all planned for 0.4.5: the diameter of sprouts at the end of their height curve (as in FVS, see above); in OC, the crown ratios that the tree list prints for the dead trees after a fire
-that kills every tree (the summary is the same; examined in one stand); and a second stand without stand data in a run that is stopped and restarted. All others that were found are under
+Of the 8, the stopped run with two stands is settled (a fault of FVS: with the correction both programs are equal). One known fault that a normal run can meet remains: the diameter of sprouts at the end of their height curve (as in FVS, see above). All others that were found are under
 [Known differences](../testing/FINAL_SWEEP.md#known-differences). What is left out, and what could not be compared with a reference program, is listed under
 "What is not covered".
 
@@ -139,9 +138,9 @@ models. These are compared with private builds, not with a released program; eac
 
 ## Where FVSjl differs from stock FVS
 
-FVSjl reproduces live FVS, faults included, with one exception: where live crashes, never ends, or reads a variable that was
-never set, FVSjl completes the run. Each such place has a "Divergence from stock FVS" line in
-[FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md).
+FVSjl gives the results of live FVS, with two exceptions. Where live crashes, never ends, or reads a variable that was never set, FVSjl completes the run. Where a fault of FVS is proven, FVSjl has the corrected
+result (since 0.4.4: 82 faults, each with a patch for FVS and a run with and without it). Each such place has a "Divergence from stock FVS" line in
+[FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md). Behavior whose intention is not clear is that of FVS.
 
 ## Oracles
 
@@ -155,8 +154,7 @@ compiler flags and only the patches that are needed:
   disease radius guard (`fvs-21`).
 
 The build script is `/workspace/.fvsup/tmp/strict/build_strict.sh`. Faults found later are patched only in private builds; the
-patches are in [patches/](../patches/) and the bug file names each build. Patch files named `unapplied_*` are proposals for
-faults that FVSjl reproduces.
+patches are in [patches/](../patches/) and the bug file names each build. Patch files named `unapplied_*` are not in the shared programs.
 
 Some test cases stop the shared oracle on a floating-point trap although its result is usable. Those references come from the
 same program with the traps switched off; each `make_goldens.py` lists them by name (`NOTRAP`).

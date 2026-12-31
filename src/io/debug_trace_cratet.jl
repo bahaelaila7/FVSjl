@@ -262,7 +262,7 @@ function dbg_prepare_out!(s, nvalid::Int, iorg, dbh1, ht1or, cr1, tmpcal::Abstra
         sp = Int(t.species[i]); k += 1
         t.height[i] <= 0f0 && ht1or[i] > 0f0 && (kh[sp] += 1); t.crown_pct[i] <= 0 && cr1[i] > 0f0 && (kc[sp] += 1)
         rptl(s, " KG,I,ITRE,ISP,DBH,HT,ICR,PROB,ISPECL,NUNLOAD,KNTOHT,KNTOCR= ", i, i, t.plot_id[i], sp, dbh1[i], ht1or[i],
-             round(Int, cr1[i] * 100f0, RoundNearestTiesAway), t.tpa[i], t.special[i], k, kh[sp], kc[sp])
+             isnan(cr1[i]) ? 0 : round(Int, cr1[i] * 100f0, RoundNearestTiesAway), t.tpa[i], t.special[i], k, kh[sp], kc[sp])
     end
     rptl(s, " NVALID,NUNLOAD= ", nvalid, k)
     a = s.calib.organon_acalib; g(m, j, i) = i <= size(m, 2) ? m[j, i] : 1f0

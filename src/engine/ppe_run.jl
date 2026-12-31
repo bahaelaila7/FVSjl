@@ -422,7 +422,6 @@ end
 # What INITRE does not reset between two stands that are read one after the other (the same carries as run_keyfile's).
 function ppe_carry_commons!(s::StandState, prev::StandState)
     c = s.control; pc = prev.control
-    c.cr_ispmap13_bh |= pc.cr_ispmap13_bh
     ev_carry!(s, prev)
     copyto!(c.fm_tcwd, pc.fm_tcwd); cfim_carry!(c.cfim, pc.cfim, s.variant)
     carry_tree_slots!(s.trees, prev.trees; own_tail = c.intree_tail >= 0)

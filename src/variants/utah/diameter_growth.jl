@@ -13,7 +13,7 @@
 # DDS branches (ut/dgf.f DO 20):
 #   CASE(1:5,7:10,23) conifers — CONSPP + DGLD·lnD + DGBAL·BAL + CR·DGCR + CR²·DGCRSQ + DGDSQ·D² + DGPCCF·PCCF;
 #     CR=crown·0.01, BAL=(1−PCT/100)·BA100 (BA100=BA/100); BS(5) result ×0.95.
-#   CASE(6) aspen — DGFASP (Utah): DDS = ASPDG + ln(COR2) + COR.  [reuses the EM/IE/TT _em_dgfasp form]
+#   CASE(6) aspen — DGFASP (Utah): DDS = ASPDG + ln(COR2) + COR.  [reuses the EM/IE/TT dgfasp form]
 #   CASE(11:16,24) PJ/woodland — DF-projection: DF=0.25897+1.03129·DPP−0.0002025464·BATEM+0.00177·SI (BATEM≥1,
 #     cap DF−DPP≤1), DIAGR=(DF−DPP)·BARK, DDS=ln(DIAGR·(2·DPP·BARK+DIAGR))+CONSPP.
 #   CASE(20:21) MC/BI — CONSPP + DGLD·lnD + DGBAL·BAL + CR·(DGCR+CR·DGCRSQ) + DGDSQ·D² + DGDBAL·BAL/ln(D+1)
@@ -28,6 +28,21 @@
 const UT_PSIGSQ = Float32[0.0408, 0.0586, 0.1556, 0.0970, 0.0970, 0.1433, 0.0636, 0.0970, 0.0970, 0.0636,
                           0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.0898,
                           0.0898, 0.07, 0.0858, 0.07]
+
+"""
+ln(DDS) of a large aspen (ut/dgfasp.f; BM, CI, EM, IE, SO, TT and UT). `cr`: crown ratio in percent; `rmsqd`: RMSQD of the last DENSE, 0 in a stand that
+had no trees then: the tree counts as very large beside the others (FOFR = 1.07528).
+"""
+@inline function dgfasp(d::Float32, cr::Float32, bark::Float32, si::Float32, rmsqd::Float32, ba::Float32)::Float32
+    pot = (0.4755f0 - 3.8336f-6 * fpow(d, 4.1488f0)) + (4.510f-2 * (cr / 10f0) * fpow(d, 0.67266f0))
+    pot <= 0f0 && (pot = 0.01f0)
+    fofr = 1.07528f0 * (1f0 - fexp(-1.89022f0 * (d / rmsqd)))
+    gofad = 2.1963f-1 * fpow(rmsqd + 1f0, 0.73355f0)
+    baact = ba >= 310f0 ? 305f0 : ba
+    valmod = 1f0 - fexp(-fofr * gofad * fpow((310f0 - baact) / 310f0, 0.5f0))      # gfortran calls powf for **0.5
+    predgr = pot * valmod * (0.48630f0 + 0.01258f0 * si)
+    return flog(2f0 * d * bark * predgr + predgr * predgr)
+end
 
 # ut/cratet.f:96-152 — convert SITEAR from the reported (base-age) site index to an age-50 site-curve
 # HEIGHT for the site-model species, used by the DG/height models. TEMCCF = stand CCF (floored at 125).
@@ -162,12 +177,12 @@ function dgf!(s::StandState, ::Utah)
             dds < -9.21f0 && (dds = -9.21f0)
             wk2[i] = dds
         elseif sp == 6
-            # Aspen (Utah DGFASP), ut/dgf.f:582-584. Raw crown pct (÷10 inside _em_dgfasp).
+            # Aspen (Utah DGFASP), ut/dgf.f:582-584. Raw crown pct (÷10 inside dgfasp).
             cr_raw = Float32(t.crown_pct[i])
             bark = ut_bratio(s.coef.species, sp, d)
             si = p.sp_site_index[sp]
             rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd   # DENSE RMSQD (dense.f:250); #195: current RMSQD during DGSCOR calibration
-            aspdg = _em_dgfasp(d, cr_raw, bark, si, rmsqd, ba)
+            aspdg = dgfasp(d, cr_raw, bark, si, rmsqd, ba)
             D && dbg_dgfasp(s, d, cr_raw, bark, si, rmsqd, ba, aspdg)
             cor2 = s.control.dg_cor2[sp] > 0f0 ? s.control.dg_cor2[sp] : 1f0        # ALOG(COR2) whether READCORD is of this stand or an earlier one (LDCOR2 is not asked)
             dds = aspdg + flog(cor2) + c.dg_cor[sp]

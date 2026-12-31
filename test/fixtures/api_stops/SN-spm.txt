@@ -1,0 +1,4 @@
+cmd --keywordfile=s.key
+run
+finish
+summary

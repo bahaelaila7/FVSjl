@@ -35,7 +35,8 @@
 #               after an FFE SALVAGE, MINSOIL/FIRE/FIREYEAR from FMCONS (SIMFIRE).
 #   bm_econ     the ECON EVSET4/EVUST4 variables (DISCCOST … ECBDFT) incl. a second STRTECON.
 #   sn_spm      SPMCDBH attributes 1-15 x options 0-4 (dead WK2 + previous volumes, cut WK4 in TREDEL slot order, COVOLP).
-#   sn_spm2     SPMCDBH dead option forced into phase 2 in thin years (CUTS's WK2 = PREM·CFV).
+#   sn_spm2     SPMCDBH dead option forced into phase 2 in thin years: the mortality of the records that stay (docs/patches/cuts_mortality_after_cuts.patch);
+#               2000 and 2010 cut, 2015 is tried and rejected (MINHARV).
 #   ie_spm      SPMCDBH with mistletoe DMR (attribute 8, infected option) and a COMPRESS (PTOCFV merge).
 #   ie_spm2     dead option in phase 2 + residual option on IE.
 #   ne_spm      exmist.f MISGET (DMR 0 on NE) and the NE DO-220 dub DG at cycle 1 (attribute 10).
@@ -178,7 +179,8 @@ end
     @test _emf_col(sp, "S2")[1990] == 0.0 && _emf_col(sp, "S2")[1995] > 12     # dead: 0 in cycle 1, then WK2
     @test _emf_col(sp, "S33")[2000] > 70                                       # cut option, attribute 7 (COVOLP)
     sp2 = dbs["sn_spm2"]
-    @test _emf_col(sp2, "P1")[2000] != _emf_col(sp2, "Q1")[2000]               # phase-2 dead reads CUTS's WK2
+    for y in (2000, 2010); @test 0 < _emf_col(sp2, "P1")[y] < _emf_col(sp2, "Q1")[y]; end      # after a cut: the dead of the records that stay
+    for (p, q) in ("P1" => "Q1", "P2" => "Q2", "P4" => "Q4"); @test _emf_col(sp2, p)[2015] == _emf_col(sp2, q)[2015] > 0; end      # a rejected thinning changes nothing
     is = dbs["ie_spm"]
     @test _emf_col(is, "S17")[1990] > 3 && _emf_col(is, "S20")[1990] > 3       # DMR (attribute 8), infected option
     ne = dbs["ne_spm"]
