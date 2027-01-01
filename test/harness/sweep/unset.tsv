@@ -24,3 +24,4 @@ ROOT DISEASE IS	^( ?PLREAD +ROOT DISEASE IS) *[\x00-\x08].*$	rdin.f, PLREAD: the
 OPEVAL ICYC, IREFN, IRC=	(OPEVAL ICYC, IREFN, IRC= +\d+ +\d+) +-?\d+ *$	opfind.f:84, opeval.f:41: IRC is a local of OPFIND that OPEVAL prints before it sets it
 HTCALC B1,B2,B3,B4,B5,SI,H,HTG1,AGET=	(HTCALC B1,B2,B3,B4,B5,SI,H,HTG1,AGET=(?: +\S+){7}) +\S+ +(?=\S+ *$)	{v}/htcalc.f: in mode 0 (age of a height) HTG1 is not set; the height growth of the other modes stands in the line before
 ITODO,WK2=	^( ?ITODO,WK2= ) +\d+(?= )	ak/morts.f:732: ITODO is the counter of the FIXMORT loop, a local that is not set in a cycle without the card
+PSMOKE=	^(  FMCONS IM= \d IL=11 IP= 2 IPM= 2 EMMFAC=.*\n FMCONS CYCLE = +\d+ PSMOKE=) *\S+$	fmtret.f:122, fmcons.f:356-364: FMCONS sets PSMOKE only for a potential fire (ICALL 1); for a pile burn it prints a local of FMTRET that nothing has set

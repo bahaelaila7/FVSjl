@@ -613,9 +613,8 @@ function _tr_fmmain(c::StandState, fint::Float32, ini::Bool)::String
     fs = c.fire; t = c.trees; per = Int(cycle_year_at(c.control, Int(c.control.cycle) + 1)) - iyr
     dm && trf(c, "(' IN FMMAIN IFMYR1 IFMYR2 BURNYR ITRN= ',5I5)", iyr, iyr + per - 1, Int(fs.burnyr), t.n)
     if dm
-        for a in ffe_find(c, 2554)
-            p = a.params
-            trf(c, "(' FMORTMLT SET TO',F10.4,' FOR SPECIES I=',I3,' MIND=',F6.2,' MAXD=',F7.1)", p[1], trunc(Int, p[2]), p[3], p[4])
+        for m in sort!(filter(m -> m.kind === :fmort && act_due(c, m.year), c.control.multipliers); by = m -> act_year(c, m.year))
+            trf(c, "(' FMORTMLT SET TO',F10.4,' FOR SPECIES I=',I3,' MIND=',F6.2,' MAXD=',F7.1)", m.value, m.species, m.d1, m.d2)
         end
         trf(c, "(' IN FMMAIN IYR BURNYR= ',2I5)", iyr, Int(fs.burnyr))
     end

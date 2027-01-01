@@ -12,13 +12,13 @@ function dbg_covolp!(s, crarea, idx, cccoef::Float32)::Float32
     return cover
 end
 
-"The SSTAGE of fvs.f:459 follows the last DISPLY, whose tables are written later here: its text waits for `dbg_sstage_out!`."
-function dbg_sstage_last!(s)
+"`f()`, whose text FVS writes later: it waits for `dbg_late_out!(s, k)`."
+function dbg_late(f, s, k::Symbol)
+    dbg_any(s) || return f()
     m = _mrep(s); o = m.out; m.out = IOBuffer()
-    try dbg_sstage!(s, 1); dbg_saved(s)[:sstage_last] = String(take!(m.out)) finally m.out = o end
-    return
+    try return f() finally dbg_saved(s)[k] = String(take!(m.out)); m.out = o end
 end
-dbg_sstage_out!(s) = (dbg_any(s) && (x = pop!(dbg_saved(s), :sstage_last, nothing); x === nothing || write(_mrep(s).out, x::String)); nothing)
+dbg_late_out!(s, k::Symbol) = (dbg_any(s) && write(_mrep(s).out, pop!(dbg_saved(s), k, "")::String); nothing)
 
 """
     dbg_sstage!(s, iba; after_cuts = false, ffe = false, thresh = STRCLASS's)

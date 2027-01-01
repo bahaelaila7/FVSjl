@@ -248,6 +248,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     # sn/fmburn.f:470,589: a carrying fire with SCH > PBSCOR sets BURNYR=IYR and SN re-runs FMCBA, so the live
     # herb/shrub FMCONS burns is the post-burn (rough age 1) FULIV2 load, not the pre-fire one.
     if s.variant isa Southern && fs.burnyr == Int32(year)
+        fs.percov = _fm_percov(_fm_crown_area(s, @something(_fm_cwrec(s), Float32[stored_crwdth(s, i) for i in 1:s.trees.n]), false))      # a pile burn of this year has killed trees since the first one
         tr && fire_carries && _tr_fmcba_head(s) && trl(s, "PERCOV = ", fs.percov)
         ovr = ffe_live_fuel_override(s)
         ovr === nothing || (fs.flive = ovr)
@@ -376,7 +377,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
             xc = _ffe_crownw(s, i, sp, d, t.height[i], Int(abs(t.crown_pct[i])))
             _fmeff_crowns!(s, i, sp, d, xc, fmprob0, pmort, crfrac, sch, cyclen; mk = mk)
             de && _tr_fmssee(s, i, sp, d, t.height[i], curkil, 1)
-            tr && push!(_fire_idx, i)
+            tr && curkil > 0f0 && push!(_fire_idx, i)
             # Fire-killed coarse ROOTS → the dead-root pool (BIOROOT, fmsadd.f:320 BIOROOT+=RBIO·SNGNEW·XDCAY).
             # Freshly killed ⇒ XDCAY=(1−CRDCAY)^0=1, same age-0 basis as ordinary mortality (mortality.jl). The
             # snag-FALL path transfers only the BOLE (not roots), so this is the sole root booking (no double-count).

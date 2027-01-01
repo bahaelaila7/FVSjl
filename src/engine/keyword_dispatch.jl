@@ -428,7 +428,6 @@ function update_cccoef!(s::StandState, iba::Integer)
     c = s.control; acts = c.acts
     icyc = Int(c.cycle) + 1
     cyc = min(icyc, max(Int(c.ncycle_eff), 1)) - 1    # fvs.f:459, after the last cycle: no OPCSET, so OPFIND has the list of the last cycle still
-    iba == 1 && mr_op_cycle!(s)                       # OPCSET (grincr.f:73) comes first
     if !(isempty(acts.ccadj) && !any(a -> a.kw == "CCADJ", c.ev_x.parms_acts))
         yrof(d) = act_year(s, d)
         todo = Any[]
@@ -447,12 +446,7 @@ function update_cccoef!(s::StandState, iba::Integer)
                 v = a.params[1]
             else                                           # OPGET → OPEVAL
                 filter!(x -> x !== a, c.ev_x.parms_acts)
-                vals = Float32[]; bad = false
-                for arg in a.args
-                    x, irc = eval_event_rc(arg, ctx)
-                    (irc != 0 || isnan(x)) && (bad = true; break)
-                    push!(vals, x)
-                end
+                vals, bad = _ev_parms(s, a.args, ctx)
                 if bad
                     errgro!(s, 21); push!(acts.done, (key[2], cyc + 1)); op_parms!(s, a.args, nothing); continue
                 end
@@ -581,9 +575,9 @@ function resage!(s::StandState, cyc::Integer)
         else
             filter!(a -> a !== best, c.ev_x.parms_acts)
             ctx = EventCtx(Int(cyc) + 1, Int(current_cycle_year(s)), s)
-            v, irc = isempty(best.args) ? (0f0, 0) : eval_event_rc(best.args[1], ctx)
-            (irc != 0 || isnan(v)) && (errgro!(s, 21); op_parms!(s, best.args, nothing); return)
-            op_parms!(s, best.args, Float32[v])
+            vals, bad = dbg_late(() -> _ev_parms(s, best.args, ctx), s, :resage)       # behind DISPLY's text
+            bad && (errgro!(s, 21); op_parms!(s, best.args, nothing); return)
+            op_parms!(s, best.args, vals); v = isempty(vals) ? 0f0 : vals[1]
             age = v
             bkey = (act_card_date(s, 443, bkey[1], (v,)), 0)
         end
@@ -2704,7 +2698,8 @@ function _fixmort_cards!(s::StandState, killed::AbstractVector{Float32}, n::Int,
     acts = _cycle_acts(s, s.control.fixmort_events)         # OPFIND(1,MYACTS(2)) order: (date, input order)
     D = dbg(s, "MORTS"); itodo = 0; z = s.variant isa Union{BritishColumbia,Ontario} ? " " : ""       # canada/: a blank more
     if D && !isempty(acts)                                  # ITODO: not set yet; 0 in most programs, live bc prints 32765
-        rptl(s, z * "FIXMORT PROCESSING, ITODO= ", 0); (_mrep(s).dbstk::DbStack).itodo[] = length(acts) + 1
+        cr = s.variant isa CentralRockies
+        rptl(s, z * "FIXMORT PROCESSING, " * (cr ? "NTODO= " : "ITODO= "), cr ? length(acts) : 0); (_mrep(s).dbstk::DbStack).itodo[] = length(acts) + 1
     end
     # ak/morts.f:448-487: the loop over the cards ends before the kill, so only the last card of the cycle counts
     s.variant isa SoutheastAlaska && length(acts) > 1 && (itodo = length(acts) - 1; acts = acts[end:end])

@@ -504,9 +504,9 @@ function sum_part1!(run::SumRun)
     # Every FMDOUT ends with TONRMS = TONRMH = TONRMC = 0 (fmdout.f:273-275), whatever is reported; `_carb_row!` does so only for the
     # reports it is asked for, and CUTS without a cut leaves TONRMH alone
     s.fire === nothing || (s.fire.tonrms = 0f0; s.fire.tonrmh = 0f0; s.fire.tonrmc = 0f0)
-    compute_forest_type!(s)
+    compute_forest_type!(s); dbg_late_out!(s, :resage)
     last = c == ncyc
-    update_cccoef!(s, 1)        # SSTAGE(1, ICYC) entry (grincr.f:251 / fvs.f:459): CCADJ activities of the cycle
+    mr_op_cycle!(s)             # OPCSET (grincr.f:73)
     per::Int = last ? 0 : cycle_period_at(s.control, c)   # THIS cycle's length (varies w/ TIMEINT/CYCLEAT)
     # main columns reflect the start-of-cycle (pre-thin) stand.
     # MAI: the removals of a cycle count from the next row on, in the last row too (disply_final_mai.patch).
@@ -609,7 +609,8 @@ function sum_part1!(run::SumRun)
     end
     last || dbg_grincr_sdi!(s, false)                          # grincr.f:235-248
     dbg_sec!(s, :sstage1)
-    s.control.strclass_on && dbg_any(s) && (last ? dbg_sstage_last!(s) : dbg_sstage!(s, 1))
+    sstage1() = (update_cccoef!(s, 1); s.control.strclass_on && dbg_any(s) && dbg_sstage!(s, 1); nothing)         # grincr.f:251 / fvs.f:459
+    last ? dbg_late(sstage1, s, :sstage_last) : sstage1()                       # the last one follows the last DISPLY, whose tables are written later here
     if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
         _density_report!(s)
         rep = structure_report(s)
@@ -754,9 +755,9 @@ function sum_part3!(run::SumRun, wwpb_barrier)
             push!(atrtlist_collect, (r.year, per, s.control.atrtlist_capture))
             s.control.atrtlist_capture = nothing
         end
-        update_cccoef!(s, 2)    # SSTAGE(2, ICYC) entry (grincr.f:355, after CUTS)
         # FVS_StrClass AFTER-thin row (Removal_Code 1), post-cuts! (identical to the cd=0 row on a no-thin cycle).
         dbg_sec!(s, :sstage2)
+        update_cccoef!(s, 2)    # SSTAGE(2, ICYC) entry (grincr.f:355, after CUTS)
         s.control.strclass_on && dbg_any(s) && dbg_sstage!(s, 2; after_cuts = true)
         if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
             _density_report!(s)
@@ -1031,7 +1032,7 @@ function sum_part7!(run::SumRun, wwpb_barrier)
     write_sum_row(io, rout; metric = met)
     _mrep(s) === nothing || push!(_mrep(s).sumrows, rout)
     # a landscape's last STOPRT comes behind RESAGE (grcend.f:49, groend.f:49), its summary row was stored ahead of it
-    last && (mr_final!(s, Int(ppe_link(s) === nothing ? r.age : stand_age_at(s, r.year))); dbg_sstage_out!(s))
+    last && (mr_final!(s, Int(ppe_link(s) === nothing ? r.age : stand_age_at(s, r.year))); dbg_late_out!(s, :sstage_last))
     mr_screen_row!(s, r)
     # the final DISPLY (fvs.f:439-454): OLDTPA/OLDBA/ORMSQD/ODR016/SDIBC/SDIBC2 of the projected stand, BTSDIX the last
     # GRINCR's, the volumes OCVCUR(7)…, no removals; the classes are this row's (its FORTYP ran at the previous DISPLY).

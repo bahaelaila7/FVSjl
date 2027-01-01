@@ -149,6 +149,10 @@ height, which is the height of the break for a broken tree, from one tree only. 
 - **Fire (0.4.2 and 0.4.3):** a `FUELMODL` list with a model 0 keeps the other models and their weights. FVSjl ended the list there.
 - **Fire (0.4.2 and 0.4.3):** an explicit 0 on `SNAGDCAY` leaves the snags of the ordinary mortality hard until the year after their death; a root decay rate of 0 on `CARBCALC` is reported as in FVS; a season,
   wind speed, temperature or burned share of 0 or below on the `POTF...` keywords is used instead of the default.
+- **Potential fire report (CR):** with `POTFIRE` and no other report of fuels or carbon, the first row was computed without the down wood of the inventory: another fuel model and too low flames (in a test stand
+  0.8 instead of 1.9 feet). The later rows and runs with a fuel or carbon report were right.
+- **Potential fire report (SN):** if a `PILEBURN` kills trees and a fire burns in the same year, the row of that year uses the crown cover after the pile burn, as in FVS.
+- **Last digits (BM):** the site productivity that the growth of white pine and some missing crown ratios use is rounded as in FVS.
 - **Root disease (0.4.2 and 0.4.3):** `PLREAD` and `PLOTINF` with a disease type outside 1-4 no longer stop the run.
 - **Site (CI, 0.4.2 and 0.4.3):** a basal area maximum of a `SETSITE` card also applies to the crown ratios, as in FVS.
 - **Reports:** the message "POOR SELECTION OF GROWTH SAMPLE TREES DETECTED" is also written if all trees of the growth sample have the same predicted growth (FVS stops there), and in SO.

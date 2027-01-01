@@ -510,7 +510,7 @@ function mr_final!(s, ioage::Int)
     mr_oplist!(s, false)
     cheapo_label!(s)
     mr_fiavbc_warn!(s)
-    dbg_sstage_out!(s)                                                    # fvs.f:459, ahead of ESOUT
+    dbg_late_out!(s, :sstage_last)                                                    # fvs.f:459, ahead of ESOUT
     mr_tables!(s)
     return
 end
