@@ -3610,6 +3610,32 @@ Correction: `CALL RDESTB (ITRN,PROB(ITRN))` before `CALL MISPUTZ`, as in ESTAB. 
 
 **Divergence from stock FVS:** runs with root disease in which stumps sprout after a cut or a fire. FVSjl up to 0.4.3 did what FVS does. Correction for FVS: [esuckr_root_disease.patch](patches/esuckr_root_disease.patch).
 
+## strp/esuckr.f:303, estb/esuckr.f:307, metric/strp/esuckr.f:290 — sprouts close to the maximum of their height curve have impossible diameters (all variants; 2027-01-01, not patched, needs a decision upstream)
+
+ESUCKR gives a sprout its height by age, times the height multiplier of the SPROUT card, and turns the height curve of the species around to get the diameter: `DBH=(BX/(ALOG(HT-4.5)-AX))-1.0`, at least 0.1. The curve ends at
+`4.5+EXP(AX)`. Close below this height the diameter grows without limit; above it the result is negative and becomes 0.1 inch.
+
+Measured in FVS, and the same trees in FVSjl (LS, flowering dogwood with a maximum of 46.2 ft, all trees cut in 2007, a cycle of 20 years):
+
+| Height multiplier of SPROUT | Height, ft | DBH, in | Trees per acre of the stand ten years later |
+|---|---|---|---|
+| 1.0 | 23.4 | 2.5 | 1154 |
+| 1.8 | 42.1 | 26.3 | 200 |
+| 1.9 | 44.5 | 65.9 | 7 |
+| 1.97 | 46.1 | 2079.1 | 0 |
+| 2.0 | 46.8 | 0.1 | 389 |
+
+FVS leaves trees above 999 inches out of the stand density index but not out of basal area and mean diameter; FVSjl counts them in all three. This is the only difference, and only such sprouts reach it.
+
+Not met in ordinary runs: among 4,291 runs of the 24 variants on FIA stands with random plans, 702 have sprouts, and the highest sprout reaches 62 percent of the maximum, where the curve is still reasonable. It takes a height multiplier, long cycles or a
+very high site index, mostly with small species (maximum 29 ft for junipers, 46 to 61 ft for some small hardwoods).
+
+Why there is no correction: the result is certainly wrong, but FVS has two rules for the end of the curve, and they disagree. The Ontario copy of ESUCKR, which is not compiled, limits the height to about 90 percent of the maximum (canada/on/htont.f:216,
+"to prevent negative diameter prediction"); the small-tree model takes 0.2 inch for a foot of height when the curve gives a negative diameter (sn/regent.f:345). For a dogwood of 46 ft that is 28 or 8 inches. The height itself could be limited as well.
+So the last condition of a proven error, only one plausible correction, is not met. Upstream draft fvs-162 asks the FVS team which one is meant (not posted).
+
+**What to do in a run:** keep the height multiplier of SPROUT and the length of the cycles so that sprouts stay below about three quarters of the height their species can reach; `FVS_TreeList` shows their heights and diameters.
+
 ## fire/cr/fmcrow.f:106 — CR: after a Black Hills stand, ponderosa pine of every later stand has the crowns of the Black Hills (2026-12-31, repaired in 0.4.4)
 
 FMCROW computes the crown fuels of a tree with the equations of its crown group, `ISPMAP(ISP(I))`. In the forests 203 (Black Hills) and 207 (Nebraska) ponderosa pine has a group of its own: `IF ((KODFOR .EQ. 203) .OR. (KODFOR .EQ. 207)) ISPMAP(13) = 25`.

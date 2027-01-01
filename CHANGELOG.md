@@ -181,7 +181,8 @@ The 16 cases in which FVSjl still differed from FVS at the end of the trials are
 - **Net merchantable volume in ON:** the columns `NCuM` and `RNCuM` of `FVS_Summary2_East_Metric`, and with them the net volume in the results of the web app, are always 0, as in FVS. The summary file and `CCuM` of `FVS_Summary_East_Metric` have the value.
 - **Runs with several stands:** some values of a later stand can come from the stand before it, as in FVS: the age (`TreeAge`) and the point number (`ActPt`) of some new trees in the tree tables, and the fuel model
   of a stand without trees, on which its fuels and potential fire depend. Growth and summary are not affected. Run the stand alone to get values that do not depend on other stands.
-- **Sprouts close to the maximum height of their species:** the diameter that belongs to the height becomes impossibly large, as in FVS, because the height curve ends there. It needs a very high site index.
+- **Sprouts close to the maximum height of their species:** their diameter becomes impossibly large, and above that height 0.1 inch, as in FVS, because the height curve ends there. Ordinary runs do not reach it: it takes a height multiplier on the `SPROUT` card,
+  long cycles or a very high site index. FVS has two rules for the end of the curve that disagree, so the question goes to the FVS team ([details](docs/FVS_SOURCE_BUGS.md)).
 
 ### Corrected faults of FVS
 
