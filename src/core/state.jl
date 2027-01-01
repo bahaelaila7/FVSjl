@@ -247,6 +247,7 @@ Base.@kwdef mutable struct EvExtra
     case_uuid::String = ""                       # CASEID, when they are to be unique (dbs_new_caseid)
     rd_dense::Any = nothing                       # the same of the inventory, while RDMN1 has compressed it since (no DENSE follows, rdmn1.f:136-206)
     api_dense::Any = nothing                      # the last DENSE's TPROB … AVH, when the API has changed the trees since (api_keep_dense!)
+    api_trees::Any = nothing                      # the tree list of that DENSE, when the change was made at stop point 6, ahead of the establishment
     api_mult::Union{Nothing,ApiMult} = nothing   # XDMULT … XRHMLT as the caller set them
     api_tfall::Union{Nothing,Matrix{Float32}} = nothing   # TFALL(1:MAXSP,0:5) as the caller set it
     ievt::Int = 1                                # IEVT (opinit.f:29): 1 + the events EVEND closed (evtact.f:266); evif.f:51 FVS10

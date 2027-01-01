@@ -428,7 +428,7 @@ over the records that DENSE saw (st.dense_n, in its IND1 order st.dense_ind1). T
 (esnutr.f:402 ESCPRS), which leaves those common arrays untouched.
 """
 function _ak_dense_stats(s::StandState, st, nofspe::Int)
-    p, t = s.plot, s.trees
+    swap_dense_trees!(s); p, t = s.plot, s.trees
     baaa = zeros(Float32, AK_ES_MAXPLT); ptpaa = zeros(Float32, AK_ES_MAXPLT); prda = zeros(Float32, AK_ES_MAXPLT)
     pccf = zeros(Float32, AK_ES_MAXPLT); over = zeros(Float32, nofspe, AK_ES_MAXPLT)
     let pi_f = p.pi, gross = p.gross_space, xmp = st.xmaxpt
@@ -449,6 +449,7 @@ function _ak_dense_stats(s::StandState, st, nofspe::Int)
             xm > 0f0 && (prda[ip] += (pr * fpow(d / 10f0, 1.605f0) * pi_f / gross) / xm)
         end
     end
+    swap_dense_trees!(s)
     return ppe_baaa!(s, baaa), ptpaa, prda, ppe_pccf!(s, pccf), over
 end
 

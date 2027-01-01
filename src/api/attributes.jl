@@ -236,6 +236,7 @@ function fvsTreeAttr(x, name::AbstractString, action::AbstractString, attr::Abst
     if !(late && nm == "tpa")
         _api_before_update(() -> for i in eachindex(attr); f[2](v, i, attr[i]); end, v, nm in ("dbh", "ht", "cratio", "dg", "htg", "species"))
     end
+    nm == "species" && spesrt_reorder!(v.s.trees)                         # SPESRT, as after added trees (docs/patches/treeattr_species_sort.patch)
     late && _api_take_mort!(v, prob)
     _api_oc6(v) && oc_recrown!(v.s)
     return 0
@@ -282,6 +283,7 @@ function fvsAddTrees(x, dbh::AbstractVector, species::AbstractVector, ht::Abstra
         t.crown_pct[n] = _api_int(cratio[i]); t.plot_id[n] = _api_int(plot[i]); t.tpa[n] = Float32(tpa[i])
         t.mort_code[n] = Int32(2); t.birth_age[n] = 5f0; t.age_known[n] = false; t.lbirth[n] = false; t.zrand[n] = -999f0
         t.tree_id[n] = Int32(10000000 + icyc * 10000 + n)
+        wpbr_brestb!(s, n, 5)                                             # BRESTB, as for the trees of ESTAB (docs/patches/addtrees_blister_rust.patch)
         s.density.point_bal[n] = 0f0
         isempty(v.common.pct6) || (push!(v.common.pct6, 0f0); push!(v.common.pbal6, 0f0))
         s.density.ptbal_stale_n == n - 1 && (s.density.ptbal_stale[n] = 0f0; s.density.ptbal_stale_n = n; push!(s.density.pct_stale, 0f0))
@@ -503,11 +505,12 @@ end
 
 Called before the caller's values change the tree list at the stop points 1 to 4, after which FVS runs no DENSE unless trees are
 cut or records deleted: keeps what the last DENSE left, for `grow_increments!` (which makes its own) and the event monitor. In the
-first cycle it also moves the calibration's DG and WK2 into the records, which are no longer the ones it was made for.
+first cycle it also moves the calibration's DG and WK2 into the records, which are no longer the ones it was made for. At stop
+point 6 it keeps the tree list, because the establishment works with the densities from before the change.
 """
 function api_keep_dense!(v::ApiView)
     v.s === nothing && return
-    (c = v.s.climate; v.stop == 6 && c !== nothing && c.dense6 === nothing) && (c.dense6 = (stand_tprob(v.s), stand_qmd(v.s)))     # CLAUESTB's
+    (x = v.s.control.ev_x; v.stop == 6 && x.api_trees === nothing) && (x.api_trees = deepcopy(v.s.trees))     # for the establishment (swap_dense_trees!)
     1 <= v.stop <= 4 || return
     s = v.s; ex = s.control.ev_x; d = s.density; t = s.trees; n = Int(t.n)
     if s.control.cycle == 0 && !isempty(s.calib.dub_wk2)

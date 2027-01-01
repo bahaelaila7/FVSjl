@@ -2354,6 +2354,27 @@ function esnutr_tally_ntodo(s::StandState)::Int
 end
 
 """
+    estab_dense_snap(s, order; ov = nothing) -> EstabDenseSnap
+
+The tree list as the DENSE of gradd.f:192 saw it, in its IND1 `order`, for the establishment: kept ahead of ESCPRS, which merges records without a new DENSE
+(esnutr.f:391), and of a change that the caller of the API makes at stop point 6 (swap_dense_trees!). `ov`: BA, AVH and RMSQD, if they are known.
+"""
+function estab_dense_snap(s::StandState, order::Vector{Int32}; ov = nothing)::EstabDenseSnap
+    t = s.trees; n = t.n
+    ebau = Float32[]
+    s.variant isa Northeast && (ebau = zeros(Float32, 50); ne_badist!(ebau, s))
+    ptba = Float32[]
+    if s.variant isa Olympic
+        pb0 = copy(s.density.point_ba); bal0 = copy(s.density.point_bal)
+        point_basal_area!(s); ptba = copy(s.density.point_ba)
+        copyto!(s.density.point_ba, pb0); copyto!(s.density.point_bal, bal0)
+    end
+    return EstabDenseSnap(order, t.dbh[1:n], t.tpa[1:n], t.plot_id[1:n], t.species[1:n],
+                          ov === nothing ? stand_ba(s) : ov.ba, ov === nothing ? stand_top_height(s) : ov.avh,
+                          ov === nothing ? stand_qmd(s) : ov.qmd, ebau, ptba)
+end
+
+"""
     esnutr_escprs!(s) -> Bool
 
 esnutr.f:389-391 (estb :391, strp :311, ak :402), after the tally's OPDONE and just before CALL ESTAB:
@@ -2366,19 +2387,8 @@ function esnutr_escprs!(s::StandState; ov = nothing)::Bool
     maxtre = variant_maxtre(s.variant)
     Float32(s.trees.n) > Float32(maxtre) * 0.7f0 || return false
     esnutr_tally_ntodo(s) > 0 || return false
-    t = s.trees; n = t.n
-    ebau = Float32[]
-    s.variant isa Northeast && (ebau = zeros(Float32, 50); ne_badist!(ebau, s))
-    ptba = Float32[]
-    if s.variant isa Olympic
-        pb0 = copy(s.density.point_ba); bal0 = copy(s.density.point_bal)
-        point_basal_area!(s); ptba = copy(s.density.point_ba)
-        copyto!(s.density.point_ba, pb0); copyto!(s.density.point_bal, bal0)
-    end
-    _o = isempty(s.estab.dense_ind1) ? collect(_ind1_order(s)) : copy(s.estab.dense_ind1)   # the gradd.f:192 IND1
-    s.estab.dense_snap = EstabDenseSnap(_o, t.dbh[1:n], t.tpa[1:n], t.plot_id[1:n], t.species[1:n],
-                                        ov === nothing ? stand_ba(s) : ov.ba, ov === nothing ? stand_top_height(s) : ov.avh,
-                                        ov === nothing ? stand_qmd(s) : ov.qmd, ebau, ptba)
+    s.control.ev_x.api_trees === nothing &&
+        (s.estab.dense_snap = estab_dense_snap(s, isempty(s.estab.dense_ind1) ? collect(_ind1_order(s)) : copy(s.estab.dense_ind1); ov = ov))
     escprs!(s, trunc(Int, Float32(maxtre) * 0.4f0); debug = dbg(s, "ESNUTR"))
     return true
 end

@@ -1,0 +1,26 @@
+--- a/wpbr/brtreg.f
++++ b/wpbr/brtreg.f
+@@ -293,6 +293,23 @@
+          D2DED(II)=0.0
+   200 CONTINUE
+ 
++C.... A tree that was no host before (its species was changed by the caller
++C.... of the library) has no stock type yet: it starts as in BRSETP.
++
++      DO 198 I3 = 1, MAXSP
++         IF (BRSPM(I3) .EQ. 0 .OR. ISCT(I3,1) .EQ. 0) GO TO 198
++         DO 197 II = ISCT(I3,1), ISCT(I3,2)
++            K=IND1(II)
++            IF (ISTOTY(K) .NE. 0) GO TO 197
++            BRHT=HT(K)*0.3048
++            BRGD(K)=MAX(DBH(K)*2.54,
++     &              (100*BRHT*(DBH(K)*2.54))/(100*(BRHT-1.14)))
++            IF (BRAGE(K) .EQ. 0.0) BRAGE(K)=IAGE
++            ISTOTY(K)=5
++            BRHTBC(K)=(BRHT-(BRHT*(FLOAT(ICR(K))/100.0)))*100.0
++  197    CONTINUE
++  198 CONTINUE
++
+ C.... Call BRCREM to remove cankers in this cycle.
+ 
+       CALL BRCREM

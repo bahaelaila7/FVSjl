@@ -68,7 +68,6 @@ mutable struct ClimateState <: AbstractClimateState
     # The FVS_Climate rows for the current cycle, snapshotted where FVS writes them: CLAUESTB (gradd.f:223) — after
     # growth, mortality and the ABIRTH aging, BEFORE this cycle's ESNUTR/ESTAB. `nothing` until taken.
     pending_report::Union{Nothing,Vector{NamedTuple}}
-    dense6::Union{Nothing,Tuple{Float32,Float32}}      # TPROB and RMSQD before a caller changed the trees at stop point 6, for CLAUESTB
 end
 
 """
@@ -472,7 +471,7 @@ function ClimateState(v::AbstractVariant, invyr::Integer)
     return ClimateState(false, ClimateData(String[], Int[], zeros(Float32, 0, 0)), resolve_climate_indices(String[]),
                         climate_plant_symbols(v), ones(Float32, ns), ones(Float32, ns), ones(Float32, ns), Int(invyr),
                         FFEAct[], 1f0, 40f0, 500f0, Int32(4), false,
-                        Float32[], zeros(Float32, ns), zeros(Float32, ns), ones(Float32, ns), nothing, nothing)
+                        Float32[], zeros(Float32, ns), zeros(Float32, ns), ones(Float32, ns), nothing)
 end
 
 """
@@ -587,7 +586,7 @@ TPROB, TMAXTRS (the most trees at this mean diameter) and PTREES (the part of AE
 the DENSE ahead of stop point 6 (gradd.f:192), also when a caller has changed the trees there.
 """
 function clim_stocking(s::StandState, xmax::Float32)
-    tprob, rmsqd = something(s.climate.dense6, (stand_tprob(s), stand_qmd(s)))
+    swap_dense_trees!(s); tprob = stand_tprob(s); rmsqd = stand_qmd(s); swap_dense_trees!(s)
     tmaxtrs = (xmax / 0.02483133f0) * fpow(max(5f0, rmsqd), -1.605f0)
     return tprob, tmaxtrs, tmaxtrs > 1f0 ? clamp(2f0 - 4f0 * (tprob / tmaxtrs), 0f0, 1f0) : 1f0
 end
