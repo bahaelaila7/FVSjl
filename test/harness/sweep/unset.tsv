@@ -21,3 +21,4 @@ IN HTGF 100F HTCON,ITLAT	(IN HTGF 100F HTCON,ITLAT,ELEV,SLOPE,SITE= *-?[\d.]+) +
 FIXMORT PROCESSING, ITODO=	(FIXMORT PROCESSING, ITODO= *) *-?\d+ *$	{v}/morts.f: printed ahead of the loop that sets ITODO (bc :721, base the same)
 SNAG LIST AND FALL PROBABILITIES	^( +\d+ +\d+ +[\d.]+ +\d+\. +-?\d+ +-?\d+ +\d+\. +\d+\. 0\.000 \d\.\d{3}) +\S+(?= +\d+\.0 *$)	svsnage.f:434: FALRATE is a local that only the fall loop sets; a snag on the ground whose expected number is 0 does not reach it
 ROOT DISEASE IS	^( ?PLREAD +ROOT DISEASE IS) *[\x00-\x08].*$	rdin.f, PLREAD: the name of a disease type outside 1-4 is read outside DISTYP
+OPEVAL ICYC, IREFN, IRC=	(OPEVAL ICYC, IREFN, IRC= +\d+ +\d+) +-?\d+ *$	opfind.f:84, opeval.f:41: IRC is a local of OPFIND that OPEVAL prints before it sets it

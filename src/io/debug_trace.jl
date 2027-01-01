@@ -342,6 +342,47 @@ function dbg_line!(s, k::Symbol, f::String, x...)
     k0 = dbg_sec!(s, k); rpt(s, f, x...); dbg_sec!(s, k0)
     return
 end
+# FVS evaluates the PARMS( ) list of an activity where a routine fetches it (opfind.f:84); FVSjl does it ahead of the routines. The text of OPEVAL is
+# kept, and goes into the step of the routine behind the line found with the second value, or ahead of it (`false`); without such a line, at the start.
+const _DBG_REGENT = r"(ENTERING (SUBROUTINE )?REGENT|TEMBA,TEMCCF|REGENT: LSTART)[^\n]*(\n[^\n]*(TEMBA,TEMCCF|REGENT: LSTART)[^\n]*)*"
+const _DBG_PARMS = Dict{String,Tuple{Symbol,Regex,Bool}}(
+    "BAIMULT" => (:dgdriv, r"\z", true), "HTGMULT" => (:htgf, r"(ENTERING (SUBROUTINE )?HTGF|HTGF AT BEGINNING)[^\n]*(\n[^\n]*HTGF AT BEGINNING[^\n]*)?", true),
+    "REGHMULT" => (:regent, _DBG_REGENT, true), "REGDMULT" => (:regent, _DBG_REGENT, true),
+    "FIXDG" => (:fixdg, r"^", false), "FIXHTG" => (:fixdg, r"^", false), "MORTMULT" => (:morts, r"ENTERING SUBROUTINE MORTS", true),
+    "FIXMORT" => (:morts, r"FIXMORT PROCESSING", true), "FERTILIZ" => (:ffert, r"^", false), "HTGSTOP" => (:htgstp, r"^", false),
+    "TOPKILL" => (:htgstp, r"^", false), "CRNMULT" => (:crown, r"(ENTERING SUBROUTINE CROWN|SITEAS,RMAIAS|IN CROWN, BA=)[^\n]*(\n[^\n]*(SITEAS,RMAIAS|IN CROWN, BA=)[^\n]*)*", true), "FIXCW" => (:cwidth, r"PROCESSING FIXCW", true),
+    "PLANT" => (:esnutr, r"# OF PLANT & NATURAL=", true), "NATURAL" => (:esnutr, r"# OF PLANT & NATURAL=", true))
+"`f()`, the evaluation of the list of a `kw` card; its text is kept for the place where FVS writes it."
+function dbg_parms_keep(f, s, kw::String)
+    dbg_any(s) || return f()
+    m = _mrep(s); d = m.sec
+    (d isa DbgSections && d.steps === _DBG_STEPS) || return f()
+    k = haskey(_DBG_PARMS, kw) ? _DBG_PARMS[kw] : _parms_spec(kw)[1] === :cut ? (:cuts, kw in ("SALVAGE", "SALVSP") ? r"ENTERING FMSALV" : r"FOLLOWING FMSALV CALL", true) : return f()
+    q = m.out; b = m.out = IOBuffer()
+    try return f()
+    finally
+        m.out = q; push!(get!(() -> Any[], dbg_saved(s), :parms), (k[1], (k[2], k[3]), Int(_parms_code(kw)), take!(b)))
+    end
+end
+"The kept text of the next activity of step `k` (with the code `iactk`), which FVS fetches now."
+function dbg_parms_at!(s, k::Symbol, iactk::Int = 0)
+    v = get(dbg_saved(s), :parms, nothing); v === nothing && return
+    i = findfirst(x -> x[1] === k && iactk in (0, x[3]), v); i === nothing && return
+    write(_mrep(s).out, v[i][4]); deleteat!(v, i); iactk == 0 && dbg_parms_at!(s, k)
+    return
+end
+"The text `b` of step `k` with what was kept for it."
+function _dbg_parms_text(s, k::Symbol, b::Vector{UInt8})
+    v = get(dbg_saved(s), :parms, nothing); v === nothing && return b
+    q = sort!(filter(x -> x[1] === k, v); by = x -> x[3]); isempty(q) && return b
+    filter!(x -> x[1] !== k, v); t = String(b)
+    for a in unique(x[2] for x in q)
+        r = match(a[1], t)
+        p = r === nothing ? 0 : a[2] ? something(findnext('\n', t, r.offset + ncodeunits(r.match)), ncodeunits(t)) : r.offset == 1 ? 0 : something(findprev('\n', t, r.offset - 1), 0)
+        t = string(SubString(t, 1, p), (String(copy(x[4])) for x in q if x[2] == a)..., SubString(t, p + 1))
+    end
+    return Vector{UInt8}(t)
+end
 "The end of the cycle, or of the stand after a fatal error in step `upto`: the steps in Fortran's order."
 function dbg_flush!(s; upto::Union{Nothing,Symbol} = nothing)
     m = _mrep(s); (m === nothing || m.sec === nothing) && return
@@ -356,7 +397,7 @@ function _dbg_steps!(s, d::DbgSections, steps)
         if d.head && f != "" && !(i in d.skip)
             k === :gradd ? rpt(s, f, rpad(s.plot.stand_id, 26), n, d.stopres) : k === :crown ? rpt(s, f, n, rpad(s.plot.stand_id, 26)) : rpt(s, f, n)
         end
-        write(m.out, take!(d.text[i]))
+        write(m.out, _dbg_parms_text(s, k, take!(d.text[i])))
     end
     return
 end

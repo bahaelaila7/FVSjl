@@ -276,6 +276,7 @@ function cuts!(s::StandState; fint::Float32 = 5f0, shorten::Bool = false)
     rem = _cuts!(s; fint = fint)
     dbg_any(s) && (dbg_cuts_salv!(s, 0f0); _tr_miscpf(s))   # cuts.f:390, :423, for a CUTS without a due activity
     mr_op_autos!(s)
+    dbg_any(s) && Int(s.control.acts.prune_cycle) != Int(s.control.cycle) + 1 && dbg_cuts_test!(s)      # once per cycle, as _cuts_prune!
     # cuts.f:2000-2010: an FFE salvage (SALVTPA > 0) in a CUTS that removed no live tree (TCUT ≤ 0) gets its own SVS picture.
     sv = s.svs
     if sv isa SVSState && sv.salvtpa > 0f0

@@ -2413,7 +2413,7 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
             rep = a.idt <= 0
             rep && !every && continue
             rep || (deleteat!(pa, k); k -= 1)
-            vals, bad = _ev_parms(s, a.args, ctx)
+            vals, bad = dbg_parms_keep(() -> _ev_parms(s, a.args, ctx), s, a.kw)
             if bad                                        # opeval.f:72-77 FVS21, the activity deleted
                 errgro!(s, 21); op_parms!(s, a.args, nothing)
                 if a.kw == "SIMFIRE" && (k2 = _simfire_slot(s.fire, a.seq)) !== nothing

@@ -389,7 +389,8 @@ function dbg_evtstv_g1!(s, yr::Int)
     if zero_ == 0f0 || (flg == 1 && new != 1)
         new == 0 && (flg = 1)
     else
-        cv = Float32(ios(5, ic)); age > last && (tot = Float32(ios(9, ic - 1)) + tot)
+        o = s.variant isa Ontario ? 1 : 0                                                                             # ON: total cubic volume, removals too
+        cv = Float32(ios(5 - o, ic)); age > last && (tot = Float32(ios(9 - o, ic - 1)) + tot)
         on && rptl(s, " CURVOL,TOTREM,AGE,BCYMAI= ", cv, tot, age, mai)
     end
     t2 = get(sv, :tstv2, zeros(Float32, 14))::Vector{Float32}
