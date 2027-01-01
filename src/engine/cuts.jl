@@ -1615,7 +1615,8 @@ end
 # skipped without dead trees, :192), also if CUTS deletes empty records first (cuts.f:302), since the totals stand by then; GRADD's sort after (gradd.f:186, 289).
 function _ontcur_ind(s::StandState)
     t = s.trees; ind = Vector{Int32}(undef, t.n)
-    t.n == 0 || (s.control.cycle == Int32(0) ? bm_cratet_ind!(s, ind) : _rdpsrt!(view(t.dbh, 1:t.n), ind))
+    rd = s.root_disease; rdmn1 = rd isa RootDiseaseState && rd.skip_dense           # RDMN1 has compressed the inventory: a fresh sort, and ONTCUR over it (rdmn1.f:172, :202)
+    t.n == 0 || (s.control.cycle == Int32(0) && !rdmn1 ? bm_cratet_ind!(s, ind) : _rdpsrt!(view(t.dbh, 1:t.n), ind))
     return ind
 end
 

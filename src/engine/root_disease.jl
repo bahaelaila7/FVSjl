@@ -5633,7 +5633,9 @@ function rd_mn1_compress!(s::StandState)
     # OLDPCT is CRATET's (cratet.f:513, LSTART) when COMPRS merges it (comprs.f:839/898/955): seed it on the inventory
     # records first, so compress! merges it as FVS does (seeding after the compression lost the backdated percentile).
     s.control.oldpct_preseeded = s.control.oldpct_preseeded || _seed_cycle1_oldpct!(s)
+    q = _ev_dense(s; cycle0 = true); s.control.ev_x.rd_dense = (q..., dr016 = _ev_dr016(s, q.tprob))     # grincr.f:291-296 and EVTSTV read the DENSE of the inventory
     compress!(s, Int(rd.ircomp), 0.5)
+    s.density.ind_resorted = true                           # rdmn1.f:172 RDPSRT(ITRN,DBH,IND,.TRUE.): CRATET's order of IND ends here
     mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s))             # rdmn1.f:201-206
     y1 = Int(s.control.cycle_year[1]); op_add!(s, y1, 250, y1, (Int(rd.ircomp), 0.5f0); rank = -4)      # rdmn1.f:160-163
     # No DENSE follows (unlike COMCUP, comcup.f:91), and GRINCR re-DENSEs only after a thin (grincr.f:304): cycle 1's
