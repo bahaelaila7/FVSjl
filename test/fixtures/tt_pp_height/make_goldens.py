@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Regenerate the goldens of TT ponderosa pine that loses height under dense stands (tt/regent.f:753, docs/FVS_SOURCE_BUGS.md).
-    python3 make_goldens.py <stock FVStt_up> <guarded FVStt_up>      (ONLY=<case,...>: just those, printed, not stored)
-The guarded build is the stock source plus docs/patches/livecrash_tt_pp_negative_height.patch. Every case runs on both builds. Where
-stock finishes the two must agree and the golden is stock's; where stock stops (SIGFPE, 136, cwcalc.f:1767, from CWIDTH or for a new record from ESTAB) it is the guarded build's.
-Writes <case>.key.in (@OUT@ = output database), <case>.tre and tables.sha256: `<case> stock <exit code>`, `<case> rc <code>` of the
-build the golden is from, and `<case> <table> <sha256>` for each FVS_* table except FVS_Cases (rows in rowid order, every column but
-CaseID; REAL big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N', '|'-joined, '\\n'-ended)."""
+"""Regenerate the goldens of TT ponderosa pine under dense stands (tt/regent.f, docs/FVS_SOURCE_BUGS.md).
+    python3 make_goldens.py <FVStt of the corrected reference, test/harness/sweep/reference>      (ONLY=<case,...>: just those, printed, not stored)
+tt_regent_height_growth.patch: above ~290 ft2/ac of basal area stock FVS gives the small trees a negative height growth, and stops where a height reaches zero.
+Writes <case>.key.in (@OUT@ = output database), <case>.tre and tables.sha256: `<case> rc <code>`, and `<case> <table> <sha256>` for each FVS_* table except
+FVS_Cases (rows in rowid order, every column but CaseID; REAL big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N', '|'-joined,
+'\\n'-ended)."""
 import hashlib, math, os, shutil, sqlite3, struct, subprocess, sys, tempfile
-STOCK, GUARDED = sys.argv[1:3]
+REF = sys.argv[1]
 here = os.path.dirname(os.path.abspath(__file__))
 def kw(n, *f): return (n.ljust(10) + ''.join(str(x).rjust(10) for x in f)).rstrip() + '\n'
 FMT = 'TREEFMT\n(I4,I4,F6.0,I1,A3,F5.1,F5.1,F5.1,F5.1,F5.1,I2,6I2,I1,I1,\n5I4,F4.0)\n'
@@ -29,20 +28,18 @@ CWEQN = kw('CWEQN', 'PP', 5) + ''.join(f'{x:10.3f}' for x in (1, 1, 0, 0, 1, 1, 
 FIX = lambda f, *yr: ''.join(kw('FIXHTG', y, 'PP', f) for y in yr)
 PLANT = lambda *yr: ''.join(kw('PLANT', y, 'PP', 300) for y in yr)
 YRS = (2000, 2010, 2020, 2030)
-# --- heights fall but stay above zero, or no crown width is computed from them: stock finishes
 stand('shrink', 330, SEED)
-stand('grow', 250, SMALL)                                          # below 290 ft2/ac nothing shrinks
-stand('cweqn', 500, SMALL, CWEQN)                                  # negative heights to the end
+stand('grow', 250, SMALL)                                          # below 290 ft2/ac
+stand('cweqn', 500, SMALL, CWEQN)
 stand('cweqn_plant', 600, SEED, CWEQN, estab=PLANT(2000, 2004))
-stand('fixhtg_small', 400, SEED, FIX(0.1, *YRS))                   # REGENT's height is negative, UPDATE's is not
-# --- a height of zero or less: stock stops
+stand('fixhtg_small', 400, SEED, FIX(0.1, *YRS))
 stand('dense', 400, SEED)                                          # an ordinary spruce-fir stand with natural PP seedlings
 stand('dense_small', 600, SMALL, ncyc=5)
-stand('fixhtg_large', 330, SEED, FIX(2.0, *YRS))                   # REGENT's height is positive, UPDATE's is not
+stand('fixhtg_large', 330, SEED, FIX(2.0, *YRS))
 stand('timeint', 340, SEED, kw('TIMEINT', 0, 20))                  # 20-year cycles: SCALE = 4
-stand('plant', 600, [], estab=PLANT(2000))                         # falls in the cycles after planting
+stand('plant', 600, [], estab=PLANT(2000))
 CYC30 = kw('TIMEINT', 0, 30)                                       # SCALE = 5 in the planting cycle (ESGENT)
-stand('plant_born', 600, [], CYC30, estab=PLANT(2000, 2030))       # a birth height of zero or less
+stand('plant_born', 600, [], CYC30, estab=PLANT(2000, 2030))
 stand('plant_late', 600, [], CYC30 + FIX(0.0, 2030, 2060, 2090), estab=PLANT(2026, 2057))   # in a cycle's last 5 years HTIMLT = 0: no growth
 stand('born_cweqn', 600, [], CWEQN + CYC30, estab=PLANT(2000, 2004))   # ESTAB calls CWCALC with a CWEQN too
 stand('plant_fixhtg', 600, SEED, FIX(0.0, *YRS), estab=PLANT(2000, 2014))
@@ -79,11 +76,9 @@ def run(exe, case):
 lines, only = [], os.environ.get('ONLY')
 for case in sorted(CASES):
     if only and case not in only.split(','): continue
-    (rs, ts, err), (rg, tg, _) = run(STOCK, case), run(GUARDED, case)
-    if rs == 136: assert 'cwcalc.f:1767' in err, (case, err)
-    else: assert (rs, ts) == (rg, tg), f'{case}: the guard changes a run that stock finishes'
-    assert rg in (0, 10), (case, rg)
-    lines += [f'{case} stock {rs}', f'{case} rc {rg}'] + [f'{case} {t} {h}' for t, h in tg.items()]
+    rc, tab, err = run(REF, case)
+    assert rc in (0, 10), (case, rc, err)
+    lines += [f'{case} rc {rc}'] + [f'{case} {t} {h}' for t, h in tab.items()]
     if not only:
         open(os.path.join(here, f'{case}.key.in'), 'w').write(CASES[case][0]); open(os.path.join(here, f'{case}.tre'), 'w').write(CASES[case][1])
 if not only: open(os.path.join(here, 'tables.sha256'), 'w').write('\n'.join(lines) + '\n')
