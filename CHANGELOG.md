@@ -116,7 +116,7 @@ height, which is the height of the break for a broken tree, from one tree only. 
 - **Runs with several stands:** a stand without trees no longer takes its fuel model from the stand before it. Its fuels and potential fire are those of the stand alone. The same holds for the point number (`ActPt`) and the age (`TreeAge`) in the tree lists.
 - **`TreeAge` after a thinning:** trees of the inventory keep their age.
 - **Root disease report:** `Live_Merch_CuFt` is the merchantable volume. It was a sum of diameter growth in the US variants.
-- **Dead trees:** no tree record loses more trees than it has. After a `FIXMORT` with a rate above 1 and an option above 3 there were too many snags and too much carbon; in ON the last digits of `MortPH` can change.
+- **Dead trees:** no tree record loses more trees than it has. After a `FIXMORT` with a rate above 1 and an option above 3 there were too many snags and too much carbon; in ON the last digits of `MortPH` can change, and in very dense stands fewer trees stay alive, as the density limit asks for.
 - **Text report of KT:** a `SITECODE` card with an error no longer leaves out the table of site indices.
 - **BC and ON:** the net volume in `FVS_Summary2_East_Metric` is no longer 0 (ON); the lines of the removed volume in the text report have the right species and the right total; the site index in the calibration file is rounded and not cut off.
 - **YAML files of BC and ON:** the parameter names of `MINHARV` stand for the fields of the card of these variants. They stood for the fields of the US card.

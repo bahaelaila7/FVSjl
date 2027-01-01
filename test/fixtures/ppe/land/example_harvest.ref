@@ -1,6 +1,6 @@
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-29-2026  02:37:49
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:47:58
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -33,7 +33,7 @@ END
  ADDSTAND   ADD ONE STAND TO THE DATA BASE.
 
 STDIDENT
-           STAND ID= NORTH                                                  landscape example                                  
+           STAND ID= NORTH                                                  landscape example
 
 NOAUTOES   TALLIES AND INGROWTH WILL NOT BE ADDED AUTOMATICALLY.
            NO SPROUTING WILL BE SIMULATED.
@@ -43,10 +43,10 @@ DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK 
            PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
            SEE "OPTIONS SELECTED BY DEFAULT" FOR FINAL DESIGN VALUES.
 
-           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS CWS222  
+           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS CWS222
 
 STDINFO    FOREST-LOCATION CODE=     606; HABITAT TYPE=129; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
-           ELEVATION(100'S FEET)= 34.0; REFERENCE CODE=     
+           ELEVATION(100'S FEET)= 34.0; REFERENCE CODE=
 
 INVYEAR    INVENTORY YEAR= 1990
 
@@ -67,9 +67,9 @@ THINBBA    DATE/CYCLE=    1; RESIDUAL=   60.00; PROPORTION OF SELECTED TREES REM
 
 ENDIF      ACTIVITIES WHICH FOLLOW WILL BE SCHEDULED.
 
-TREEFMT 
-          (T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,       
-          T52,I2,T66,5I1,T54,7I1,T75,F3.0)                                                
+TREEFMT
+          (T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,
+          T52,I2,T66,5I1,T54,7I1,T75,F3.0)
 
 TREEDATA   DATA SET REFERENCE NUMBER=  2
 
@@ -78,7 +78,7 @@ PROCESS    PROCESS THE STAND.
 ********   FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.
                             PLOT COUNT=  11; NONSTOCKABLE COUNT=   1
 
-********   FVS35 WARNING:  THE NUMBER OF NONSTOCKABLE PLOTS EQUALS THE TOTAL NUMBER OF PLOTS. 
+********   FVS35 WARNING:  THE NUMBER OF NONSTOCKABLE PLOTS EQUALS THE TOTAL NUMBER OF PLOTS.
                             NUMBER OF NONSTOCKABLE PLOTS SET TO ZERO.
 ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -91,7 +91,7 @@ DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK 
            PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
 
 STDINFO    FOREST-LOCATION CODE=     606; HABITAT TYPE=129; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
-           ELEVATION(100'S FEET)= 34.0;  REFERENCE CODE=     
+           ELEVATION(100'S FEET)= 34.0;  REFERENCE CODE=
 
 SPECIES      WP      WL      DF      SF      RC      GF      LP      ES      AF      PP
 SDI MAX     627.    630.    745.    745.    745.    745.    656.    745.    681.    627.
@@ -106,8 +106,8 @@ SPECIES      OS      OH
 SDI MAX     745.    745.
 
                                   NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
-SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT 
-------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- 
+SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT
+------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- ------- ---------- ----------
   WP    616BEHW119 616BEHW119   WL    616BEHW073 616BEHW073   DF    616BEHW202 616BEHW202   SF    I12FW2W017 I12FW2W017
   RC    616BEHW242 616BEHW242   GF    616BEHW017 616BEHW017   LP    616BEHW108 616BEHW108   ES    616BEHW093 616BEHW093
   AF    616BEHW019 616BEHW019   PP    616BEHW122 616BEHW122   WH    I11FW2W260 I11FW2W260   MH    616BEHW264 616BEHW264
@@ -134,7 +134,7 @@ INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS E
 
                                                      ACTIVITY SCHEDULE
 
-STAND ID= NORTH                         MGMT ID= NONE                         landscape example                                  
+STAND ID= NORTH                         MGMT ID= NONE                         landscape example
 
 ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -201,7 +201,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1       0    0     0     0.0 201 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-29-2026  02:37:49
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:47:58
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -217,7 +217,7 @@ KEYWORD    PARAMETERS:
  ADDSTAND   ADD ONE STAND TO THE DATA BASE.
 
 STDIDENT
-           STAND ID= RIVER                                                  landscape example                                  
+           STAND ID= RIVER                                                  landscape example
 
 NOAUTOES   TALLIES AND INGROWTH WILL NOT BE ADDED AUTOMATICALLY.
            NO SPROUTING WILL BE SIMULATED.
@@ -227,10 +227,10 @@ DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK 
            PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
            SEE "OPTIONS SELECTED BY DEFAULT" FOR FINAL DESIGN VALUES.
 
-           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS CWS222  
+           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS CWS222
 
 STDINFO    FOREST-LOCATION CODE=     606; HABITAT TYPE=129; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
-           ELEVATION(100'S FEET)= 34.0; REFERENCE CODE=     
+           ELEVATION(100'S FEET)= 34.0; REFERENCE CODE=
 
 INVYEAR    INVENTORY YEAR= 1990
 
@@ -251,9 +251,9 @@ THINBBA    DATE/CYCLE=    1; RESIDUAL=   60.00; PROPORTION OF SELECTED TREES REM
 
 ENDIF      ACTIVITIES WHICH FOLLOW WILL BE SCHEDULED.
 
-TREEFMT 
-          (T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,       
-          T52,I2,T66,5I1,T54,7I1,T75,F3.0)                                                
+TREEFMT
+          (T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,
+          T52,I2,T66,5I1,T54,7I1,T75,F3.0)
 
 TREEDATA   DATA SET REFERENCE NUMBER=  2
 
@@ -262,7 +262,7 @@ PROCESS    PROCESS THE STAND.
 ********   FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.
                             PLOT COUNT=  11; NONSTOCKABLE COUNT=   1
 
-********   FVS35 WARNING:  THE NUMBER OF NONSTOCKABLE PLOTS EQUALS THE TOTAL NUMBER OF PLOTS. 
+********   FVS35 WARNING:  THE NUMBER OF NONSTOCKABLE PLOTS EQUALS THE TOTAL NUMBER OF PLOTS.
                             NUMBER OF NONSTOCKABLE PLOTS SET TO ZERO.
 ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -275,7 +275,7 @@ DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK 
            PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
 
 STDINFO    FOREST-LOCATION CODE=     606; HABITAT TYPE=129; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
-           ELEVATION(100'S FEET)= 34.0;  REFERENCE CODE=     
+           ELEVATION(100'S FEET)= 34.0;  REFERENCE CODE=
 
 SPECIES      WP      WL      DF      SF      RC      GF      LP      ES      AF      PP
 SDI MAX     627.    630.    745.    745.    745.    745.    656.    745.    681.    627.
@@ -290,8 +290,8 @@ SPECIES      OS      OH
 SDI MAX     745.    745.
 
                                   NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
-SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT 
-------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- 
+SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT
+------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- ------- ---------- ----------
   WP    616BEHW119 616BEHW119   WL    616BEHW073 616BEHW073   DF    616BEHW202 616BEHW202   SF    I12FW2W017 I12FW2W017
   RC    616BEHW242 616BEHW242   GF    616BEHW017 616BEHW017   LP    616BEHW108 616BEHW108   ES    616BEHW093 616BEHW093
   AF    616BEHW019 616BEHW019   PP    616BEHW122 616BEHW122   WH    I11FW2W260 I11FW2W260   MH    616BEHW264 616BEHW264
@@ -318,7 +318,7 @@ INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS E
 
                                                      ACTIVITY SCHEDULE
 
-STAND ID= RIVER                         MGMT ID= NONE                         landscape example                                  
+STAND ID= RIVER                         MGMT ID= NONE                         landscape example
 
 ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -385,7 +385,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   414  48  120  68  55  4.6   984   638  3258     0     0     0     0  48  120  68  55  4.6       0    0     0     0.0 321 24
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-29-2026  02:37:49
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:47:58
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -401,7 +401,7 @@ KEYWORD    PARAMETERS:
  ADDSTAND   ADD ONE STAND TO THE DATA BASE.
 
 STDIDENT
-           STAND ID= RIDGE                                                  landscape example                                  
+           STAND ID= RIDGE                                                  landscape example
 
 NOAUTOES   TALLIES AND INGROWTH WILL NOT BE ADDED AUTOMATICALLY.
            NO SPROUTING WILL BE SIMULATED.
@@ -411,10 +411,10 @@ DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK 
            PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
            SEE "OPTIONS SELECTED BY DEFAULT" FOR FINAL DESIGN VALUES.
 
-           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS CWS222  
+           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS CWS222
 
 STDINFO    FOREST-LOCATION CODE=     606; HABITAT TYPE=129; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
-           ELEVATION(100'S FEET)= 34.0; REFERENCE CODE=     
+           ELEVATION(100'S FEET)= 34.0; REFERENCE CODE=
 
 INVYEAR    INVENTORY YEAR= 1990
 
@@ -435,9 +435,9 @@ THINBBA    DATE/CYCLE=    1; RESIDUAL=   60.00; PROPORTION OF SELECTED TREES REM
 
 ENDIF      ACTIVITIES WHICH FOLLOW WILL BE SCHEDULED.
 
-TREEFMT 
-          (T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,       
-          T52,I2,T66,5I1,T54,7I1,T75,F3.0)                                                
+TREEFMT
+          (T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,
+          T52,I2,T66,5I1,T54,7I1,T75,F3.0)
 
 TREEDATA   DATA SET REFERENCE NUMBER=  2
 
@@ -446,7 +446,7 @@ PROCESS    PROCESS THE STAND.
 ********   FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.
                             PLOT COUNT=  11; NONSTOCKABLE COUNT=   1
 
-********   FVS35 WARNING:  THE NUMBER OF NONSTOCKABLE PLOTS EQUALS THE TOTAL NUMBER OF PLOTS. 
+********   FVS35 WARNING:  THE NUMBER OF NONSTOCKABLE PLOTS EQUALS THE TOTAL NUMBER OF PLOTS.
                             NUMBER OF NONSTOCKABLE PLOTS SET TO ZERO.
 ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -459,7 +459,7 @@ DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK 
            PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
 
 STDINFO    FOREST-LOCATION CODE=     606; HABITAT TYPE=129; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
-           ELEVATION(100'S FEET)= 34.0;  REFERENCE CODE=     
+           ELEVATION(100'S FEET)= 34.0;  REFERENCE CODE=
 
 SPECIES      WP      WL      DF      SF      RC      GF      LP      ES      AF      PP
 SDI MAX     627.    630.    745.    745.    745.    745.    656.    745.    681.    627.
@@ -474,8 +474,8 @@ SPECIES      OS      OH
 SDI MAX     745.    745.
 
                                   NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
-SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT 
-------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- 
+SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT
+------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- ------- ---------- ----------
   WP    616BEHW119 616BEHW119   WL    616BEHW073 616BEHW073   DF    616BEHW202 616BEHW202   SF    I12FW2W017 I12FW2W017
   RC    616BEHW242 616BEHW242   GF    616BEHW017 616BEHW017   LP    616BEHW108 616BEHW108   ES    616BEHW093 616BEHW093
   AF    616BEHW019 616BEHW019   PP    616BEHW122 616BEHW122   WH    I11FW2W260 I11FW2W260   MH    616BEHW264 616BEHW264
@@ -502,7 +502,7 @@ INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS E
 
                                                      ACTIVITY SCHEDULE
 
-STAND ID= RIDGE                         MGMT ID= NONE                         landscape example                                  
+STAND ID= RIDGE                         MGMT ID= NONE                         landscape example
 
 ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -569,7 +569,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   511  63  155  90  55  4.7  1255   748  3851     0     0     0     0  63  155  90  55  4.7       0    0     0     0.0 267 24
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-29-2026  02:37:49
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:47:58
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -587,47 +587,47 @@ KEYWORD    PARAMETERS:
 
  YEAR= 1990  MASTER CYCLE= 1  POLICY= 1  TARGETED RESOURCE=  0.4000000E+02  MSPLABEL= ALL
  ------------------------------------------------------------  ------------------------------------------------------------
- STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT 
- -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------ 
+ STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT
+ -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------
  NORTH                           0.7739E+02 0.1739E+02   YES   RIDGE                           0.6285E+02 0.2847E+01   YES
- RIVER                           0.4809E+02 0.0000E+00   NO 
+ RIVER                           0.4809E+02 0.0000E+00   NO
 
  SELECTED RESOURCE= 0.2023868E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.2023868E+02  PERCENT OF TARGET=  50.6
 
 
  YEAR= 2000  MASTER CYCLE= 2  POLICY= 1  TARGETED RESOURCE=  0.4000000E+02  MSPLABEL= ALL
  ------------------------------------------------------------  ------------------------------------------------------------
- STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT 
- -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------ 
+ STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT
+ -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------
  RIVER                           0.8651E+02 0.2651E+02   YES   RIDGE                           0.8222E+02 0.2222E+02   YES
- NORTH                           0.7763E+02 0.0000E+00   NO 
+ NORTH                           0.7763E+02 0.0000E+00   NO
 
  SELECTED RESOURCE= 0.4872951E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.4872951E+02  PERCENT OF TARGET= 121.8
 
 
  YEAR= 2010  MASTER CYCLE= 3  POLICY= 1  TARGETED RESOURCE=  0.4000000E+02  MSPLABEL= ALL
  ------------------------------------------------------------  ------------------------------------------------------------
- STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT 
- -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------ 
- NORTH                           0.9781E+02 0.3781E+02   YES   RIVER                           0.8694E+02 0.0000E+00   NO 
- RIDGE                           0.7724E+02 0.0000E+00   NO 
+ STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT
+ -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------
+ NORTH                           0.9781E+02 0.3781E+02   YES   RIVER                           0.8694E+02 0.0000E+00   NO
+ RIDGE                           0.7724E+02 0.0000E+00   NO
 
- SELECTED RESOURCE= 0.3781067E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.3781067E+02  PERCENT OF TARGET=  94.5
+ SELECTED RESOURCE= 0.3781066E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.3781066E+02  PERCENT OF TARGET=  94.5
 
 
  YEAR= 2020  MASTER CYCLE= 4  POLICY= 1  TARGETED RESOURCE=  0.4000000E+02  MSPLABEL= ALL
  ------------------------------------------------------------  ------------------------------------------------------------
- STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT 
- -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------ 
- RIVER                           0.1161E+03 0.5610E+02   YES   RIDGE                           0.9607E+02 0.0000E+00   NO 
- NORTH                           0.7255E+02 0.0000E+00   NO 
+ STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT
+ -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------
+ RIVER                           0.1161E+03 0.5610E+02   YES   RIDGE                           0.9607E+02 0.0000E+00   NO
+ NORTH                           0.7255E+02 0.0000E+00   NO
 
  SELECTED RESOURCE= 0.5609550E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.5609550E+02  PERCENT OF TARGET= 140.2
 
  ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-29-2026  02:37:49
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:47:59
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -644,7 +644,7 @@ KEYWORD    PARAMETERS:
  ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-29-2026  02:37:49
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:47:59
 
  NOTE:  PROCESSING STAND NUMBER:    1 STAND ID: NORTH                       MGMT ID (AS INPUT): NONE
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -665,17 +665,17 @@ STAND ID: NORTH                         MGMT ID: NONE                         la
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567   379   234     0     0  60  118  75  63  8.4      10   79     2    18.4 201 23
-2000  70   154  78  145  92  80  9.6  2158  1988 10069     0     0     0     0  78  145  92  80  9.6      10  101     3    28.4 201 14
-2010  80   151  98  173 111  95 10.9  3135  2922 14927    78  1177  1075  5602  60  101  67  95 12.3      10   68     2    36.5 201 13
-2020  90    72  73  118  79 108 13.6  2618  2499 13021     0     0     0     0  73  118  79 108 13.6      10   83     3    39.7 201 14
-2030 100    71  87  136  92 121 15.0  3415  3290 17605     0     0     0     0  87  136  92 121 15.0       0    0     0    43.7 201 14
+2000  70   154  78  145  92  80  9.6  2160  1998 10148     0     0     0     0  78  145  92  80  9.6      10  101     3    28.5 201 14
+2010  80   151  98  173 111  96 10.9  3139  2928 14970    78  1177  1075  5603  60  101  67  96 12.3      10   69     2    36.6 201 13
+2020  90    72  73  118  79 109 13.6  2624  2502 13031     0     0     0     0  73  118  79 109 13.6      10   83     3    39.7 201 14
+2030 100    71  87  136  92 121 15.0  3422  3294 17627     0     0     0     0  87  136  92 121 15.0       0    0     0    43.7 201 14
 
 
 
 
-                                                     ACTIVITY SUMMARY 
+                                                     ACTIVITY SUMMARY
 
-STAND ID= NORTH                         MGMT ID= NONE                         landscape example                                  
+STAND ID= NORTH                         MGMT ID= NONE                         landscape example
 
 ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -694,7 +694,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-29-2026  02:37:49
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:47:59
 
  NOTE:  PROCESSING STAND NUMBER:    2 STAND ID: RIVER                       MGMT ID (AS INPUT): NONE
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -714,18 +714,18 @@ STAND ID: RIVER                         MGMT ID: NONE                         la
          NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
-1990  60   414  48  120  68  55  4.6   984   638  3258     0     0     0     0  48  120  68  55  4.6      10  100     1    10.6 321 24
-2000  70   409  87  191 125  73  6.2  1983  1537  7595   304   388    78   424  60  109  69  73 10.2      10  107     3    22.0 201 13
-2010  80   103  87  146  94  84 12.4  2634  2467 12195     0     0     0     0  87  146  94  84 12.4      10  140     4    31.8 267 14
-2020  90   101 116  184 119 100 14.5  3992  3802 19777    67  1970  1855  9441  60   87  62  99 18.0      10  101     5    43.1 267 13
-2030 100    33  80  109  79 113 21.1  2977  2871 16102     0     0     0     0  80  109  79 113 21.1       0    0     0    29.5 267 14
+1990  60   414  48  120  68  55  4.6   984   638  3258     0     0     0     0  48  120  68  55  4.6      10  101     1    10.6 321 24
+2000  70   409  87  191 125  73  6.2  1983  1540  7615   304   388    78   424  60  109  69  73 10.2      10  107     3    22.0 201 13
+2010  80   103  87  146  94  84 12.4  2635  2470 12210     0     0     0     0  87  146  94  84 12.4      10  140     4    31.9 267 14
+2020  90   101 116  184 119 100 14.5  3995  3802 19779    67  1972  1855  9443  60   87  62  99 18.0      10  101     5    43.1 267 13
+2030 100    33  80  109  79 114 21.1  2978  2871 16102     0     0     0     0  80  109  79 114 21.1       0    0     0    29.5 267 14
 
 
 
 
-                                                     ACTIVITY SUMMARY 
+                                                     ACTIVITY SUMMARY
 
-STAND ID= RIVER                         MGMT ID= NONE                         landscape example                                  
+STAND ID= RIVER                         MGMT ID= NONE                         landscape example
 
 ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -744,7 +744,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-29-2026  02:37:49
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:47:59
 
  NOTE:  PROCESSING STAND NUMBER:    3 STAND ID: RIDGE                       MGMT ID (AS INPUT): NONE
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -765,17 +765,17 @@ STAND ID: RIDGE                         MGMT ID: NONE                         la
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   511  63  155  90  55  4.7  1255   748  3851   279    19     0     0  60  127  80  55  6.9      10   86     1    12.5 267 24
-2000  70   228  82  164 101  73  8.1  2080  1664  8605   100   450   171   981  60  113  69  73  9.3      10   84     3    23.8 267 23
-2010  80   126  77  138  84  84 10.6  2439  2243 11319     0     0     0     0  77  138  84  84 10.6      10  103     4    30.2 321 14
-2020  90   123  96  164 100 100 11.9  3434  3224 16494     0     0     0     0  96  164 100 100 11.9      10  107     5    37.7 321 13
-2030 100   121 115  188 116 114 13.2  4448  4231 22058     0     0     0     0 115  188 116 114 13.2       0    0     0    44.0 321 13
+2000  70   228  82  164 101  73  8.1  2081  1668  8625   100   451   171   981  60  113  69  73  9.3      10   84     3    23.8 267 23
+2010  80   126  77  138  84  84 10.6  2440  2245 11331     0     0     0     0  77  138  84  84 10.6      10  104     4    30.2 321 14
+2020  90   123  96  164 100 100 11.9  3436  3224 16494     0     0     0     0  96  164 100 100 11.9      10  107     5    37.7 321 13
+2030 100   121 115  188 116 114 13.2  4451  4237 22085     0     0     0     0 115  188 116 114 13.2       0    0     0    44.1 321 13
 
 
 
 
-                                                     ACTIVITY SUMMARY 
+                                                     ACTIVITY SUMMARY
 
-STAND ID= RIDGE                         MGMT ID= NONE                         landscape example                                  
+STAND ID= RIDGE                         MGMT ID= NONE                         landscape example
 
 ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -793,7 +793,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-29-2026  02:37:49
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:47:59
 
 
                                        COMPOSITE YIELD STATISTICS
@@ -803,11 +803,11 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
           TREES TOTAL MERCH MERCH TREES TOTAL MERCH MERCH ACRE     HT  PRD ACC MOR SAMPLE OF AREA  MGMT
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
- 1990  60   487  1288   829  4225   329   127     0     0   56  74  58  10  88   1      3 0.666667 NONE
- 2000  70   264  2074  1730  8756   202   419   125   703   66  77  75  10  97   3      3 0.666667 NONE
- 2010  80   127  2736  2544 12814    78  1177  1075  5602   75  82  88  10 104   3      3 0.333333 NONE
- 2020  90    99  3348  3175 16431    67  1970  1855  9441   76  80 102  10  97   4      3 0.333333 NONE
- 2030 100    75  3613  3464 18588     0     0     0     0   94  96 116   0   0   0      3 0.000000 NONE
+ 1990  60   487  1288   829  4225   329   127     0     0   56  74  58  10  89   1      3 0.666667 NONE
+ 2000  70   264  2075  1735  8796   202   420   125   703   66  77  75  10  97   3      3 0.666667 NONE
+ 2010  80   127  2738  2548 12837    78  1177  1075  5603   75  82  88  10 104   3      3 0.333333 NONE
+ 2020  90    99  3352  3176 16435    67  1972  1855  9443   76  80 103  10  97   4      3 0.333333 NONE
+ 2030 100    75  3617  3467 18605     0     0     0     0   94  96 116   0   0   0      3 0.000000 NONE
 
 ********   FVS06 ERROR:  KEYWORD RECORD WAS INCORRECTLY READ. RECORDS READ=  71
 

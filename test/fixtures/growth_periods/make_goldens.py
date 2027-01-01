@@ -3,17 +3,16 @@
 Run from this directory:  python3 make_goldens.py [/path/to/oracle/dir]
 <v>_fint7: GROWTH 0 7 0 7 5 (IDG 0, FINT 7, FINTM 5) + 7-year cycles; <v>_idg2: GROWTH 2 5 2 5 5 (IDG/IHTG 2 = no backdating) +
 5-year cycles; both on <v>_dead.db, one FIA stand with measured growth and HISTORY 6/8 records added.
-Oracle = the shared strict FVS<v>_up. Where that stops on a documented live crash (docs/FVS_SOURCE_BUGS.md: dgdriv.f CSNXX = 0, TT ponderosa
-height loss, dbscalib.f:180 LOG(1)/0) the case runs on a private build with those committed patches, floating-point traps off
-(GUARD below); dbscalib's 0/0 then stores NULL in FVS_CalibStats.ReadCorMult, where FVSjl writes the 1.0 the formula has for
+Oracle = FVS<v>_up of the folder. A program that stops at an invalid number (docs/FVS_SOURCE_BUGS.md: dgdriv.f CSNXX = 0, dbscalib.f:180 LOG(1)/0)
+runs once more without that stop; dbscalib's 0/0 then stores NULL in FVS_CalibStats.ReadCorMult, where FVSjl writes the 1.0 the formula has for
 an uncorrected species: hashed as 1.0 here.
 Writes <case>.sum.save and tables.sha256: one line per case x output table with the SHA-256 over the rows ordered by every column
 (CaseID excluded); REAL as big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'.
 Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
-so_smhtgf_percentile, ws_htgf_mahogany_copies, oc_morts_organon_limit."""
+so_smhtgf_percentile, ws_htgf_mahogany_copies, oc_morts_organon_limit, htgf_lower_copy_minimum (ie), and the tree lists of UT."""
 import hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile, shutil
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
-GUARD = '/workspace/.fvsup/tmp'     # grow1225/FVS{tt,em,ut} (patched), guarded/FVS<v> (shared oracle), both with notrap.so
+NOTRAP = os.environ.get('NOTRAP', '/workspace/.fvsup/tmp/notrap/notrap.so')     # a program that stops at an invalid number (IE, UT: the logarithm of a growth of 0) goes on with it
 here = os.path.dirname(os.path.abspath(__file__))
 CASES = sorted(f[:-7] for f in os.listdir(here) if f.endswith('.key.in'))
 
@@ -44,9 +43,8 @@ with tempfile.TemporaryDirectory() as td:
         rc = run(f'{ODIR}/FVS{v}_up')
         if rc not in (0, 10, 20):
             out = os.path.join(td, f'{case}.out.db'); os.path.exists(out) and os.remove(out)
-            exe = f'{GUARD}/grow1225/FVS{v}' if os.path.exists(f'{GUARD}/grow1225/FVS{v}') else f'{GUARD}/guarded/FVS{v}'
-            print(f'# {case}: shared oracle rc {rc}, using {exe}')
-            rc = run(f'LD_PRELOAD={GUARD}/notrap/notrap.so {exe}' if 'grow1225' in exe else exe)
+            print(f'# {case}: rc {rc}, again without the stop at invalid numbers')
+            rc = run(f'LD_PRELOAD={NOTRAP} {ODIR}/FVS{v}_up')
         assert rc in (0, 10, 20), f'{case}: oracle rc {rc}'
         rows = lambda t: [l for l in t.splitlines() if re.match(r'^(19|20)\d\d ', l)]
         sf, dst = os.path.join(td, f'{case}.sum'), os.path.join(here, f'{case}.sum.save')

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regenerate the goldens of the beetle's own tables (BMIN) and of landscapes of one stand from the reference program.
     python3 make_goldens.py [/path/to/FVSppbmp]
-FVSppbmp: ../build_fvsppbmp.sh. b1, b2: two stands. s1: one stand (AREALOCS, BMPPIN, one ADDSTAND) of 40 acres, s1a: the same with 400 acres,
+FVSppbmp: ../build_fvsppbmp.sh, for the goldens of 0.4.4 with the patch htcalc_douglas_fir_exponent and today's order of the sum in SDICAL. b1, b2: two stands. s1: one stand (AREALOCS, BMPPIN, one ADDSTAND) of 40 acres, s1a: the same with 400 acres,
 s1n: the same without AREALOCS, whose outbreak the program cancels, s1e: s1 with BMIN inside events. Writes <case>.bm? (files that are not empty) and for s* also <case>.ysum, the
 stand's summary as in ../drv/make_goldens.py. b3.echo: the lines of BMIN's options in the report."""
 import os, re, shutil, subprocess, sys, tempfile
@@ -19,6 +19,7 @@ for case in sorted(f[:-4] for f in os.listdir(here) if f.endswith('.key')):
             f = f'{td}/{case}.{x}'
             if os.path.exists(f) and os.path.getsize(f): shutil.copy(f, here)
         if case == 'b3':                                       # a stand's BMIN before the first BMPPIN block: unit 0
+            for x, n in (('bmm', 26), ('bmb', 28)): shutil.copy(f'{td}/fort.{n}', f'{here}/{case}.{x}')        # so the program writes these two to other files
             open(f'{here}/{case}.echo', 'w').write(''.join(re.sub(' +', ' ', l) for l in open(f'{td}/{case}.out') if 'UNIT REFERENCE' in l))
         if case[0] == 's':
             t = open(f'{td}/{case}.sum').read()

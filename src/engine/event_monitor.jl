@@ -2379,6 +2379,9 @@ function evmon2!(s::StandState, rem)
     return
 end
 
+"OPEVAL: the values of a PARMS( ) list and whether one of them is not defined; the message FVS21 follows the trace of the evaluation."
+_parms_or_21(s::StandState, args, ctx) = (r = _ev_parms(s, args, ctx); r[2] && errgro!(s, 21); r)
+
 """
     ev_opeval!(s, phase; cyc = s.control.cycle)
 
@@ -2413,9 +2416,9 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
             rep = a.idt <= 0
             rep && !every && continue
             rep || deleteat!(pa, findfirst(x -> x === a, pa))
-            vals, bad = dbg_parms_keep(() -> _ev_parms(s, a.args, ctx), s, a.kw)
+            vals, bad = dbg_parms_keep(() -> _parms_or_21(s, a.args, ctx), s, a.kw)
             if bad                                        # opeval.f:72-77 FVS21, the activity deleted
-                errgro!(s, 21); op_parms!(s, a.args, nothing)
+                op_parms!(s, a.args, nothing)
                 if a.kw == "SIMFIRE" && (k2 = _simfire_slot(s.fire, a.seq)) !== nothing
                     deleteat!(s.fire.fire_schedule, k2); _fire_sync!(s.fire)
                 end

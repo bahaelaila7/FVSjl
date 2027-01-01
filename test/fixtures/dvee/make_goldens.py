@@ -6,7 +6,8 @@ Each case = an FIA stand (test/fixtures/tiered/<v>/stands.db, or the per-case DB
 <case>.key.in (@DB@/@OUT@ placeholders), <case>.sum.save and tables.sha256 (SHA-256 over FVS_TreeList and FVS_InvReference
 rows, every column but CaseID — plus every other output table for the deprecated-method and FFE (OCFVOL/TWIGCF) cases; REAL big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'; '|'-joined,
 '\\n'-ended). test/integration/test_dvee.jl hashes FVSjl alike.
-Values of runs with a fire or snags come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up): fmsadd_broken_top_mean_height.
+Values of runs with a fire or snags come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up): fmsadd_broken_top_mean_height,
+fmcrowe_bole_below_breast_height, livecrash_prtrls_format20.
 """
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
@@ -63,10 +64,8 @@ CASES = {
     'ff_cs_imc6':  ('cs', CS3, V5 + FFE),                                      # IMC(0)≥3 ⇒ VN=VM=0
     'ff_ls_imc0':  ('ls', '1536031362290487', V5 + FFE),
     'ff_ls_imc1':  ('ls', '224810617010661', V5 + FFE, 'east_sweep/ls_224810617010661.db'),
-    # a record with PROB ≥ 9999.9995 hits vbase/prtrls.f FORMAT 20 (TREELIST text) ⇒ stock runtime error; golden from the
-    # private /workspace/.fvsup/tmp/prtrls20 oracle (docs/patches/livecrash_prtrls_format20.patch: .trl text only)
-    'ff_ls_trl20': ('ls', '176140322010661', V5 + FFE, 'east_sweep/ls_176140322010661.db',
-                    '/workspace/.fvsup/tmp/prtrls20/FVSls_prtrls20'),
+    # a record with PROB ≥ 9999.9995 hits vbase/prtrls.f FORMAT 20 (TREELIST text): stock FVS stops. The repaired reference has docs/patches/livecrash_prtrls_format20.patch
+    'ff_ls_trl20': ('ls', '176140322010661', V5 + FFE, 'east_sweep/ls_176140322010661.db'),
     'ff_ls_imc2':  ('ls', '100191223010661', V5 + FFE, 'east_sweep/ls_100191223010661.db'),   # LSC1·VN
     'ff_ls_imc10': ('ls', LS9, V5 + FFE),
     'ff_ne_imc0':  ('ne', '68474457010538', V5 + FFE),

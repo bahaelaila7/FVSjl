@@ -1,6 +1,6 @@
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -202,7 +202,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1       0    0     0     0.0 201 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -397,7 +397,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  69  5.1  1624  1102  5567     0     0     0     0  77  184 109  69  5.1       0    0     0     0.0 201 21
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -583,7 +583,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1       0    0     0     0.0 201 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -768,7 +768,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  66  5.1  1624  1102  5567     0     0     0     0  77  184 109  66  5.1       0    0     0     0.0 201 22
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -954,7 +954,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1       0    0     0     0.0 201 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -979,7 +979,7 @@ KEYWORD    PARAMETERS:
  ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -1042,10 +1042,10 @@ NOTE:  5 LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGIC
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  65  10 102   6      5 0.000000 CMP1
- 2000  70   498  2577  2067 10571   426  1239   789  4123   45  51  82  10  47   2      5 1.000000 CMP1
- 2010  80    71  1800  1734  8891     0     0     0     0   54  59  97  10  61   2      5 0.000000 CMP1
- 2020  90    70  2397  2287 11957     0     0     0     0   65  69 111  10  66   2      5 0.000000 CMP1
- 2030 100    69  3031  2939 15628     0     0     0     0   77  80 123   0   0   0      5 0.000000 CMP1
+ 2000  70   498  2580  2070 10625   426  1239   789  4124   45  51  82  10  48   2      5 1.000000 CMP1
+ 2010  80    71  1803  1736  8901     0     0     0     0   54  59  98  10  62   2      5 0.000000 CMP1
+ 2020  90    70  2402  2286 11965     0     0     0     0   65  69 112  10  66   2      5 0.000000 CMP1
+ 2030 100    69  3037  2944 15649     0     0     0     0   77  80 123   0   0   0      5 0.000000 CMP1
 
  NOTE:   5 LINES OF COMPOSITE DATA WERE WRITTEN TO THE DATA SET REFERENCED BY 22 AND LABELED "CMP1"
 
@@ -1069,10 +1069,10 @@ NOTE:  5 LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGIC
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  63  10 111   1      1 0.000000 CMP1
- 2000  70   529  2720  2178 11169   427   936   472  2522   60  67  80  10  61   2      1 1.000000 CMP1
- 2010  80   101  2376  2288 11720     0     0     0     0   72  78  96  10  80   2      1 0.000000 CMP1
- 2020  90   100  3157  2994 15588     0     0     0     0   87  91 109  10  85   3      1 0.000000 CMP1
- 2030 100    99  3977  3850 20308     0     0     0     0  103 105 121   0   0   0      1 0.000000 CMP1
+ 2000  70   529  2722  2182 11237   427   936   472  2522   60  67  81  10  61   2      1 1.000000 CMP1
+ 2010  80   101  2380  2291 11737     0     0     0     0   72  78  96  10  81   2      1 0.000000 CMP1
+ 2020  90   100  3163  2986 15561     0     0     0     0   87  91 110  10  85   3      1 0.000000 CMP1
+ 2030 100    99  3984  3856 20337     0     0     0     0  103 105 121   0   0   0      1 0.000000 CMP1
 
  NOTE:   5 LINES OF COMPOSITE DATA WERE WRITTEN TO THE DATA SET REFERENCED BY 22 AND LABELED "CMP1"
 
@@ -1092,10 +1092,10 @@ NOTE:  5 LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGIC
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  69  10  80  22      1 0.000000 CMP1
- 2000  70   404  2194  1763  8941   385  1700  1297  6606   16  19  85  10  19   1      1 1.000000 CMP1
- 2010  80    18   678   651  3359     0     0     0     0   20  22 100  10  23   1      1 0.000000 CMP1
- 2020  90    18   901   869  4580     0     0     0     0   24  26 114  10  24   1      1 0.000000 CMP1
- 2030 100    17  1132  1115  6145     0     0     0     0   28  30 126   0   0   0      1 0.000000 CMP1
+ 2000  70   404  2197  1762  8938   385  1702  1297  6605   16  19  85  10  19   1      1 1.000000 CMP1
+ 2010  80    18   679   652  3367     0     0     0     0   20  22 101  10  23   1      1 0.000000 CMP1
+ 2020  90    18   903   872  4595     0     0     0     0   24  26 115  10  24   1      1 0.000000 CMP1
+ 2030 100    17  1134  1114  6139     0     0     0     0   28  30 126   0   0   0      1 0.000000 CMP1
 
  NOTE:   5 LINES OF COMPOSITE DATA WERE WRITTEN TO THE DATA SET REFERENCED BY 22 AND LABELED "CMP1"
 
@@ -1115,10 +1115,10 @@ NOTE:  5 LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGIC
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  63  10 111   1      1 0.000000 CMP1
- 2000  70   529  2720  2178 11169   427   936   472  2522   60  67  80  10  61   2      1 1.000000 CMP1
- 2010  80   101  2376  2288 11720     0     0     0     0   72  78  96  10  80   2      1 0.000000 CMP1
- 2020  90   100  3157  2994 15588     0     0     0     0   87  91 109  10  85   3      1 0.000000 CMP1
- 2030 100    99  3977  3850 20308     0     0     0     0  103 105 121   0   0   0      1 0.000000 CMP1
+ 2000  70   529  2722  2182 11237   427   936   472  2522   60  67  81  10  61   2      1 1.000000 CMP1
+ 2010  80   101  2380  2291 11737     0     0     0     0   72  78  96  10  81   2      1 0.000000 CMP1
+ 2020  90   100  3163  2986 15561     0     0     0     0   87  91 110  10  85   3      1 0.000000 CMP1
+ 2030 100    99  3984  3856 20337     0     0     0     0  103 105 121   0   0   0      1 0.000000 CMP1
 
  NOTE:   5 LINES OF COMPOSITE DATA WERE WRITTEN TO THE DATA SET REFERENCED BY 22 AND LABELED "CMP1"
 
@@ -1143,10 +1143,10 @@ NOTE:  5 LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGIC
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  65  10 104   4      2 0.000000 CMP1
- 2000  70   514  2627  2109 10788   446  1311   852  4483   44  51  82  10  48   2      2 1.000000 CMP1
- 2010  80    67  1785  1721  8827     0     0     0     0   53  59  98  10  62   2      2 0.000000 CMP1
- 2020  90    67  2386  2289 12015     0     0     0     0   64  69 111  10  67   3      2 0.000000 CMP1
- 2030 100    66  3035  2941 15690     0     0     0     0   77  80 123   0   0   0      2 0.000000 CMP1
+ 2000  70   514  2629  2113 10856   446  1311   852  4486   44  51  83  10  49   2      2 1.000000 CMP1
+ 2010  80    67  1789  1722  8833     0     0     0     0   53  59  98  10  62   2      2 0.000000 CMP1
+ 2020  90    67  2392  2294 12055     0     0     0     0   64  69 112  10  68   3      2 0.000000 CMP1
+ 2030 100    66  3043  2947 15716     0     0     0     0   77  80 123   0   0   0      2 0.000000 CMP1
 
  NOTE:   5 LINES OF COMPOSITE DATA WERE WRITTEN TO THE DATA SET REFERENCED BY 22 AND LABELED "CMP1"
 
@@ -1175,10 +1175,10 @@ NOTE:  5 LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGIC
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  63  10 111   1      2 0.000000 CMP1
- 2000  70   529  2720  2178 11169   427   936   472  2522   60  67  80  10  61   2      2 1.000000 CMP1
- 2010  80   101  2376  2288 11720     0     0     0     0   72  78  96  10  80   2      2 0.000000 CMP1
- 2020  90   100  3157  2994 15588     0     0     0     0   87  91 109  10  85   3      2 0.000000 CMP1
- 2030 100    99  3977  3850 20308     0     0     0     0  103 105 121   0   0   0      2 0.000000 CMP1
+ 2000  70   529  2722  2182 11237   427   936   472  2522   60  67  81  10  61   2      2 1.000000 CMP1
+ 2010  80   101  2380  2291 11737     0     0     0     0   72  78  96  10  81   2      2 0.000000 CMP1
+ 2020  90   100  3163  2986 15561     0     0     0     0   87  91 110  10  85   3      2 0.000000 CMP1
+ 2030 100    99  3984  3856 20337     0     0     0     0  103 105 121   0   0   0      2 0.000000 CMP1
 
  NOTE:   5 LINES OF COMPOSITE DATA WERE WRITTEN TO THE DATA SET REFERENCED BY 22 AND LABELED "CMP1"
 
@@ -1208,10 +1208,10 @@ NOTE:  5 LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGIC
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  66  10  96  10      3 0.000000 CMP1
- 2000  70   477  2482  1994 10172   426  1440  1000  5190   34  40  83  10  38   1      3 1.000000 CMP1
- 2010  80    51  1416  1364  7004     0     0     0     0   42  47  98  10  49   1      3 0.000000 CMP1
- 2020  90    50  1891  1816  9537     0     0     0     0   51  55 112  10  53   2      3 0.000000 CMP1
- 2030 100    49  2401  2332 12508     0     0     0     0   60  63 124   0   0   0      3 0.000000 CMP1
+ 2000  70   477  2485  1996 10217   426  1441  1000  5192   34  40  83  10  39   1      3 1.000000 CMP1
+ 2010  80    51  1419  1365  7011     0     0     0     0   42  47  99  10  49   1      3 0.000000 CMP1
+ 2020  90    50  1895  1820  9568     0     0     0     0   51  55 113  10  53   2      3 0.000000 CMP1
+ 2030 100    49  2406  2336 12524     0     0     0     0   60  63 124   0   0   0      3 0.000000 CMP1
 
  NOTE:   5 LINES OF COMPOSITE DATA WERE WRITTEN TO THE DATA SET REFERENCED BY 22 AND LABELED "CMP1"
 
@@ -1251,10 +1251,10 @@ NOTE:  5 LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGIC
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  65  10 100   8      4 0.000000 CMP1
- 2000  70   490  2542  2040 10422   426  1314   868  4523   41  47  82  10  44   2      4 1.000000 CMP1
- 2010  80    63  1656  1595  8183     0     0     0     0   50  55  98  10  57   2      4 0.000000 CMP1
- 2020  90    63  2207  2110 11050     0     0     0     0   60  64 111  10  61   2      4 0.000000 CMP1
- 2030 100    62  2795  2712 14458     0     0     0     0   71  74 123   0   0   0      4 0.000000 CMP1
+ 2000  70   490  2544  2043 10472   426  1315   868  4525   41  47  83  10  44   2      4 1.000000 CMP1
+ 2010  80    63  1659  1597  8193     0     0     0     0   50  55  98  10  57   2      4 0.000000 CMP1
+ 2020  90    63  2212  2111 11066     0     0     0     0   60  64 112  10  61   2      4 0.000000 CMP1
+ 2030 100    62  2801  2716 14477     0     0     0     0   71  74 123   0   0   0      4 0.000000 CMP1
 
  NOTE:   5 LINES OF COMPOSITE DATA WERE WRITTEN TO THE DATA SET REFERENCED BY 22 AND LABELED "CMP1"
 
@@ -1285,10 +1285,10 @@ NOTE:  5 LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGIC
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  65  10 101   8      3 0.000000 CMP1
- 2000  70   487  2545  2040 10426   413  1191   747  3883   45  51  82  10  47   2      3 1.000000 CMP1
- 2010  80    73  1810  1742  8933     0     0     0     0   55  59  97  10  61   2      3 0.000000 CMP1
- 2020  90    73  2405  2286 11919     0     0     0     0   66  69 111  10  65   2      3 0.000000 CMP1
- 2030 100    72  3029  2938 15587     0     0     0     0   78  80 123   0   0   0      3 0.000000 CMP1
+ 2000  70   487  2547  2042 10471   413  1191   747  3883   45  51  82  10  47   2      3 1.000000 CMP1
+ 2010  80    73  1813  1745  8947     0     0     0     0   55  59  98  10  62   2      3 0.000000 CMP1
+ 2020  90    73  2410  2281 11906     0     0     0     0   66  69 112  10  65   2      3 0.000000 CMP1
+ 2030 100    72  3034  2942 15604     0     0     0     0   78  80 123   0   0   0      3 0.000000 CMP1
 
  NOTE:   5 LINES OF COMPOSITE DATA WERE WRITTEN TO THE DATA SET REFERENCED BY 22 AND LABELED "CMP1"
 
@@ -1327,10 +1327,10 @@ NOTE:  5 LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGIC
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  66  10  96  10      3 0.000000 CMP1
- 2000  70   477  2482  1994 10172   426  1440  1000  5190   34  40  83  10  38   1      3 1.000000 CMP1
- 2010  80    51  1416  1364  7004     0     0     0     0   42  47  98  10  49   1      3 0.000000 CMP1
- 2020  90    50  1891  1816  9537     0     0     0     0   51  55 112  10  53   2      3 0.000000 CMP1
- 2030 100    49  2401  2332 12508     0     0     0     0   60  63 124   0   0   0      3 0.000000 CMP1
+ 2000  70   477  2485  1996 10217   426  1441  1000  5192   34  40  83  10  39   1      3 1.000000 CMP1
+ 2010  80    51  1419  1365  7011     0     0     0     0   42  47  99  10  49   1      3 0.000000 CMP1
+ 2020  90    50  1895  1820  9568     0     0     0     0   51  55 113  10  53   2      3 0.000000 CMP1
+ 2030 100    49  2406  2336 12524     0     0     0     0   60  63 124   0   0   0      3 0.000000 CMP1
 
  NOTE:   5 LINES OF COMPOSITE DATA WERE WRITTEN TO THE DATA SET REFERENCED BY 22 AND LABELED "CMP1"
 
@@ -1354,10 +1354,10 @@ NOTE:  5 LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGIC
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  63  10 111   1      1 0.000000 CMP1
- 2000  70   529  2720  2178 11169   427   936   472  2522   60  67  80  10  61   2      1 1.000000 CMP1
- 2010  80   101  2376  2288 11720     0     0     0     0   72  78  96  10  80   2      1 0.000000 CMP1
- 2020  90   100  3157  2994 15588     0     0     0     0   87  91 109  10  85   3      1 0.000000 CMP1
- 2030 100    99  3977  3850 20308     0     0     0     0  103 105 121   0   0   0      1 0.000000 CMP1
+ 2000  70   529  2722  2182 11237   427   936   472  2522   60  67  81  10  61   2      1 1.000000 CMP1
+ 2010  80   101  2380  2291 11737     0     0     0     0   72  78  96  10  81   2      1 0.000000 CMP1
+ 2020  90   100  3163  2986 15561     0     0     0     0   87  91 110  10  85   3      1 0.000000 CMP1
+ 2030 100    99  3984  3856 20337     0     0     0     0  103 105 121   0   0   0      1 0.000000 CMP1
 
  NOTE:   5 LINES OF COMPOSITE DATA WERE WRITTEN TO THE DATA SET REFERENCED BY 22 AND LABELED "CMP1"
 
@@ -1386,10 +1386,10 @@ NOTE:  5 LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGIC
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  63  10 111   1      2 0.000000 CMP1
- 2000  70   529  2720  2178 11169   427   936   472  2522   60  67  80  10  61   2      2 1.000000 CMP1
- 2010  80   101  2376  2288 11720     0     0     0     0   72  78  96  10  80   2      2 0.000000 CMP1
- 2020  90   100  3157  2994 15588     0     0     0     0   87  91 109  10  85   3      2 0.000000 CMP1
- 2030 100    99  3977  3850 20308     0     0     0     0  103 105 121   0   0   0      2 0.000000 CMP1
+ 2000  70   529  2722  2182 11237   427   936   472  2522   60  67  81  10  61   2      2 1.000000 CMP1
+ 2010  80   101  2380  2291 11737     0     0     0     0   72  78  96  10  81   2      2 0.000000 CMP1
+ 2020  90   100  3163  2986 15561     0     0     0     0   87  91 110  10  85   3      2 0.000000 CMP1
+ 2030 100    99  3984  3856 20337     0     0     0     0  103 105 121   0   0   0      2 0.000000 CMP1
 
  NOTE:   5 LINES OF COMPOSITE DATA WERE WRITTEN TO THE DATA SET REFERENCED BY 22 AND LABELED "CMP1"
 
@@ -1429,10 +1429,10 @@ NOTE:  5 LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGIC
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  65  10 103   6      4 0.000000 CMP1
- 2000  70   498  2589  2074 10612   417  1127   678  3543   49  55  81  10  51   2      4 1.000000 CMP1
- 2010  80    80  1952  1879  9630     0     0     0     0   59  64  97  10  66   2      4 0.000000 CMP1
- 2020  90    80  2593  2463 12836     0     0     0     0   71  75 110  10  70   3      4 0.000000 CMP1
- 2030 100    79  3266  3166 16767     0     0     0     0   84  86 122   0   0   0      4 0.000000 CMP1
+ 2000  70   498  2591  2077 10662   417  1128   678  3543   49  55  82  10  51   2      4 1.000000 CMP1
+ 2010  80    80  1955  1881  9645     0     0     0     0   59  64  97  10  67   2      4 0.000000 CMP1
+ 2020  90    80  2598  2458 12820     0     0     0     0   71  75 111  10  70   3      4 0.000000 CMP1
+ 2030 100    79  3272  3171 16788     0     0     0     0   84  86 122   0   0   0      4 0.000000 CMP1
 
  NOTE:   5 LINES OF COMPOSITE DATA WERE WRITTEN TO THE DATA SET REFERENCED BY 22 AND LABELED "CMP1"
 
@@ -1456,10 +1456,10 @@ NOTE:  5 LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGIC
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  69  10  80  22      1 0.000000 CMP1
- 2000  70   404  2194  1763  8941   385  1700  1297  6606   16  19  85  10  19   1      1 1.000000 CMP1
- 2010  80    18   678   651  3359     0     0     0     0   20  22 100  10  23   1      1 0.000000 CMP1
- 2020  90    18   901   869  4580     0     0     0     0   24  26 114  10  24   1      1 0.000000 CMP1
- 2030 100    17  1132  1115  6145     0     0     0     0   28  30 126   0   0   0      1 0.000000 CMP1
+ 2000  70   404  2197  1762  8938   385  1702  1297  6605   16  19  85  10  19   1      1 1.000000 CMP1
+ 2010  80    18   679   652  3367     0     0     0     0   20  22 101  10  23   1      1 0.000000 CMP1
+ 2020  90    18   903   872  4595     0     0     0     0   24  26 115  10  24   1      1 0.000000 CMP1
+ 2030 100    17  1134  1114  6139     0     0     0     0   28  30 126   0   0   0      1 0.000000 CMP1
 
  NOTE:   5 LINES OF COMPOSITE DATA WERE WRITTEN TO THE DATA SET REFERENCED BY 22 AND LABELED "CMP1"
 
@@ -1492,10 +1492,10 @@ NOTE:  5 LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGIC
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  66  10  96  10      3 0.000000 CMP1
- 2000  70   477  2482  1994 10172   426  1440  1000  5190   34  40  83  10  38   1      3 1.000000 CMP1
- 2010  80    51  1416  1364  7004     0     0     0     0   42  47  98  10  49   1      3 0.000000 CMP1
- 2020  90    50  1891  1816  9537     0     0     0     0   51  55 112  10  53   2      3 0.000000 CMP1
- 2030 100    49  2401  2332 12508     0     0     0     0   60  63 124   0   0   0      3 0.000000 CMP1
+ 2000  70   477  2485  1996 10217   426  1441  1000  5192   34  40  83  10  39   1      3 1.000000 CMP1
+ 2010  80    51  1419  1365  7011     0     0     0     0   42  47  99  10  49   1      3 0.000000 CMP1
+ 2020  90    50  1895  1820  9568     0     0     0     0   51  55 113  10  53   2      3 0.000000 CMP1
+ 2030 100    49  2406  2336 12524     0     0     0     0   60  63 124   0   0   0      3 0.000000 CMP1
 
  NOTE:   5 LINES OF COMPOSITE DATA WERE WRITTEN TO THE DATA SET REFERENCED BY 22 AND LABELED "CMP1"
 
@@ -1535,10 +1535,10 @@ NOTE:  5 LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGIC
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  65  10 100   8      4 0.000000 CMP1
- 2000  70   490  2542  2040 10422   426  1314   868  4523   41  47  82  10  44   2      4 1.000000 CMP1
- 2010  80    63  1656  1595  8183     0     0     0     0   50  55  98  10  57   2      4 0.000000 CMP1
- 2020  90    63  2207  2110 11050     0     0     0     0   60  64 111  10  61   2      4 0.000000 CMP1
- 2030 100    62  2795  2712 14458     0     0     0     0   71  74 123   0   0   0      4 0.000000 CMP1
+ 2000  70   490  2544  2043 10472   426  1315   868  4525   41  47  83  10  44   2      4 1.000000 CMP1
+ 2010  80    63  1659  1597  8193     0     0     0     0   50  55  98  10  57   2      4 0.000000 CMP1
+ 2020  90    63  2212  2111 11066     0     0     0     0   60  64 112  10  61   2      4 0.000000 CMP1
+ 2030 100    62  2801  2716 14477     0     0     0     0   71  74 123   0   0   0      4 0.000000 CMP1
 
  NOTE:   5 LINES OF COMPOSITE DATA WERE WRITTEN TO THE DATA SET REFERENCED BY 22 AND LABELED "CMP1"
 
@@ -1582,10 +1582,10 @@ NOTE:  5 LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGIC
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  65  10 102   6      5 0.000000 CMP1
- 2000  70   498  2577  2067 10571   426  1239   789  4123   45  51  82  10  47   2      5 1.000000 CMP1
- 2010  80    71  1800  1734  8891     0     0     0     0   54  59  97  10  61   2      5 0.000000 CMP1
- 2020  90    70  2397  2287 11957     0     0     0     0   65  69 111  10  66   2      5 0.000000 CMP1
- 2030 100    69  3031  2939 15628     0     0     0     0   77  80 123   0   0   0      5 0.000000 CMP1
+ 2000  70   498  2580  2070 10625   426  1239   789  4124   45  51  82  10  48   2      5 1.000000 CMP1
+ 2010  80    71  1803  1736  8901     0     0     0     0   54  59  98  10  62   2      5 0.000000 CMP1
+ 2020  90    70  2402  2286 11965     0     0     0     0   65  69 112  10  66   2      5 0.000000 CMP1
+ 2030 100    69  3037  2944 15649     0     0     0     0   77  80 123   0   0   0      5 0.000000 CMP1
 
  NOTE:   5 LINES OF COMPOSITE DATA WERE WRITTEN TO THE DATA SET REFERENCED BY 22 AND LABELED "CMP1"
 
@@ -1615,7 +1615,7 @@ NOTE:  5 LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGIC
  ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
  NOTE:  PROCESSING STAND NUMBER:    1 STAND ID: STAND1                      MGMT ID (AS INPUT): M1
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1635,10 +1635,10 @@ STAND ID: STAND1                        MGMT ID: M1                          cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1      10  111     1    18.4 201 23
-2000  70   529 111  246 159  80  6.2  2720  2178 11169   427   936   472  2522  60  108  67  80 10.4      10   61     2    31.1 201 13
-2010  80   101  72  126  78  96 11.4  2376  2288 11720     0     0     0     0  72  126  78  96 11.4      10   80     2    34.5 201 14
-2020  90   100  87  145  91 109 12.6  3157  2994 15588     0     0     0     0  87  145  91 109 12.6      10   85     3    38.5 201 14
-2030 100    99 103  166 105 121 13.8  3977  3850 20308     0     0     0     0 103  166 105 121 13.8       0    0     0    43.2 201 13
+2000  70   529 111  246 159  81  6.2  2722  2182 11237   427   936   472  2522  60  108  67  81 10.4      10   61     2    31.2 201 13
+2010  80   101  72  126  78  96 11.4  2380  2291 11737     0     0     0     0  72  126  78  96 11.4      10   81     2    34.5 201 14
+2020  90   100  87  145  91 110 12.6  3163  2986 15561     0     0     0     0  87  145  91 110 12.6      10   85     3    38.4 201 14
+2030 100    99 103  166 105 121 13.8  3984  3856 20337     0     0     0     0 103  166 105 121 13.8       0    0     0    43.3 201 13
 
 
 
@@ -1662,7 +1662,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
  NOTE:  PROCESSING STAND NUMBER:    2 STAND ID: STAND2                      MGMT ID (AS INPUT): M2
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1682,10 +1682,10 @@ STAND ID: STAND2                        MGMT ID: M2                          cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  69  5.1  1624  1102  5567     0     0     0     0  77  184 109  69  5.1      10   80    22    18.4 201 21
-2000  70   404  86  189 110  85  6.2  2194  1763  8941   385  1700  1297  6606  16   27  19  85 12.9      10   19     1    25.2 201 21
-2010  80    18  20   32  22 100 14.3   678   651  3359     0     0     0     0  20   32  22 100 14.3      10   23     1    24.4 201 14
-2020  90    18  24   37  26 114 15.9   901   869  4580     0     0     0     0  24   37  26 114 15.9      10   24     1    24.1 201 14
-2030 100    17  28   42  30 126 17.4  1132  1115  6145     0     0     0     0  28   42  30 126 17.4       0    0     0    24.1 201 13
+2000  70   404  86  189 110  85  6.2  2197  1762  8938   385  1702  1297  6605  16   27  19  85 12.9      10   19     1    25.2 201 21
+2010  80    18  20   32  22 101 14.3   679   652  3367     0     0     0     0  20   32  22 101 14.3      10   23     1    24.4 201 14
+2020  90    18  24   37  26 115 15.9   903   872  4595     0     0     0     0  24   37  26 115 15.9      10   24     1    24.1 201 14
+2030 100    17  28   42  30 126 17.4  1134  1114  6139     0     0     0     0  28   42  30 126 17.4       0    0     0    24.1 201 13
 
 
 
@@ -1709,7 +1709,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
  NOTE:  PROCESSING STAND NUMBER:    3 STAND ID: STAND3                      MGMT ID (AS INPUT): M1
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1729,10 +1729,10 @@ STAND ID: STAND3                        MGMT ID: M1                          cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1      10  111     1    18.4 201 23
-2000  70   529 111  246 159  80  6.2  2720  2178 11169   427   936   472  2522  60  108  67  80 10.4      10   61     2    31.1 201 13
-2010  80   101  72  126  78  96 11.4  2376  2288 11720     0     0     0     0  72  126  78  96 11.4      10   80     2    34.5 201 14
-2020  90   100  87  145  91 109 12.6  3157  2994 15588     0     0     0     0  87  145  91 109 12.6      10   85     3    38.5 201 14
-2030 100    99 103  166 105 121 13.8  3977  3850 20308     0     0     0     0 103  166 105 121 13.8       0    0     0    43.2 201 13
+2000  70   529 111  246 159  81  6.2  2722  2182 11237   427   936   472  2522  60  108  67  81 10.4      10   61     2    31.2 201 13
+2010  80   101  72  126  78  96 11.4  2380  2291 11737     0     0     0     0  72  126  78  96 11.4      10   81     2    34.5 201 14
+2020  90   100  87  145  91 110 12.6  3163  2986 15561     0     0     0     0  87  145  91 110 12.6      10   85     3    38.4 201 14
+2030 100    99 103  166 105 121 13.8  3984  3856 20337     0     0     0     0 103  166 105 121 13.8       0    0     0    43.3 201 13
 
 
 
@@ -1756,7 +1756,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
  NOTE:  PROCESSING STAND NUMBER:    4 STAND ID: STAND4                      MGMT ID (AS INPUT): M3
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1776,10 +1776,10 @@ STAND ID: STAND4                        MGMT ID: M3                          cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  66  5.1  1624  1102  5567     0     0     0     0  77  184 109  66  5.1      10   97     6    18.4 201 22
-2000  70   498  99  222 129  83  6.0  2533  2040 10407   465  1685  1231  6443  27   46  34  83 12.2      10   35     1    29.1 201 12
-2010  80    33  34   55  40  99 13.6  1193  1154  5934     0     0     0     0  34   55  40  99 13.6      10   43     1    29.8 201 14
-2020  90    33  41   64  47 113 15.2  1614  1584  8442     0     0     0     0  41   64  47 113 15.2      10   49     2    31.3 201 14
-2030 100    32  50   75  55 125 16.8  2093  2032 11071     0     0     0     0  50   75  55 125 16.8       0    0     0    32.6 201 13
+2000  70   498  99  222 129  84  6.0  2536  2044 10475   465  1685  1231  6450  27   46  34  84 12.2      10   36     1    29.2 201 12
+2010  80    33  34   55  40  99 13.6  1197  1153  5929     0     0     0     0  34   55  40  99 13.6      10   43     1    29.8 201 14
+2020  90    33  41   64  47 113 15.2  1620  1601  8548     0     0     0     0  41   64  47 113 15.2      10   50     2    31.5 201 14
+2030 100    32  50   75  55 125 16.8  2101  2037 11095     0     0     0     0  50   75  55 125 16.8       0    0     0    32.7 201 13
 
 
 
@@ -1803,7 +1803,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
  NOTE:  PROCESSING STAND NUMBER:    5 STAND ID: STAND5                      MGMT ID (AS INPUT): M2
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1823,10 +1823,10 @@ STAND ID: STAND5                        MGMT ID: M2                          cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1      10  111     1    18.4 201 23
-2000  70   529 111  246 159  80  6.2  2720  2178 11169   427   936   472  2522  60  108  67  80 10.4      10   61     2    31.1 201 13
-2010  80   101  72  126  78  96 11.4  2376  2288 11720     0     0     0     0  72  126  78  96 11.4      10   80     2    34.5 201 14
-2020  90   100  87  145  91 109 12.6  3157  2994 15588     0     0     0     0  87  145  91 109 12.6      10   85     3    38.5 201 14
-2030 100    99 103  166 105 121 13.8  3977  3850 20308     0     0     0     0 103  166 105 121 13.8       0    0     0    43.2 201 13
+2000  70   529 111  246 159  81  6.2  2722  2182 11237   427   936   472  2522  60  108  67  81 10.4      10   61     2    31.2 201 13
+2010  80   101  72  126  78  96 11.4  2380  2291 11737     0     0     0     0  72  126  78  96 11.4      10   81     2    34.5 201 14
+2020  90   100  87  145  91 110 12.6  3163  2986 15561     0     0     0     0  87  145  91 110 12.6      10   85     3    38.4 201 14
+2030 100    99 103  166 105 121 13.8  3984  3856 20337     0     0     0     0 103  166 105 121 13.8       0    0     0    43.3 201 13
 
 
 
@@ -1850,7 +1850,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -1869,7 +1869,7 @@ KEYWORD    PARAMETERS:
  ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
  NOTE:  PROCESSING STAND NUMBER:    1 STAND ID: STAND1                      MGMT ID (AS INPUT): M1
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1889,10 +1889,10 @@ STAND ID: STAND1                        MGMT ID: M1                          cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1      10  111     1    18.4 201 23
-2000  70   529 111  246 159  80  6.2  2720  2178 11169   427   936   472  2522  60  108  67  80 10.4      10   61     2    31.1 201 13
-2010  80   101  72  126  78  96 11.4  2376  2288 11720     0     0     0     0  72  126  78  96 11.4      10   80     2    34.5 201 14
-2020  90   100  87  145  91 109 12.6  3157  2994 15588     0     0     0     0  87  145  91 109 12.6      10   85     3    38.5 201 14
-2030 100    99 103  166 105 121 13.8  3977  3850 20308     0     0     0     0 103  166 105 121 13.8       0    0     0    43.2 201 13
+2000  70   529 111  246 159  81  6.2  2722  2182 11237   427   936   472  2522  60  108  67  81 10.4      10   61     2    31.2 201 13
+2010  80   101  72  126  78  96 11.4  2380  2291 11737     0     0     0     0  72  126  78  96 11.4      10   81     2    34.5 201 14
+2020  90   100  87  145  91 110 12.6  3163  2986 15561     0     0     0     0  87  145  91 110 12.6      10   85     3    38.4 201 14
+2030 100    99 103  166 105 121 13.8  3984  3856 20337     0     0     0     0 103  166 105 121 13.8       0    0     0    43.3 201 13
 
 
 
@@ -1916,7 +1916,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
  NOTE:  PROCESSING STAND NUMBER:    2 STAND ID: STAND2                      MGMT ID (AS INPUT): M2
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1936,10 +1936,10 @@ STAND ID: STAND2                        MGMT ID: M2                          cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  69  5.1  1624  1102  5567     0     0     0     0  77  184 109  69  5.1      10   80    22    18.4 201 21
-2000  70   404  86  189 110  85  6.2  2194  1763  8941   385  1700  1297  6606  16   27  19  85 12.9      10   19     1    25.2 201 21
-2010  80    18  20   32  22 100 14.3   678   651  3359     0     0     0     0  20   32  22 100 14.3      10   23     1    24.4 201 14
-2020  90    18  24   37  26 114 15.9   901   869  4580     0     0     0     0  24   37  26 114 15.9      10   24     1    24.1 201 14
-2030 100    17  28   42  30 126 17.4  1132  1115  6145     0     0     0     0  28   42  30 126 17.4       0    0     0    24.1 201 13
+2000  70   404  86  189 110  85  6.2  2197  1762  8938   385  1702  1297  6605  16   27  19  85 12.9      10   19     1    25.2 201 21
+2010  80    18  20   32  22 101 14.3   679   652  3367     0     0     0     0  20   32  22 101 14.3      10   23     1    24.4 201 14
+2020  90    18  24   37  26 115 15.9   903   872  4595     0     0     0     0  24   37  26 115 15.9      10   24     1    24.1 201 14
+2030 100    17  28   42  30 126 17.4  1134  1114  6139     0     0     0     0  28   42  30 126 17.4       0    0     0    24.1 201 13
 
 
 
@@ -1963,7 +1963,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
  NOTE:  PROCESSING STAND NUMBER:    3 STAND ID: STAND3                      MGMT ID (AS INPUT): M1
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1983,10 +1983,10 @@ STAND ID: STAND3                        MGMT ID: M1                          cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1      10  111     1    18.4 201 23
-2000  70   529 111  246 159  80  6.2  2720  2178 11169   427   936   472  2522  60  108  67  80 10.4      10   61     2    31.1 201 13
-2010  80   101  72  126  78  96 11.4  2376  2288 11720     0     0     0     0  72  126  78  96 11.4      10   80     2    34.5 201 14
-2020  90   100  87  145  91 109 12.6  3157  2994 15588     0     0     0     0  87  145  91 109 12.6      10   85     3    38.5 201 14
-2030 100    99 103  166 105 121 13.8  3977  3850 20308     0     0     0     0 103  166 105 121 13.8       0    0     0    43.2 201 13
+2000  70   529 111  246 159  81  6.2  2722  2182 11237   427   936   472  2522  60  108  67  81 10.4      10   61     2    31.2 201 13
+2010  80   101  72  126  78  96 11.4  2380  2291 11737     0     0     0     0  72  126  78  96 11.4      10   81     2    34.5 201 14
+2020  90   100  87  145  91 110 12.6  3163  2986 15561     0     0     0     0  87  145  91 110 12.6      10   85     3    38.4 201 14
+2030 100    99 103  166 105 121 13.8  3984  3856 20337     0     0     0     0 103  166 105 121 13.8       0    0     0    43.3 201 13
 
 
 
@@ -2010,7 +2010,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
  NOTE:  PROCESSING STAND NUMBER:    4 STAND ID: STAND4                      MGMT ID (AS INPUT): M3
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -2030,10 +2030,10 @@ STAND ID: STAND4                        MGMT ID: M3                          cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  66  5.1  1624  1102  5567     0     0     0     0  77  184 109  66  5.1      10   97     6    18.4 201 22
-2000  70   498  99  222 129  83  6.0  2533  2040 10407   465  1685  1231  6443  27   46  34  83 12.2      10   35     1    29.1 201 12
-2010  80    33  34   55  40  99 13.6  1193  1154  5934     0     0     0     0  34   55  40  99 13.6      10   43     1    29.8 201 14
-2020  90    33  41   64  47 113 15.2  1614  1584  8442     0     0     0     0  41   64  47 113 15.2      10   49     2    31.3 201 14
-2030 100    32  50   75  55 125 16.8  2093  2032 11071     0     0     0     0  50   75  55 125 16.8       0    0     0    32.6 201 13
+2000  70   498  99  222 129  84  6.0  2536  2044 10475   465  1685  1231  6450  27   46  34  84 12.2      10   36     1    29.2 201 12
+2010  80    33  34   55  40  99 13.6  1197  1153  5929     0     0     0     0  34   55  40  99 13.6      10   43     1    29.8 201 14
+2020  90    33  41   64  47 113 15.2  1620  1601  8548     0     0     0     0  41   64  47 113 15.2      10   50     2    31.5 201 14
+2030 100    32  50   75  55 125 16.8  2101  2037 11095     0     0     0     0  50   75  55 125 16.8       0    0     0    32.7 201 13
 
 
 
@@ -2057,7 +2057,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
  NOTE:  PROCESSING STAND NUMBER:    5 STAND ID: STAND5                      MGMT ID (AS INPUT): M2
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -2077,10 +2077,10 @@ STAND ID: STAND5                        MGMT ID: M2                          cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1      10  111     1    18.4 201 23
-2000  70   529 111  246 159  80  6.2  2720  2178 11169   427   936   472  2522  60  108  67  80 10.4      10   61     2    31.1 201 13
-2010  80   101  72  126  78  96 11.4  2376  2288 11720     0     0     0     0  72  126  78  96 11.4      10   80     2    34.5 201 14
-2020  90   100  87  145  91 109 12.6  3157  2994 15588     0     0     0     0  87  145  91 109 12.6      10   85     3    38.5 201 14
-2030 100    99 103  166 105 121 13.8  3977  3850 20308     0     0     0     0 103  166 105 121 13.8       0    0     0    43.2 201 13
+2000  70   529 111  246 159  81  6.2  2722  2182 11237   427   936   472  2522  60  108  67  81 10.4      10   61     2    31.2 201 13
+2010  80   101  72  126  78  96 11.4  2380  2291 11737     0     0     0     0  72  126  78  96 11.4      10   81     2    34.5 201 14
+2020  90   100  87  145  91 110 12.6  3163  2986 15561     0     0     0     0  87  145  91 110 12.6      10   85     3    38.4 201 14
+2030 100    99 103  166 105 121 13.8  3984  3856 20337     0     0     0     0 103  166 105 121 13.8       0    0     0    43.3 201 13
 
 
 
@@ -2104,7 +2104,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
 
                                        COMPOSITE YIELD STATISTICS
@@ -2115,13 +2115,13 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  65  10 102   6      5 0.000000 CMP1
- 2000  70   498  2577  2067 10571   426  1239   789  4123   45  51  82  10  47   2      5 1.000000 CMP1
- 2010  80    71  1800  1734  8891     0     0     0     0   54  59  97  10  61   2      5 0.000000 CMP1
- 2020  90    70  2397  2287 11957     0     0     0     0   65  69 111  10  66   2      5 0.000000 CMP1
- 2030 100    69  3031  2939 15628     0     0     0     0   77  80 123   0   0   0      5 0.000000 CMP1
+ 2000  70   498  2580  2070 10625   426  1239   789  4124   45  51  82  10  48   2      5 1.000000 CMP1
+ 2010  80    71  1803  1736  8901     0     0     0     0   54  59  98  10  62   2      5 0.000000 CMP1
+ 2020  90    70  2402  2286 11965     0     0     0     0   65  69 112  10  66   2      5 0.000000 CMP1
+ 2030 100    69  3037  2944 15649     0     0     0     0   77  80 123   0   0   0      5 0.000000 CMP1
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -2140,7 +2140,7 @@ KEYWORD    PARAMETERS:
  ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
  NOTE:  PROCESSING STAND NUMBER:    1 STAND ID: STAND1                      MGMT ID (AS INPUT): M1
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -2160,10 +2160,10 @@ STAND ID: STAND1                        MGMT ID: M1                          cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1      10  111     1    18.4 201 23
-2000  70   529 111  246 159  80  6.2  2720  2178 11169   427   936   472  2522  60  108  67  80 10.4      10   61     2    31.1 201 13
-2010  80   101  72  126  78  96 11.4  2376  2288 11720     0     0     0     0  72  126  78  96 11.4      10   80     2    34.5 201 14
-2020  90   100  87  145  91 109 12.6  3157  2994 15588     0     0     0     0  87  145  91 109 12.6      10   85     3    38.5 201 14
-2030 100    99 103  166 105 121 13.8  3977  3850 20308     0     0     0     0 103  166 105 121 13.8       0    0     0    43.2 201 13
+2000  70   529 111  246 159  81  6.2  2722  2182 11237   427   936   472  2522  60  108  67  81 10.4      10   61     2    31.2 201 13
+2010  80   101  72  126  78  96 11.4  2380  2291 11737     0     0     0     0  72  126  78  96 11.4      10   81     2    34.5 201 14
+2020  90   100  87  145  91 110 12.6  3163  2986 15561     0     0     0     0  87  145  91 110 12.6      10   85     3    38.4 201 14
+2030 100    99 103  166 105 121 13.8  3984  3856 20337     0     0     0     0 103  166 105 121 13.8       0    0     0    43.3 201 13
 
 
 
@@ -2187,7 +2187,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
  NOTE:  PROCESSING STAND NUMBER:    2 STAND ID: STAND2                      MGMT ID (AS INPUT): M2
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -2207,10 +2207,10 @@ STAND ID: STAND2                        MGMT ID: M2                          cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  69  5.1  1624  1102  5567     0     0     0     0  77  184 109  69  5.1      10   80    22    18.4 201 21
-2000  70   404  86  189 110  85  6.2  2194  1763  8941   385  1700  1297  6606  16   27  19  85 12.9      10   19     1    25.2 201 21
-2010  80    18  20   32  22 100 14.3   678   651  3359     0     0     0     0  20   32  22 100 14.3      10   23     1    24.4 201 14
-2020  90    18  24   37  26 114 15.9   901   869  4580     0     0     0     0  24   37  26 114 15.9      10   24     1    24.1 201 14
-2030 100    17  28   42  30 126 17.4  1132  1115  6145     0     0     0     0  28   42  30 126 17.4       0    0     0    24.1 201 13
+2000  70   404  86  189 110  85  6.2  2197  1762  8938   385  1702  1297  6605  16   27  19  85 12.9      10   19     1    25.2 201 21
+2010  80    18  20   32  22 101 14.3   679   652  3367     0     0     0     0  20   32  22 101 14.3      10   23     1    24.4 201 14
+2020  90    18  24   37  26 115 15.9   903   872  4595     0     0     0     0  24   37  26 115 15.9      10   24     1    24.1 201 14
+2030 100    17  28   42  30 126 17.4  1134  1114  6139     0     0     0     0  28   42  30 126 17.4       0    0     0    24.1 201 13
 
 
 
@@ -2234,7 +2234,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
  NOTE:  PROCESSING STAND NUMBER:    3 STAND ID: STAND3                      MGMT ID (AS INPUT): M1
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -2254,10 +2254,10 @@ STAND ID: STAND3                        MGMT ID: M1                          cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1      10  111     1    18.4 201 23
-2000  70   529 111  246 159  80  6.2  2720  2178 11169   427   936   472  2522  60  108  67  80 10.4      10   61     2    31.1 201 13
-2010  80   101  72  126  78  96 11.4  2376  2288 11720     0     0     0     0  72  126  78  96 11.4      10   80     2    34.5 201 14
-2020  90   100  87  145  91 109 12.6  3157  2994 15588     0     0     0     0  87  145  91 109 12.6      10   85     3    38.5 201 14
-2030 100    99 103  166 105 121 13.8  3977  3850 20308     0     0     0     0 103  166 105 121 13.8       0    0     0    43.2 201 13
+2000  70   529 111  246 159  81  6.2  2722  2182 11237   427   936   472  2522  60  108  67  81 10.4      10   61     2    31.2 201 13
+2010  80   101  72  126  78  96 11.4  2380  2291 11737     0     0     0     0  72  126  78  96 11.4      10   81     2    34.5 201 14
+2020  90   100  87  145  91 110 12.6  3163  2986 15561     0     0     0     0  87  145  91 110 12.6      10   85     3    38.4 201 14
+2030 100    99 103  166 105 121 13.8  3984  3856 20337     0     0     0     0 103  166 105 121 13.8       0    0     0    43.3 201 13
 
 
 
@@ -2281,7 +2281,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
  NOTE:  PROCESSING STAND NUMBER:    4 STAND ID: STAND4                      MGMT ID (AS INPUT): M3
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -2301,10 +2301,10 @@ STAND ID: STAND4                        MGMT ID: M3                          cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  66  5.1  1624  1102  5567     0     0     0     0  77  184 109  66  5.1      10   97     6    18.4 201 22
-2000  70   498  99  222 129  83  6.0  2533  2040 10407   465  1685  1231  6443  27   46  34  83 12.2      10   35     1    29.1 201 12
-2010  80    33  34   55  40  99 13.6  1193  1154  5934     0     0     0     0  34   55  40  99 13.6      10   43     1    29.8 201 14
-2020  90    33  41   64  47 113 15.2  1614  1584  8442     0     0     0     0  41   64  47 113 15.2      10   49     2    31.3 201 14
-2030 100    32  50   75  55 125 16.8  2093  2032 11071     0     0     0     0  50   75  55 125 16.8       0    0     0    32.6 201 13
+2000  70   498  99  222 129  84  6.0  2536  2044 10475   465  1685  1231  6450  27   46  34  84 12.2      10   36     1    29.2 201 12
+2010  80    33  34   55  40  99 13.6  1197  1153  5929     0     0     0     0  34   55  40  99 13.6      10   43     1    29.8 201 14
+2020  90    33  41   64  47 113 15.2  1620  1601  8548     0     0     0     0  41   64  47 113 15.2      10   50     2    31.5 201 14
+2030 100    32  50   75  55 125 16.8  2101  2037 11095     0     0     0     0  50   75  55 125 16.8       0    0     0    32.7 201 13
 
 
 
@@ -2328,7 +2328,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
  NOTE:  PROCESSING STAND NUMBER:    5 STAND ID: STAND5                      MGMT ID (AS INPUT): M2
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -2348,10 +2348,10 @@ STAND ID: STAND5                        MGMT ID: M2                          cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1      10  111     1    18.4 201 23
-2000  70   529 111  246 159  80  6.2  2720  2178 11169   427   936   472  2522  60  108  67  80 10.4      10   61     2    31.1 201 13
-2010  80   101  72  126  78  96 11.4  2376  2288 11720     0     0     0     0  72  126  78  96 11.4      10   80     2    34.5 201 14
-2020  90   100  87  145  91 109 12.6  3157  2994 15588     0     0     0     0  87  145  91 109 12.6      10   85     3    38.5 201 14
-2030 100    99 103  166 105 121 13.8  3977  3850 20308     0     0     0     0 103  166 105 121 13.8       0    0     0    43.2 201 13
+2000  70   529 111  246 159  81  6.2  2722  2182 11237   427   936   472  2522  60  108  67  81 10.4      10   61     2    31.2 201 13
+2010  80   101  72  126  78  96 11.4  2380  2291 11737     0     0     0     0  72  126  78  96 11.4      10   81     2    34.5 201 14
+2020  90   100  87  145  91 110 12.6  3163  2986 15561     0     0     0     0  87  145  91 110 12.6      10   85     3    38.4 201 14
+2030 100    99 103  166 105 121 13.8  3984  3856 20337     0     0     0     0 103  166 105 121 13.8       0    0     0    43.3 201 13
 
 
 
@@ -2375,7 +2375,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:52
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:04
 
 
                                        COMPOSITE YIELD STATISTICS
@@ -2386,10 +2386,10 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  65  10 102   6      5 0.000000 CMP1
- 2000  70   498  2577  2067 10571   426  1239   789  4123   45  51  82  10  47   2      5 1.000000 CMP1
- 2010  80    71  1800  1734  8891     0     0     0     0   54  59  97  10  61   2      5 0.000000 CMP1
- 2020  90    70  2397  2287 11957     0     0     0     0   65  69 111  10  66   2      5 0.000000 CMP1
- 2030 100    69  3031  2939 15628     0     0     0     0   77  80 123   0   0   0      5 0.000000 CMP1
+ 2000  70   498  2580  2070 10625   426  1239   789  4124   45  51  82  10  48   2      5 1.000000 CMP1
+ 2010  80    71  1803  1736  8901     0     0     0     0   54  59  98  10  62   2      5 0.000000 CMP1
+ 2020  90    70  2402  2286 11965     0     0     0     0   65  69 112  10  66   2      5 0.000000 CMP1
+ 2030 100    69  3037  2944 15649     0     0     0     0   77  80 123   0   0   0      5 0.000000 CMP1
 
 ********   FVS06 ERROR:  KEYWORD RECORD WAS INCORRECTLY READ. RECORDS READ= 118
 

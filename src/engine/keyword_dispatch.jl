@@ -575,8 +575,8 @@ function resage!(s::StandState, cyc::Integer)
         else
             filter!(a -> a !== best, c.ev_x.parms_acts)
             ctx = EventCtx(Int(cyc) + 1, Int(current_cycle_year(s)), s)
-            vals, bad = dbg_late(() -> _ev_parms(s, best.args, ctx), s, :resage)       # behind DISPLY's text
-            bad && (errgro!(s, 21); op_parms!(s, best.args, nothing); return)
+            vals, bad = text_late(() -> _parms_or_21(s, best.args, ctx), s, :resage)       # behind DISPLY's text
+            bad && (op_parms!(s, best.args, nothing); (m = _mrep(s)) === nothing || (m.e[:resage_bad] = true); return)
             op_parms!(s, best.args, vals); v = isempty(vals) ? 0f0 : vals[1]
             age = v
             bkey = (act_card_date(s, 443, bkey[1], (v,)), 0)

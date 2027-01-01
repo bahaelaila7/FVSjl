@@ -2,7 +2,7 @@
 """Goldens of the older fixtures that have no make_goldens.py of their own, from the repaired reference (FVS with the corrections of docs/patches that FVSjl has; docs/testing/FINAL_SWEEP.md).
 Run from this directory:  FVS_REPAIRED=<folder of FVS<v>> python3 make_repaired.py [set ...]
 Every set runs its key files as the test does and rewrites a golden only if a row changed: timeint5, crnmult, besttree, metric_dbs, svs_engine, scenarios, kwgap, westside_volume,
-escprs, tiered_ti10, rd_tables, mainout;
+escprs, tiered_ti10, rd_tables, mainout, fire_activity, thinrdsl, keyword_coverage;
 and cells:<folder>[:<cases>] for the folders of the tiered suite and of the keyword cases (see `cells`)."""
 import csv, glob, os, re, shutil, sqlite3, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); REF = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/ref4'); PROJECT = os.path.abspath(HERE + '/../..')
@@ -70,6 +70,28 @@ def scenarios():
         d = run(n[-2:] if re.search(r'_(cs|ls|ne|oc|op)$', n) else 'op' if n == 'opnb6' else 'sn', text(s + '.key'), [s + '.tre'], n)
         if not os.path.exists(f'{d}/{n}.sum'): print(n, 'without a .sum file'); continue
         old = text(k).rstrip('\n').split('\n'); new = rows(text(f'{d}/{n}.sum')); i = iter(new)
+        if len(rows('\n'.join(old))) != len(new): print(n, 'another number of rows'); continue
+        put(k, '\n'.join(next(i) if re.match(r'\d{4}[ -]', l) else l for l in old) + '\n', key=rows)
+
+def fire_activity():
+    """A thinning and a fire in the same cycle (test_core_resid.jl): FVS_PotFire of the stands of the tiered suite named in the table."""
+    p = HERE + '/../harness/scenarios/thin_fire_activity.live.csv'; l = text(p).split('\n'); cols = ','.join(l[0].split(',')[2:]); new = [l[0]]
+    for v, cn in dict.fromkeys(tuple(x.split(',')[:2]) for x in l[1:] if x):
+        k = text(f'{HERE}/tiered/{v}/{cn}_thinbba.key'); k = k[:k.index('NUMCYCLE')] + 'NUMCYCLE         5.0\nTHINBBA          2.0      40.0\nFMIn\nSIMFIRE          2.0     10.00         1      50.0\n' \
+            'BURNREPT\nCARBREPT\nPOTFIRE\nEnd\nDATABASE\nSUMMARY\nPOTFIRDB\nBURNREDB\nCARBREDB\nEND\nECHOSUM\nPROCESS\nSTOP\n'
+        d = run(v, k, [f'{HERE}/tiered/{v}/stands.db']); new += [f'{v},{cn},{r}' for r in query(d + '/out.db', f'SELECT {cols} FROM FVS_PotFire ORDER BY rowid')]
+    put(p, '\n'.join(new) + '\n')
+
+def thinrdsl():
+    for k in sorted(glob.glob(HERE + '/thinrdsl/*.key')):
+        s = k[:-4]; n = os.path.basename(s)
+        d = run('sn' if n.startswith('sn_') else 'ne', text(k), [f for f in (s + '.tre', HERE + '/thinrdsl/stands.db' if n.startswith('db_') else '') if os.path.exists(f)], n); put(s + '.live.sum', text(f'{d}/{n}.sum'), key=rows)
+
+def keyword_coverage():
+    """The .sum files of ../keyword_coverage/scenarios (SN)."""
+    for k in sorted(glob.glob(HERE + '/../keyword_coverage/scenarios/ft_*/*.sum')):
+        s = k[:-4]; n = os.path.basename(s); d = run('sn', text(s + '.key'), [f for f in (s + '.tre',) if os.path.exists(f)], n)
+        old = text(k).rstrip('\n').split('\n'); new = rows(text(f'{d}/{n}.sum')) if os.path.exists(f'{d}/{n}.sum') else []; i = iter(new)
         if len(rows('\n'.join(old))) != len(new): print(n, 'another number of rows'); continue
         put(k, '\n'.join(next(i) if re.match(r'\d{4}[ -]', l) else l for l in old) + '\n', key=rows)
 

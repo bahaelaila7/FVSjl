@@ -1,6 +1,6 @@
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  23:20:45
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:00
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -185,7 +185,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1       0    0     0     0.0 201 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  23:20:45
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:00
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -354,7 +354,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1       0    0     0     0.0 201 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  23:20:45
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:00
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -523,7 +523,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1       0    0     0     0.0 201 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  23:20:45
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:00
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -566,12 +566,12 @@ KEYWORD    PARAMETERS:
  S248112                         0.1466E+03 0.1466E+03   YES   S248112                         0.1466E+03 0.1466E+03   YES
  S248112                         0.1466E+03 0.1466E+03   YES
 
- SELECTED RESOURCE= 0.4398994E+03  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.4398994E+03  PERCENT OF TARGET=  44.0
+ SELECTED RESOURCE= 0.4398059E+03  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.4398059E+03  PERCENT OF TARGET=  44.0
 
  ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  23:20:45
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:00
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -588,7 +588,7 @@ KEYWORD    PARAMETERS:
  ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  23:20:45
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:00
 
  NOTE:  PROCESSING STAND NUMBER:    1 STAND ID: S248112                     MGMT ID (AS INPUT): NONE
         PPE STAND WEIGHTING FACTOR:   0.1100000E+02
@@ -609,12 +609,12 @@ STAND ID: S248112                       MGMT ID: NONE     STAND A
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1      10  108     1    18.4 201 23
-2000  70   529 110  244 157  81  6.2  2688  2167 11066     0     0     0     0 110  244 157  81  6.2      10  143     2    31.0 201 23
-2010  80   523 147  307 195  96  7.2  4095  3438 17716     0     0     0     0 147  307 195  96  7.2      10  177     4    43.0 201 12
-2020  90   514 184  367 231 110  8.1  5829  5069 26450     0     0     0     0 184  367 231 110  8.1       0    0     0    56.3 201 12
+2000  70   529 110  244 157  81  6.2  2690  2171 11102     0     0     0     0 110  244 157  81  6.2      10  143     2    31.0 201 23
+2010  80   523 147  307 195  96  7.2  4099  3442 17749     0     0     0     0 147  307 195  96  7.2      10  178     4    43.0 201 12
+2020  90   514 184  367 231 110  8.1  5834  5070 26439     0     0     0     0 184  367 231 110  8.1       0    0     0    56.3 201 12
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  23:20:45
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:00
 
  NOTE:  PROCESSING STAND NUMBER:    2 STAND ID: S248112                     MGMT ID (AS INPUT): NONE
         PPE STAND WEIGHTING FACTOR:   0.1100000E+02
@@ -635,12 +635,12 @@ STAND ID: S248112                       MGMT ID: NONE     STAND B
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1      10  108     1    18.4 201 23
-2000  70   529 110  244 157  81  6.2  2688  2167 11066     0     0     0     0 110  244 157  81  6.2      10  143     2    31.0 201 23
-2010  80   523 147  307 195  96  7.2  4095  3438 17716     0     0     0     0 147  307 195  96  7.2      10  177     4    43.0 201 12
-2020  90   514 184  367 231 110  8.1  5829  5069 26450     0     0     0     0 184  367 231 110  8.1       0    0     0    56.3 201 12
+2000  70   529 110  244 157  81  6.2  2690  2171 11102     0     0     0     0 110  244 157  81  6.2      10  143     2    31.0 201 23
+2010  80   523 147  307 195  96  7.2  4099  3442 17749     0     0     0     0 147  307 195  96  7.2      10  178     4    43.0 201 12
+2020  90   514 184  367 231 110  8.1  5834  5070 26439     0     0     0     0 184  367 231 110  8.1       0    0     0    56.3 201 12
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  23:20:45
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:00
 
  NOTE:  PROCESSING STAND NUMBER:    3 STAND ID: S248112                     MGMT ID (AS INPUT): NONE
         PPE STAND WEIGHTING FACTOR:   0.1100000E+02
@@ -661,12 +661,12 @@ STAND ID: S248112                       MGMT ID: NONE     STAND C
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1      10  108     1    18.4 201 23
-2000  70   529 110  244 157  81  6.2  2688  2167 11066     0     0     0     0 110  244 157  81  6.2      10  143     2    31.0 201 23
-2010  80   523 147  307 195  96  7.2  4095  3438 17716     0     0     0     0 147  307 195  96  7.2      10  177     4    43.0 201 12
-2020  90   514 184  367 231 110  8.1  5829  5069 26450     0     0     0     0 184  367 231 110  8.1       0    0     0    56.3 201 12
+2000  70   529 110  244 157  81  6.2  2690  2171 11102     0     0     0     0 110  244 157  81  6.2      10  143     2    31.0 201 23
+2010  80   523 147  307 195  96  7.2  4099  3442 17749     0     0     0     0 147  307 195  96  7.2      10  178     4    43.0 201 12
+2020  90   514 184  367 231 110  8.1  5834  5070 26439     0     0     0     0 184  367 231 110  8.1       0    0     0    56.3 201 12
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  23:20:45
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:00
 
 
                                        COMPOSITE YIELD STATISTICS
@@ -677,9 +677,9 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567     0     0     0     0   77 109  63  10 108   1     33 0.000000 NONE
- 2000  70   529  2688  2167 11066     0     0     0     0  110 157  81  10 143   2     33 0.000000 NONE
- 2010  80   523  4095  3438 17716     0     0     0     0  147 195  96  10 177   4     33 0.000000 NONE
- 2020  90   514  5829  5069 26450     0     0     0     0  184 231 110   0   0   0     33 0.000000 NONE
+ 2000  70   529  2690  2171 11102     0     0     0     0  110 157  81  10 143   2     33 0.000000 NONE
+ 2010  80   523  4099  3442 17749     0     0     0     0  147 195  96  10 178   4     33 0.000000 NONE
+ 2020  90   514  5834  5070 26439     0     0     0     0  184 231 110   0   0   0     33 0.000000 NONE
 
 ********   FVS06 ERROR:  KEYWORD RECORD WAS INCORRECTLY READ. RECORDS READ=  63
 
