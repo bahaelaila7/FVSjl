@@ -3917,6 +3917,7 @@ that of tree `I`: `CFVOLI = SCFV(I)` in CS, LS, NE and SN, `MCFV(I)` in the othe
 | revenue per 100 cubic feet, for whole trees and by logs (`HRVRVN` with unit 3 or 5) | revenue per tree and per 1,000 board feet |
 | costs per 100 cubic feet (`HRVVRCST` and `PCTVRCST` with unit 3) | costs per tree, per acre and per 1,000 board feet |
 | what follows from them: net present value, benefit/cost ratio, rates of return, value of forest and trees, cubic columns and number of rows of FVS_EconHarvestValue | |
+| whether a cut is a sale or pre-commercial, where `PCTSPEC` measures it in cubic feet (unit 3), and with it all its costs and revenue, those per tree included (econ/eccalc.f:211) | |
 
 - Independent evidence: until commit 08e833b2 (2025-08-28) the call passed `WK1(IT)`, the volume of the cut tree; the commit replaced it with `MCFV(I)`. The same commit writes `WK5(IT)=PREM2*MCFV(IT)` for the summary a few lines below. econ/echarv.f describes the argument as the "volume of passed tree".
 - Best argument for the present code: `I` and `IT` are equal when the trees are cut in the order of the tree list. No cutting method guarantees this, and the other three values of the same call are those of `IT`.

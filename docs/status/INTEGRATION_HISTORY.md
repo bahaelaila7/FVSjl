@@ -4,7 +4,7 @@
 > current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md). Moved here unchanged from
 > those two files on 2026-12-27.
 
-## Version 0.4.4 of 2026-12-31 (`final-sweep`, `release-publish`)
+## Version 0.4.4 of 2027-01-01 (`final-sweep`, `merch-vol`, `release-publish`)
 
 The trials of the final sweep: 4,291 runs with random mixes of stands, keywords, reports and extensions, 4,180 of the 4,188 that both programs completed are equal. 2,357 of them were repeated with the later corrections: 2,280 equal and the same 8
 different. New cases in BC and ON: 114 of 118 equal. A search over the limits of every input field (16,286 runs) is closed and will not be repeated.
@@ -37,7 +37,8 @@ not clear and stays as in FVS. One table (`src/engine/metric_cards.jl`) now hold
 **Revenue in the US variants:** the same change made `ECON` price the cubic volume of another tree. In 228 saved runs with a thinning from below, the volume sold was the volume cut in 8 of 120 years with a cut; it was too high in 98, with a median of about 6 times,
 and not 0 in 13 years without any merchantable cut. FVSjl had copied the fault; both are corrected and equal.
 
-**Final test run of the release** on the frozen commit `ce8b7841a`: @@FULL@@ Web app: @@APP@@
+**Final test run of the release** on the frozen commit `ce8b7841a`: 197,662 checks in 445 test files. 439 files passed. The other six had 116 failures: 115 in goldens that dated from before the corrections of the merchantable volume and of `ECON`, and one in the economics tutorial,
+whose results had changed. The goldens were renewed from the corrected FVS and the tutorial was calculated again, without any change of the engine; the six files then passed with all 6,101 checks. Web app: 170 and 136 checks passed.
 
 ## Review of the web app, 2026-12-30 (`release-publish`)
 

@@ -58,7 +58,9 @@ Since August 2025 FVS has no merchantable volume of the stand in BC and ON: a ch
 was mostly much too high: of our 228 test runs with such a cut, 112 had revenue, and in half of these it was more than 7 times the right amount or should have been 0.
 
 - Affected are prices and costs per 100 cubic feet (`HRVRVN` with unit 3 or 5, `HRVVRCST` and `PCTVRCST` with unit 3) and what follows from them: net present value, benefit/cost ratio, rates of return and the value of harvested trees. The merchantable cubic volume of the economic summary is affected in every run with ECON.
-- Not affected are prices and costs per tree, per acre and per 1,000 board feet, and the growth of the stand.
+- With a `PCTSPEC` card in cubic feet (unit 3), a cut can also change between a sale and a pre-commercial cut, and with it all its costs and revenue, including prices per tree. In CS, LS, NE and SN this card counts sawtimber only: a cut without sawtimber is not a sale. Without the card every cut is a sale.
+  The economics tutorial used the card and is corrected.
+- Otherwise, prices and costs per tree, per acre and per 1,000 board feet are not affected, nor is the growth of the stand.
 - The volume of the economic summary is now the removed volume of the stand summary.
 
 ### Changes that can affect results
