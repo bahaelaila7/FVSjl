@@ -468,7 +468,7 @@ end
 _ech!(c -> c(9310, c.kw, c.s.control.dg_bjphi, c.s.control.dg_bjthet), "SERLCORR")                     # opt 91
 _ech!(c -> (_new!(c, 443, (c.a[2],)); c(9510, c.kw, c.idt, c.a[2])), "RESETAGE")                       # opt 93
 _ech!("SITECODE") do c                                                   # opt 94
-    a = c.a; is = _is(c, 1); _mrep(c.s).e[:ipsi] = true
+    a = c.a; is = _is(c, 1)
     is == 0 ? c(9618, c.kw, _xm(c, a[2])) : c(9610, c.kw, _kl(c, 1), is, _xm(c, a[2]))
     (is > 0 && c.p[3] && a[3] > 0f0) && c(9611)
     (c.p[2] && a[2] <= 7f0 && c.s.variant isa Union{CentralCalifornia,Klamath,SouthCentralOregon,WestSierra,OregonCoast}) && c(9620)

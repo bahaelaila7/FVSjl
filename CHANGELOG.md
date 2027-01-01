@@ -17,6 +17,7 @@ A condition written for 0.4.4 with the factor of its list of known limitations, 
 - **`TreeAge` after a thinning:** trees of the inventory keep their age.
 - **Root disease report:** `Live_Merch_CuFt` is the merchantable volume. It was a sum of diameter growth in the US variants.
 - **Dead trees:** no tree record loses more trees than it has. After a `FIXMORT` with a rate above 1 and an option above 3 there were too many snags and too much carbon; in ON the last digits of `MortPH` can change.
+- **Text report of KT:** a `SITECODE` card with an error no longer leaves out the table of site indices.
 - **BC and ON:** the net volume in `FVS_Summary2_East_Metric` is no longer 0 (ON); the lines of the removed volume in the text report have the right species and the right total; the site index in the calibration file is rounded and not cut off.
 - **YAML files of BC and ON:** the parameter names of `MINHARV` stand for the fields of the card of these variants. They stood for the fields of the US card.
 

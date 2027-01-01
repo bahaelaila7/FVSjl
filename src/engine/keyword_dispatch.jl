@@ -256,6 +256,7 @@ function kw_sitecode!(s::StandState, rec::KeywordRecord)
     v = rec.values; pr = rec.present; p = s.plot
     is = _spdecd_field(s, rec, 1)
     is === nothing && return                                   # :9603 IS=-999 ⇒ GOTO 10
+    rpt_on(s) && (_mrep(s).e[:ipsi] = true)                    # IPSI=1, before error 4: the site index table is printed
     if is < 0                                                  # :9605-9612 species group
         grp = _spgrp(s, is)
         (p.site_species == 0 && !isempty(grp)) && (p.site_species = grp[1])
