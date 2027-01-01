@@ -432,7 +432,7 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     run = K.run::SumRun; sf = s.control.ev_sumf; now6 = _ev_dr016(d, val(c, :TPROB)); setval!(c, :DR016, now6)      # DBSSUMRY2 (dbssumry.f:270-320, 500-530)
     (s2b, s2a) = code < 3 || run.held === nothing ? (nothing, nothing) : (run.held.s2b, run.held.s2a)
     code >= 3 && (setval!(c, :ODR016, s2b === nothing ? now6 : s2b.dr016); setval!(c, :ATDR016, s2a === nothing ? now6 : s2a.dr016))
-    if code in 2:6; for (k, f) in (4 => :cuft_vol, 5 => :merch_cuft_vol, 6 => :bdft_vol, 20 => :saw_cuft_vol); (k in (4, 6) || !_metric_variant(s.variant)) && (c[:TSTV1][k] = get(sf, f, 0f0) / s.plot.gross_space); end; end
+    if code in 2:6; for (k, f) in (4 => :cuft_vol, 5 => :merch_cuft_vol, 6 => :bdft_vol, 20 => :saw_cuft_vol); c[:TSTV1][k] = get(sf, f, 0f0) / s.plot.gross_space; end; end
     s.control.fia_nvb && for (i, f) in enumerate(FIAVBC_BIO_FIELDS); c[:TSTV1][50+i] = (get(sf, f, 0f0) / s.plot.gross_space) / 2000f0; end             # evtstv.f:271-278
     for (k, f) in enumerate(_RST_TR); setval!(c, f, run.s2tr[k]); end
     # SDICAL, SDICLS before and after CUTS
@@ -465,9 +465,6 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     ic = Int(val(c, :ICYC)); iy = c[:IY]; ic >= 1 && setval!(c, :OLDFNT, ic >= 2 ? iy[ic] - iy[ic-1] : inventory_fint(s))
     ic >= 1 && (setval!(c, :IFINT, iy[ic+1] - iy[ic]); setval!(c, :FINT, iy[ic+1] - iy[ic]))                                      # grincr.f:68
     setval!(c, :RMAI, s.plot.mai_adj)
-    # The metric builds have the merchantable volume in WK1 only (canada/{bc,on}/vols.f): MCFV and SCFV stay zero.
-    if _metric_variant(s.variant); fill!(c[:MCFV], 0f0); fill!(c[:SCFV], 0f0); code in (5, 7) || _rst_copy!(c[:WK1], s.trees.merch_cuft_vol, n)          # bc/grincr.f:381 takes PMRCFV from it
-        s.variant isa Ontario && (fill!(c[:PMRCFV], 0f0); fill!(c[:PSCFV], 0f0)); end                       # MCFV of the cycle before (base/grincr.f:386)
     # AUTCOR's autocorrelations (base/autcor.f:44-48)
     phi = val(c, :BJPHI); th = val(c, :BJTHET); q = c[:BJRHO]
     q[1] = (1f0 - phi * th) * (phi - th) / (1f0 + th * (th - 2f0 * phi))

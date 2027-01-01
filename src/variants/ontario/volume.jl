@@ -610,8 +610,7 @@ end
     compute_volumes_on!(s) -> s
 
 ON (Ontario) per-tree volume — canada/on vols.f + varvol.f (METHC=METHB=8 default) + volont.f.
-Fills `cuft_vol` (GTV total merch cubic), `merch_cuft_vol`/`saw_cuft_vol` (GMV merch sawlog
-cubic), and `bdft_vol` (NMV = Mowraski-culled GMV, the metric .sum board column). Top-killed records
+Fills `cuft_vol` (GTV total merch cubic), `merch_cuft_vol` (GMV merch sawlog cubic), and `bdft_vol` (NMV = Mowraski-culled GMV, the metric .sum board column). Top-killed records
 take CFTOPK on the NORMHT tree (vols.f:127-160); the board NMV keeps the untruncated GMV (OBFVOL VMAX=0).
 """
 
@@ -677,13 +676,6 @@ function compute_volumes_on!(s::StandState)
     # vols.f IPASS=2 (:372-378, ILOW=IREC2..MAXTRE): the cycle-0 inventory-dead records are volumed too (their
     # FVS_TreeList TCuM/MCuM/CCum); jl keeps them after the live block.
     @inbounds for i in 1:(t.n + Int(t.ndead))
-        # vols.f:125 `IF(P.LE.0.0) GO TO 200`: a record emptied this cycle is not re-volumed — WK1 (MCuM) keeps the DG
-        # dgdriv.f DO 5 loaded at the top of the cycle (TRIPLE copies it to the copies, triple.f:68); CFV/BFV go to 0
-        # through gradd's PROB round trip (_vol_prob_roundtrip!).
-        if i <= t.n && t.tpa[i] <= 0f0 && t.vol_bark[i] > 0f0
-            t.merch_cuft_vol[i] = t.dg_prev[i]
-            continue
-        end
         d = t.dbh[i]; h = t.height[i]; sp = Int(t.species[i])
         sp < 1 && continue                     # an emptied slot (no species) carries no volume
         # canada/on/vols.f:127-128 TKILL = H≥4.5 ∧ ITRUNC>0 ⇒ H = NORMHT/100 for BARK, OCFVOL and CFTOPK.
@@ -745,7 +737,7 @@ function compute_volumes_on!(s::StandState)
         cfv, wk1, bfv, dcode = _on_vols_defect(c, sp, d, vn, vm, bf, Int(t.defect[i]))
         t.cuft_vol[i] = cfv
         t.merch_cuft_vol[i] = wk1
-        t.saw_cuft_vol[i] = wk1
+        t.saw_cuft_vol[i] = 0f0
         t.bdft_vol[i] = bfv
         t.defect[i] = Int32(dcode)
     end

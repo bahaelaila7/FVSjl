@@ -6,7 +6,7 @@ runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.4 and so on.
 ## 0.4.4
 
 FVSjl 0.4.4 corrects the differences from FVS that a large trial found: 4,291 runs with random combinations of stands, keywords, reports and extensions in all 24 variants, each compared with FVS in every table, report,
-tree list and picture. Of the 4,188 runs that both programs completed, 4,180 are equal. The update is recommended for all users. Results can change; please read the next two sections before you compare them with earlier runs.
+tree list and picture. Of the 4,188 runs that both programs completed, 4,180 are equal. The update is recommended for all users. Results can change; please read the next four sections before you compare them with earlier runs.
 
 **Not certified yet.** This version comes before the final certification sweep, which tests all functions of FVS on a frozen version. Faults that the sweep finds will be corrected in the next versions.
 [CERTIFICATION_STATUS.md](docs/status/CERTIFICATION_STATUS.md) has the numbers.
@@ -43,6 +43,24 @@ Remove any factor that you put on these cards to make up for the fault.
 
 The tables `FVS_Summary_East_Metric` (ON) and `FVS_Climate_Metric` (BC), which were always empty, have their rows, and the number of established trees in the climate report of BC is per hectare.
 
+### Merchantable volume, MAI and MINHARV in BC and ON
+
+Since August 2025 FVS has no merchantable volume of the stand in BC and ON: a change of its volume arrays left out the files of the two variants. FVSjl did the same until 0.4.3. The values are back, and equal to those of FVS before that change in all of 403 cases.
+**In these places, runs of BC and ON therefore differ from FVS of today.** Trees and total volumes do not change, except where a `MINHARV` card or a condition of the Event Monitor decides on a cut.
+
+- **Merchantable volume:** `MCuM` and `RMCuM` in the summary, which were 0, the merchantable line of the stand composition in the main report, the files of `CHEAPO`, the library, and `BMCUFT`, `AMCUFT`, `RMCUFT` in `IF` and `COMPUTE`. The tree lists had the volume already.
+- **MAI:** in BC from the merchantable volume, in ON from the total volume in every row (FVS has 0 in all rows but the last).
+- **`MINHARV`:** the four minimum values are compared with what they name. A minimum basal area cancelled every cut, a minimum merchantable volume was compared with the basal area, and a minimum total volume had no effect. Please check runs with this card.
+
+### Revenue per 100 cubic feet in the US variants
+
+**Economic results with a price or a cost per 100 cubic feet are wrong after a cut in all versions of FVSjl up to 0.4.3, and in FVS since August 2025. Please calculate them again.** FVS prices each cut tree with the cubic volume of another tree, and FVSjl did the same. After a thinning from below the revenue
+was mostly much too high: of our 228 test runs with such a cut, 112 had revenue, and in half of these it was more than 7 times the right amount or should have been 0.
+
+- Affected are prices and costs per 100 cubic feet (`HRVRVN` with unit 3 or 5, `HRVVRCST` and `PCTVRCST` with unit 3) and what follows from them: net present value, benefit/cost ratio, rates of return and the value of harvested trees. The merchantable cubic volume of the economic summary is affected in every run with ECON.
+- Not affected are prices and costs per tree, per acre and per 1,000 board feet, and the growth of the stand.
+- The volume of the economic summary is now the removed volume of the stand summary.
+
 ### Changes that can affect results
 
 - **CI:** the fuel conditions of 43 habitat types are assigned as in FVS.
@@ -53,8 +71,7 @@ The tables `FVS_Summary_East_Metric` (ON) and `FVS_Climate_Metric` (BC), which w
   date before the disturbance (CI, EM, IE, KT).
 - **Growth and mortality:** calibration with `READCORR` in SN, the eastern variants and OC; the site index of small aspen in BM, CI, EM, TT and UT after another stand; mortality limits of `SDIMAX` in WS, BC
   and OP; sprouts after a stand without trees; percentiles after a cut in SO; last digits of root disease sums and of some volume equations.
-- **Thinning:** `THINRDEN`, `THINRDSL`, `THINSDI` and `THINCC` together with `SETPTHIN`, if the stand as a whole has nothing to remove; `THINCC` by points with `CCADJ`; a `MINHARV` minimum for merchantable or sawlog
-  volume in BC and ON, where FVS keeps no such volume and cancels the cut.
+- **Thinning:** `THINRDEN`, `THINRDSL`, `THINSDI` and `THINCC` together with `SETPTHIN`, if the stand as a whole has nothing to remove; `THINCC` by points with `CCADJ`.
 - **Thinning:** a `THINPT` after a `SETPTHIN` whose point does not exist is cancelled, and one after a `SETPTHIN` for all points starts at the first point, as in FVS.
 - **Thinning (0.4.2 and 0.4.3):** a proportion of 0 on `THINDBH` or `THINHT`, without a residual, removes nothing and cancels the cut, as in FVS. FVSjl treated the 0 as an empty field and cut with the
   default efficiency of 1.
@@ -179,10 +196,11 @@ intention is not clear is still the same as in FVS.
 - **Event Monitor:** `SPMCDBH` with option 1, the trees that died, in a `COMPUTE` or `IF` that is evaluated after a thinning. FVS gives thinning priorities (negative numbers) or the removed volume of the cut trees there, and FVSjl gave the removed volume; it
   is now the trees that died in the last cycle.
 - **Event Monitor (BC, ON):** expressions that contain a number, in `COMPUTE` and `IF`, have a value.
-- **Economics:** harvests count without a `PCTSPEC` card; the costs of `PCTVRCST`; a price for all species in the stands after the first; prices and weights for a species group, which FVS gives to other species; runs of several hundred years no longer stop
+- **Economics:** the cubic volume of the cut tree; harvests count without a `PCTSPEC` card; the costs of `PCTVRCST`; a price for all species in the stands after the first; prices and weights for a species group, which FVS gives to other species; runs of several hundred years no longer stop
   in the search for the rate of return.
 - **Cards of BC and ON:** the units of `THINHT`, `THINPT`, `SETSITE`, `FIRECALC`, `FMORTMLT`, `AUTOESTB`, `WINDTHR` and `DNSCALC`, and of the values in `PARMS( )`; the tables `FVS_Summary_East_Metric` and `FVS_Climate_Metric`
   (see [above](#eight-cards-of-bc-and-on-give-other-results)).
+- **Volume of BC and ON:** the merchantable volume of the stand, the mean annual increment of ON, and the order of the values of `MINHARV` (see [above](#merchantable-volume-mai-and-minharv-in-bc-and-on)).
 - **Thinning:** `THINCC` in ON cuts to its target (FVS cuts nothing); a `THINQFA` target in trees or basal area in BC is per hectare, as in ON; `THINQFA` on a stand that is at its target already cuts nothing;
   `THINQFA` with an SDI target after another thinning of the same cycle takes an equal share of each class and counts the trees that are left; `THINAUTO` in NE with paper birch.
 - **Crown ratio (ON):** `CRNMULT` applies to the species of the card; in FVS the species is never set, and the card is ignored, acts on another species or stops the run.

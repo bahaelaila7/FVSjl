@@ -1,0 +1,14 @@
+--- a/vbase/cuts.f
++++ b/vbase/cuts.f
+@@ -1666,9 +1666,9 @@
+       IF(PREM2.GT.0.00001)THEN
+         IF (VARACD .EQ. 'CS' .OR. VARACD .EQ. 'LS'
+      >       .OR. VARACD .EQ. 'NE' .OR. VARACD .EQ. 'SN') THEN
+-          CFVOLI = SCFV(I)
++          CFVOLI = SCFV(IT)
+         ELSE
+-          CFVOLI = MCFV(I)
++          CFVOLI = MCFV(IT)
+         ENDIF
+         CALL ECHARV (BFV(IT),D,CFVOLI,GROSPC,PREM2,IS,IT,ICYC,IY)
+       ENDIF

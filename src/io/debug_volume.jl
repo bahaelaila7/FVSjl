@@ -210,14 +210,13 @@ function dbg_vols_del!(s, thresh::Float32)
 end
 const _VOL10 = Symbol[Symbol(p, i) for p in ("cfv", "bfv") for i in 1:10]
 
-# OMCCUR(7), OBFCUR(7): the per-acre totals of the end of the cycle before (fvs.f:246-248, gradd.f:317-319). BC and ON keep the merchantable
-# volume in WK1 and leave MCFV alone, so OMCCUR(7) is 0.
-_dbg_cur7(s) = (0f0, get(dbg_statics(s), :obfcur7, 0f0))
-_dbg_cur7!(s) = (dbg_statics(s)[:obfcur7] = _obfcur7(s))
-function _obfcur7(s)::Float32
-    t = s.trees; n = t.n; ind = zeros(Int32, n)
+# OMCCUR(7), OBFCUR(7): the per-acre totals of the end of the cycle before (fvs.f:246-248, gradd.f:317-319).
+_dbg_cur7(s) = (d = dbg_statics(s); (get(d, :omccur7, 0f0), get(d, :obfcur7, 0f0)))
+function _dbg_cur7!(s, prev = s)
+    t = prev.trees; n = t.n; ind = zeros(Int32, n); d = dbg_statics(s)
     n > 0 && rdpsrt!(n, t.dbh, ind, true)
-    return pctile_total(n, ind, Float32[t.bdft_vol[i] * t.tpa[i] for i in 1:n])
+    for (k, v) in ((:omccur7, t.merch_cuft_vol), (:obfcur7, t.bdft_vol)); d[k] = pctile_total(n, ind, Float32[v[i] * t.tpa[i] for i in 1:n]); end
+    return
 end
 
 # MIN (canada/bc/min.f:98-156), which CFVOL of BC calls for a tree of 4.5 ft and more. Its headings say metric, its numbers are FVS's units.

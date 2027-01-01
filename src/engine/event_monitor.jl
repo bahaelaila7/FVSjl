@@ -737,12 +737,6 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
         haskey(sf, :bdft_vol)       && (d["BBDFT"]  = sf[:bdft_vol] / g)
         haskey(sf, :saw_cuft_vol)   && (d["BSCUFT"] = sf[:saw_cuft_vol] / g)
     end
-    if _metric_variant(s.variant)
-        # The metric vols.f (canada/on, canada/bc) never load MCFV/SCFV (merch lives in WK1) and BC zeroes BFV (bc/vols.f:238),
-        # so OMCCUR(7)/OSCCUR(7) — and BC's OBFCUR(7) — are 0 (MEASURED FVSon_up/FVSbc_up BMCUFT = BSCUFT = BBDFT = 0).
-        d["BMCUFT"] = 0f0; d["BSCUFT"] = 0f0
-        haskey(sf, :bdft_vol) || (d["BBDFT"] = 0f0)
-    end
     d["BBA"] = dn.ba / g
     d["BCCF"] = dn.relden                                                      # TSTV1(8) = RELDEN (no /GROSPC)
     d["BTOPHT"] = dn.avh
@@ -853,8 +847,6 @@ function _ev_load_g2!(s::StandState, rem)
     rt = get(sf, :rem_tpa, 0f0); rc = get(sf, :rem_cuft, 0f0); rm = get(sf, :rem_mcuft, 0f0)
     rb = get(sf, :rem_bdft, 0f0); rs = get(sf, :rem_scuft, 0f0)
     rem.tpa > 0f0 || (rt = 0f0; rc = 0f0; rm = 0f0; rb = 0f0; rs = 0f0)
-    met = _metric_variant(s.variant)
-    met && (rm = 0f0; rs = 0f0)                                                # CMCUT = Σ PREM·MCFV with MCFV ≡ 0 (metric vols.f)
     d["RTPA"] = rt / g; d["RTCUFT"] = rc / g; d["RMCUFT"] = rm / g
     d["RBDFT"] = rb / g; d["RSCUFT"] = rs / g
     d["ASDIMAX"] = sdical_xmax(s)                                            # ATSDIX (grincr.f:332)
@@ -865,10 +857,6 @@ function _ev_load_g2!(s::StandState, rem)
     haskey(sf, :merch_cuft_vol) && (d["AMCUFT"] = (sf[:merch_cuft_vol] - rm) / g)
     haskey(sf, :bdft_vol)       && (d["ABDFT"]  = (sf[:bdft_vol] - rb) / g)
     haskey(sf, :saw_cuft_vol)   && (d["ASCUFT"] = (sf[:saw_cuft_vol] - rs) / g)
-    if met                                                                     # OMCCUR/OSCCUR (and BC's OBFCUR) ≡ 0
-        d["AMCUFT"] = 0f0; d["ASCUFT"] = 0f0
-        haskey(sf, :bdft_vol) || (d["ABDFT"] = 0f0)
-    end
     adw, ahw = _ev_wtba(s, dn.ba)
     d["ADBHWTBA"] = adw; d["AHTWTBA"] = ahw
     d["ARDEN2"] = silvah_rdcls2(s, s.trees.tpa, 0, 0f0, 999f0) / g
@@ -1265,10 +1253,8 @@ function _ev_cur_dists!(s::StandState)
     _ev_setdist!(ex, 3, _ev_pctile_dist(n, ind, tp, t.dbh))
     _ev_setdist!(ex, 4, _ev_pctile_dist(n, ind, Float32[t.cuft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
     _ev_setdist!(ex, 6, _ev_pctile_dist(n, ind, Float32[t.bdft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
-    # metric builds: MCFV/SCFV are never loaded (jl's merch_cuft_vol carries ON/BC's WK1) ⇒ OMCCUR/OSCCUR ≡ 0
-    met = _metric_variant(s.variant)
-    _ev_setdist!(ex, 5, _ev_pctile_dist(n, ind, Float32[met ? 0f0 : t.merch_cuft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
-    _ev_setdist!(ex, 12, _ev_pctile_dist(n, ind, Float32[met ? 0f0 : t.saw_cuft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
+    _ev_setdist!(ex, 5, _ev_pctile_dist(n, ind, Float32[t.merch_cuft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
+    _ev_setdist!(ex, 12, _ev_pctile_dist(n, ind, Float32[t.saw_cuft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
     return
 end
 
@@ -1286,8 +1272,7 @@ function _ev_removal_dists!(s::StandState, ind::AbstractVector{<:Integer}, wk3::
     for k in (7, 8, 9, 10, 13); ex.dist[:, k] .= 0f0; end     # cuts.f DO 10: a cut without merchantable volume leaves OMCREM, OSCREM, OBFREM 0
     _dist!(s, 7, n, ind, view(wk3, 1:n), t.dbh)
     _dist!(s, 8, n, ind, Float32[wk3[i] * t.cuft_vol[i] for i in 1:n], t.dbh)
-    met = _metric_variant(s.variant)                          # MCFV ≡ 0 in the metric builds (CMCUT stays 0)
-    wm = Float32[met ? 0f0 : prem2[i] * t.merch_cuft_vol[i] for i in 1:n]
+    wm = Float32[prem2[i] * t.merch_cuft_vol[i] for i in 1:n]
     if any(>(0f0), wm)
         _dist!(s, 9, n, ind, wm, t.dbh)
         _dist!(s, 13, n, ind, Float32[prem2[i] * t.saw_cuft_vol[i] for i in 1:n], t.dbh)
@@ -2032,10 +2017,7 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
             cw = cut ? ex.cutrecs[r].crw : stored_crwdth(s, r)
             push!(work1, cw * cw * tpa * 0.785398f0)
         elseif L == 8;  acc += Float32(cut ? ex.cutrecs[r].dmr : _ev_misget(s, r)) * tpa   # MISGET IDMR (evldx.f:360-362)
-        # metric evldx.f:428-434: WK1 for live/cut — jl's ON/BC merch_cuft_vol — and PMRCFV for dead: ON's base/grincr.f:386
-        # PMRCFV = MCFV ≡ 0, BC's own canada/bc/grincr.f:381 PMRCFV = WK1 (MEASURED FVSbc_up Fir.20 2040: 0.0151 m³/ha)
-        elseif L == 9;  acc += tpa * (cut ? ex.cutrecs[r].mcfv :
-                                      dead ? (s.variant isa Ontario ? 0f0 : t.prev_merch[r]) : t.merch_cuft_vol[r])
+        elseif L == 9;  acc += tpa * (cut ? ex.cutrecs[r].mcfv : dead ? t.prev_merch[r] : list_merch(s)[r])            # metric evldx.f:428-436: WK1
         elseif L == 10; acc += tpa * (cut ? ex.cutrecs[r].dg : _ev_dg(s, r))        # DG(I) (evldx.f:370-372)
         elseif L == 11; d < c.dbh_stage || (acc += (stagea + stageb * fpow(d, 2f0)) * tpa)
         elseif L == 12; D && dbg_rdsltr!(s, sp, r, d); acc += (tpa * silvah_treerd(s, sp, d)) / g
@@ -2104,7 +2086,7 @@ function ev_cut_records!(s::StandState, wk3::AbstractVector{Float32})
         i = perm[k]
         (i <= length(wk3) && wk3[i] > 0f0) || continue
         push!(ex.cutrecs, (sp = t.species[i], dbh = t.dbh[i], ht = t.height[i], imc = t.mort_code[i], plot = t.plot_id[i],
-                           tpa = wk3[i], cfv = t.cuft_vol[i], bfv = t.bdft_vol[i], mcfv = t.merch_cuft_vol[i],
+                           tpa = wk3[i], cfv = t.cuft_vol[i], bfv = t.bdft_vol[i], mcfv = list_merch(s)[i],
                            scfv = t.saw_cuft_vol[i], crw = stored_crwdth(s, i), dg = _ev_dg(s, i), dmr = _ev_misget(s, i)))
     end
     return

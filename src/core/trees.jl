@@ -106,7 +106,7 @@ mutable struct TreeList
     # DBH, used as the vigor proxy in the Hamilton RIP; kt/morts.f). Snapshotted at the DBH update
     # (simulate.jl) and carried through tripling/compaction. 0 ⇒ cycle-1 (no prior growth → DG override).
     dg_prev   ::Vector{Float32}    # previous-cycle DG                       (WK1)
-    wk1       ::Vector{Float32}    # WK1 itself: DG(I) as DGDRIV loaded it, 0 on a record booked since (load_wk1!)
+    wk1       ::Vector{Float32}    # WK1 itself: DG(I) as DGDRIV loaded it, 0 on a record booked since (load_wk1!); in BC and ON the merchantable volume from VOLS on (_vols_wk1!)
 
     # Dwarf mistletoe rating (Hawksworth 0-6), FVS MISCOM IMIST. Seeded from FIA damage codes
     # at setup (western variants only; 0 for non-DM variants). Carried through tripling/compaction.

@@ -14,6 +14,7 @@ def parms(k, y, *a):
 def block(k, *c): return '\n'.join([k, *c, 'END'])
 FM = lambda *c: block('FMIN', *c); COMP = block(card('COMPUTE', 0), 'XTPH = ATPA', 'XBA = ABA')
 STAND = {'bc': ('YSM029-271', 2018), 'on': ('21769405010661', 1987)}
+TAKES = {'bc': (16.47, 9.07, 38.09, 10), 'on': (193.11, 24.33, 207.42, 190)}        # what THINABA leaving 12 m2/ha takes: merchantable volume, basal area, total volume; a merchantable volume that the stand passes on the way
 C = {}                                                              # (variant, group, name) => (stand, cards, cycles)
 def add(v, g, n, *c, s=None, cyc=3): C[v, g, n] = (s or STAND[v][0], '\n'.join(c), cyc)
 def both(v, g, k, a, w=lambda x: (x,), m=(), **o):                  # the card and PARMS( ); `w` puts the cards around them, `m`: more parameters for PARMS( )
@@ -39,7 +40,13 @@ for v, (s, y0) in STAND.items():
     V = (10, 6000, 400, 120, 5000, 0.7, 0.5, 1.2, 0.4, 0.3, 0.25, 4900, 0.1); m10 = card('FUELMODL', f, 10, 1.0) + '\n'
     add(v, 'defulmod', 'card', COMP, FM(m10, card('DEFULMOD', f, *V[:6]), ''.join(str(x).rjust(10) for x in V[6:]), fire))
     add(v, 'defulmod', 'parms', COMP, FM(m10, 'DEFULMOD'.ljust(10) + str(f).rjust(10) + 'PARMS(' + ','.join(map(str, V[:6])) + ', &\n' + ','.join(map(str, V[6:])) + ')', fire))
-    if v == 'on': both(v, 'mcdefect', 'MCDEFECT', (y0, 0, 0.5, 0.5, 0.5, 0.5, 0.5))
+    # MINHARV (merchantable, board, basal area, total): 10 % below what the thinning takes as without the card, 10 % above as without the thinning; the volumes and MAI of the Event Monitor
+    cut = card('THINABA', y, 12); VOL = COMP[:-3] + '\n'.join(f'X{q} = {q}' for q in ('BMCUFT', 'AMCUFT', 'RMCUFT', 'BTCUFT', 'RTCUFT', 'BBDFT', 'MAI')) + '\nEND'
+    for n, i, took in zip(('merch', 'ba', 'total'), (0, 2, 3), TAKES[v]):
+        for g, f_ in (('met', 0.9), ('above', 1.1)):
+            a = [0] * 4; a[i] = round(took * f_, 1); both(v, f'minharv_{n}_{g}', 'MINHARV', (y, *a), lambda x: (cut, x)); add(v, f'minharv_{n}_{g}', 'plan', COMP, *([cut] if g == 'met' else []))
+    add(v, 'volume', 'card', VOL, cut); add(v, 'volume_if', 'card', VOL, 'IF', f'BMCUFT GT {TAKES[v][3]}', 'THEN', card('THINBBA', 0, 8), 'ENDIF')
+    both(v, 'mcdefect', 'MCDEFECT', (y0, 0, 0.5, 0.5, 0.5, 0.5, 0.5))
 T = f'{HERE}/../tiered/bc/'
 def of(k): t = open(T + k).read().replace('\r', ''); return t[t.index('NUMCYCLE') + 20:].split('DATABASE')[0].strip('\n')
 clim = of('Fir.20_climate.key'); rd = of('YSM029-246_rootdis.key')
@@ -62,7 +69,7 @@ def cell(x): return 'N' if x is None else x.hex() if isinstance(x, float) else s
 def near(a, b):
     """Two rows equal but for the last digits: PARMS( ) divides by the inverse constant (km/h: 0.62137 and 1/1.609, two parts in 10,000), THINATA takes the trees in another order."""
     a, b = a.split('|'), b.split('|'); f = lambda x: float.fromhex(x) if '0x' in x else x
-    return len(a) == len(b) and all(x == y or ('0x' in x and '0x' in y and abs(f(x) - f(y)) <= 1e-3 * abs(f(x))) for x, y in zip(a, b))
+    return len(a) == len(b) and all(x == y or ('0x' in x and '0x' in y and abs(f(x) - f(y)) <= 1e-3 * abs(f(x))) or (i > 8 and x.isdigit() and y.isdigit() and abs(int(x) - int(y)) == 1) for i, (x, y) in enumerate(zip(a, b)))      # a volume without decimals may round the other way
 def tables(d):
     b = sqlite3.connect(d + '/out.db'); out = []
     for (t,) in b.execute("select name from sqlite_master where type='table' and name not in ('FVS_Cases', 'FVS_Error', 'FVS_InvReference', 'sqlite_sequence') order by name").fetchall():
@@ -78,7 +85,7 @@ def report(d, k):
         elif re.match(r'\d{4}   \S\S( +-?[\d.]+){9}$', l): out.append('out|' + l)             # the climate report: per hectare
         elif len(w) > 1 and w[1] in names and w[0] in ('BASE', 'FIRE', 'CLIM', 'RDIS', 'RROT'): out.append('out|' + l)
     return out
-KW = set('THINHT THINPT THINSDI THINCC THINRDEN THINQFA SETSITE FIRECALC FMORTMLT SIMFIRE DEFULMOD MCDEFECT AUTOESTB WINDTHR DNSCALC THINMIST'.split())
+KW = set('THINHT THINPT THINSDI THINCC THINRDEN THINQFA SETSITE FIRECALC FMORTMLT SIMFIRE DEFULMOD MCDEFECT AUTOESTB WINDTHR DNSCALC THINMIST MINHARV'.split())
 if __name__ == '__main__':
     ref = sys.argv[1]; old = sys.argv[2] if len(sys.argv) > 2 else None; R = {}
     for v in STAND:
@@ -91,7 +98,7 @@ if __name__ == '__main__':
         for g in dict.fromkeys(g for (w, g, _) in C if w == v):
             q = [R[v, g, n] for (w, h, n) in C if (w, h) == (v, g)]
             for x in q[1:]: assert len(x) == len(q[0]) and all(near(a, b) for a, b in zip(x, q[0])), (v, g)
-            if g != 'plain' and not g.endswith('_none') and q[0] == R[v, 'plain', 'card'] : print(v, g, 'WITHOUT EFFECT')
+            if g != 'plain' and not g.endswith(('_none', '_above')) and q[0] == R[v, 'plain', 'card'] : print(v, g, 'WITHOUT EFFECT')
         for g, i, t in (('ba', 0, 8), ('trees', 1, 250), ('sdi', 2, 100 if v == 'bc' else 60)):       # the restart file of the year before a THINQFA, and the tables of FVS going on from it
             s0, y0 = STAND[v]; k = key(s0, COMP + '\n' + card('THINQFA', y0 + 20, 9.7, 40.3, 0, 1.4, 5, t) + f'\n{i}', 4); a = run(ref, v, k, '--keywordfile=s.key', f'--stoppoint=1,{y0 + 10},st.fvs'); f = open(a + '/st.fvs', 'rb').read()
             t = tables(run(ref, v, k, '--restart=st.fvs', files={'st.fvs': f, 'out.db': open(a + '/out.db', 'rb').read()})); u = tables(run(ref, v, k)); print(v, 'restart', g, 'as the straight run' if t == u else 'the straight run differs', len(t), 'rows')

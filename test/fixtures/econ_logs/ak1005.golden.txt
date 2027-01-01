@@ -1,13 +1,13 @@
 S|1990|10|NO |86.46826171875|76.99488830566406|86.46826171875|76.99488830566406|-9.473373413085938|-0.009999999776482582|0.8904410600662231|-1.1536777019500732|missing|missing|missing|145|627|0.0|missing
 S|2000|20|NO |116.46826171875|76.99488830566406|116.46826171875|76.99488830566406|-39.47337341308594|-0.009999999776482582|0.6610804200172424|-2.0481348037719727|missing|missing|missing|0|0|0.0|missing
 S|2010|30|NO |146.46826171875|76.99488830566406|146.46826171875|76.99488830566406|-69.47337341308594|-0.009999999776482582|0.5256762504577637|-2.1207571029663086|missing|missing|missing|0|0|0.0|missing
-S|2020|40|NO |204.082763671875|124.56692504882812|204.082763671875|124.56692504882812|-79.51583862304688|-0.009999999776482582|0.6103745698928833|-1.2266218662261963|missing|missing|missing|186|307|0.0|missing
-S|2030|50|NO |234.082763671875|124.56692504882812|234.082763671875|124.56692504882812|-109.51583862304688|-0.009999999776482582|0.532149076461792|-1.2537360191345215|missing|missing|missing|0|0|0.0|missing
-S|2040|60|NO |264.082763671875|124.56692504882812|264.082763671875|124.56692504882812|-139.51583862304688|-0.009999999776482582|0.47169652581214905|-1.2445569038391113|missing|missing|missing|0|0|0.0|missing
-S|2050|70|NO |891.1318359375|1940.7877197265625|891.1318359375|1940.7877197265625|1049.6558837890625|6.068795204162598|2.1778907775878906|1.118147373199463|missing|missing|missing|2238|8332|0.0|missing
-S|2060|80|NO |921.1318359375|1940.7877197265625|921.1318359375|1940.7877197265625|1019.6558837890625|6.03879451751709|2.106959819793701|0.9359121322631836|missing|missing|missing|0|0|0.0|missing
-S|2070|90|NO |951.1318359375|1940.7877197265625|951.1318359375|1940.7877197265625|989.6558837890625|6.0225443840026855|2.0405032634735107|0.795590877532959|missing|missing|missing|0|0|0.0|missing
-S|2080|100|NO |981.1318359375|1940.7877197265625|981.1318359375|1940.7877197265625|959.6558837890625|6.012544631958008|1.9781110286712646|0.6844758987426758|missing|missing|missing|0|0|0.0|missing
+S|2020|40|NO |204.082763671875|102.736083984375|204.082763671875|102.736083984375|-101.3466796875|-0.009999999776482582|0.5034040212631226|-1.701265573501587|missing|missing|missing|73|307|0.0|missing
+S|2030|50|NO |234.082763671875|102.736083984375|234.082763671875|102.736083984375|-131.3466796875|-0.009999999776482582|0.4388878643512726|-1.633530855178833|missing|missing|missing|0|0|0.0|missing
+S|2040|60|NO |264.082763671875|102.736083984375|264.082763671875|102.736083984375|-161.3466796875|-0.009999999776482582|0.389029860496521|-1.5611827373504639|missing|missing|missing|0|0|0.0|missing
+S|2050|70|NO |891.1318359375|1968.7247314453125|891.1318359375|1968.7247314453125|1077.5928955078125|5.909417629241943|2.209240674972534|1.1387944221496582|missing|missing|missing|2157|8332|0.0|missing
+S|2060|80|NO |921.1318359375|1968.7247314453125|921.1318359375|1968.7247314453125|1047.5928955078125|5.880667209625244|2.137288808822632|0.9539484977722168|missing|missing|missing|0|0|0.0|missing
+S|2070|90|NO |951.1318359375|1968.7247314453125|951.1318359375|1968.7247314453125|1017.5928955078125|5.862541675567627|2.069875717163086|0.8116006851196289|missing|missing|missing|0|0|0.0|missing
+S|2080|100|NO |981.1318359375|1968.7247314453125|981.1318359375|1968.7247314453125|987.5928955078125|5.8537917137146|2.0065853595733643|0.6988644599914551|missing|missing|missing|0|0|0.0|missing
 H|1990|LP|PICO|108|4.0|8.0|missing|missing|missing|missing|missing|missing|missing|339|7|7
 H|1990|LP|PICO|108|4.0|8.0|missing|missing|missing|missing|missing|64|13|339|7|13
 H|1990|WH|TSHE|263|4.0|8.0|missing|missing|missing|missing|missing|64|13|96|2|2
@@ -16,35 +16,35 @@ H|1990|WH|TSHE|263|4.0|8.0|missing|missing|missing|missing|missing|12|2|192|12|2
 H|1990|WH|TSHE|263|8.0|12.0|missing|missing|missing|missing|missing|69|42|192|12|42
 H|2020|YC|CANO9|042|4.0|8.0|missing|missing|missing|missing|missing|missing|missing|150|3|3
 H|2020|YC|CANO9|042|8.0|12.0|missing|missing|missing|missing|missing|missing|missing|40|2|2
-H|2020|YC|CANO9|042|4.0|8.0|missing|missing|missing|missing|missing|78|16|40|2|16
-H|2020|YC|CANO9|042|8.0|12.0|missing|missing|missing|missing|missing|7|4|40|2|4
-H|2020|SS|PISI|098|4.0|8.0|missing|missing|missing|missing|missing|7|4|20|0|0
-H|2020|SS|PISI|098|4.0|8.0|missing|missing|missing|missing|missing|17|3|20|0|3
-H|2020|LP|PICO|108|4.0|8.0|missing|missing|missing|missing|missing|17|3|97|2|2
-H|2020|LP|PICO|108|4.0|8.0|missing|missing|missing|missing|missing|84|17|97|2|17
+H|2020|YC|CANO9|042|4.0|8.0|missing|missing|missing|missing|missing|29|6|40|2|6
+H|2020|YC|CANO9|042|8.0|12.0|missing|missing|missing|missing|missing|8|5|40|2|5
+H|2020|SS|PISI|098|4.0|8.0|missing|missing|missing|missing|missing|8|5|20|0|0
+H|2020|SS|PISI|098|4.0|8.0|missing|missing|missing|missing|missing|4|1|20|0|1
+H|2020|LP|PICO|108|4.0|8.0|missing|missing|missing|missing|missing|4|1|97|2|2
+H|2020|LP|PICO|108|4.0|8.0|missing|missing|missing|missing|missing|32|6|97|2|6
 H|2050|YC|CANO9|042|4.0|8.0|missing|missing|missing|missing|missing|missing|missing|720|14|14
 H|2050|YC|CANO9|042|8.0|12.0|missing|missing|missing|missing|missing|missing|missing|2586|155|155
-H|2050|YC|CANO9|042|4.0|8.0|missing|missing|missing|missing|missing|223|45|2586|155|45
-H|2050|YC|CANO9|042|8.0|12.0|missing|missing|missing|missing|missing|688|413|2586|155|413
-H|2050|SS|PISI|098|4.0|8.0|missing|missing|missing|missing|missing|688|413|133|3|3
-H|2050|SS|PISI|098|8.0|12.0|missing|missing|missing|missing|missing|688|413|504|30|30
-H|2050|SS|PISI|098|12.0|16.0|missing|missing|missing|missing|missing|688|413|280|42|42
-H|2050|SS|PISI|098|4.0|8.0|missing|missing|missing|missing|missing|18|4|280|42|4
-H|2050|SS|PISI|098|8.0|12.0|missing|missing|missing|missing|missing|190|114|280|42|114
-H|2050|SS|PISI|098|12.0|16.0|missing|missing|missing|missing|missing|37|55|280|42|55
-H|2050|LP|PICO|108|4.0|8.0|missing|missing|missing|missing|missing|37|55|163|3|3
-H|2050|LP|PICO|108|8.0|12.0|missing|missing|missing|missing|missing|37|55|651|39|39
-H|2050|LP|PICO|108|4.0|8.0|missing|missing|missing|missing|missing|78|16|651|39|16
-H|2050|LP|PICO|108|8.0|12.0|missing|missing|missing|missing|missing|236|142|651|39|142
-H|2050|WH|TSHE|263|4.0|8.0|missing|missing|missing|missing|missing|236|142|374|7|7
-H|2050|WH|TSHE|263|8.0|12.0|missing|missing|missing|missing|missing|236|142|1683|101|101
-H|2050|WH|TSHE|263|12.0|16.0|missing|missing|missing|missing|missing|236|142|653|98|98
-H|2050|WH|TSHE|263|4.0|8.0|missing|missing|missing|missing|missing|79|16|653|98|16
-H|2050|WH|TSHE|263|8.0|12.0|missing|missing|missing|missing|missing|349|209|653|98|209
-H|2050|WH|TSHE|263|12.0|16.0|missing|missing|missing|missing|missing|95|142|653|98|142
-H|2050|MH|TSME|264|4.0|8.0|missing|missing|missing|missing|missing|95|142|101|2|2
-H|2050|MH|TSME|264|8.0|12.0|missing|missing|missing|missing|missing|95|142|461|28|28
-H|2050|MH|TSME|264|12.0|16.0|missing|missing|missing|missing|missing|95|142|23|3|3
-H|2050|MH|TSME|264|4.0|8.0|missing|missing|missing|missing|missing|41|8|23|3|8
-H|2050|MH|TSME|264|8.0|12.0|missing|missing|missing|missing|missing|202|121|23|3|121
-H|2050|MH|TSME|264|12.0|16.0|missing|missing|missing|missing|missing|4|6|23|3|6
+H|2050|YC|CANO9|042|4.0|8.0|missing|missing|missing|missing|missing|212|42|2586|155|42
+H|2050|YC|CANO9|042|8.0|12.0|missing|missing|missing|missing|missing|669|401|2586|155|401
+H|2050|SS|PISI|098|4.0|8.0|missing|missing|missing|missing|missing|669|401|133|3|3
+H|2050|SS|PISI|098|8.0|12.0|missing|missing|missing|missing|missing|669|401|504|30|30
+H|2050|SS|PISI|098|12.0|16.0|missing|missing|missing|missing|missing|669|401|280|42|42
+H|2050|SS|PISI|098|4.0|8.0|missing|missing|missing|missing|missing|35|7|280|42|7
+H|2050|SS|PISI|098|8.0|12.0|missing|missing|missing|missing|missing|137|82|280|42|82
+H|2050|SS|PISI|098|12.0|16.0|missing|missing|missing|missing|missing|78|117|280|42|117
+H|2050|LP|PICO|108|4.0|8.0|missing|missing|missing|missing|missing|78|117|163|3|3
+H|2050|LP|PICO|108|8.0|12.0|missing|missing|missing|missing|missing|78|117|651|39|39
+H|2050|LP|PICO|108|4.0|8.0|missing|missing|missing|missing|missing|46|9|651|39|9
+H|2050|LP|PICO|108|8.0|12.0|missing|missing|missing|missing|missing|173|104|651|39|104
+H|2050|WH|TSHE|263|4.0|8.0|missing|missing|missing|missing|missing|173|104|374|7|7
+H|2050|WH|TSHE|263|8.0|12.0|missing|missing|missing|missing|missing|173|104|1683|101|101
+H|2050|WH|TSHE|263|12.0|16.0|missing|missing|missing|missing|missing|173|104|653|98|98
+H|2050|WH|TSHE|263|4.0|8.0|missing|missing|missing|missing|missing|90|18|653|98|18
+H|2050|WH|TSHE|263|8.0|12.0|missing|missing|missing|missing|missing|411|247|653|98|247
+H|2050|WH|TSHE|263|12.0|16.0|missing|missing|missing|missing|missing|149|223|653|98|223
+H|2050|MH|TSME|264|4.0|8.0|missing|missing|missing|missing|missing|149|223|101|2|2
+H|2050|MH|TSME|264|8.0|12.0|missing|missing|missing|missing|missing|149|223|461|28|28
+H|2050|MH|TSME|264|12.0|16.0|missing|missing|missing|missing|missing|149|223|23|3|3
+H|2050|MH|TSME|264|4.0|8.0|missing|missing|missing|missing|missing|26|5|23|3|5
+H|2050|MH|TSME|264|8.0|12.0|missing|missing|missing|missing|missing|123|74|23|3|74
+H|2050|MH|TSME|264|12.0|16.0|missing|missing|missing|missing|missing|6|9|23|3|9

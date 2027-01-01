@@ -6,7 +6,7 @@
 Writes <v>_{a,f,m,s}.key, scripts/<script>.txt (the calls; build/library/api_driver.py says what they mean) and <v>_<script>.txt.gz: what
 the calls returned and what the run wrote, in the short form of `shorten`. The libraries are those of the FVS makefile (bin/makefile, FVS<v>.so).
 Values that these corrections change come from the repaired reference (test/harness/sweep/reference), built as the libraries FVS<v>.so:
-htgf_size_cap_copies, metric_evldx_constants, unapplied_apisubs_small_faults, cuts_cut_code_reset, cuts_mortality_after_cuts."""
+htgf_size_cap_copies, metric_evldx_constants, metric_thinht_heights, unapplied_apisubs_small_faults, cuts_cut_code_reset, cuts_mortality_after_cuts."""
 
 import gzip
 import hashlib

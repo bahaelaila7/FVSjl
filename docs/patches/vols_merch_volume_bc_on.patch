@@ -1,0 +1,65 @@
+--- a/canada/bc/vols.f
++++ b/canada/bc/vols.f
+@@ -191,6 +191,7 @@
+ C----------
+       IF (METHC(ISPC) .EQ. 4) THEN
+         SPCMC(ISPC,IM)=SPCMC(ISPC,IM)+WK1(I)*P
++        MCFV(I)=WK1(I)
+         GOTO 200
+       ENDIF
+ C----------
+@@ -222,6 +223,10 @@
+       ELSE
+         WK1(I)=0.
+       ENDIF
++C----------
++C  LOAD MCFV, WHICH THE SUMMARY, THE CUTS AND ECON READ.
++C----------
++      MCFV(I)=WK1(I)
+       IF(IPASS .EQ. 1) SPCMC(ISPC,IM)=SPCMC(ISPC,IM)+WK1(I)*P
+ C----------
+ C  CALL ECON EXTENSION TO PROCESS VOLUME INFORMATION
+--- a/canada/on/vols.f
++++ b/canada/on/vols.f
+@@ -311,6 +311,10 @@
+         WK1(I)=0.
+       ENDIF
+ C----------
++C  LOAD MCFV, WHICH THE SUMMARY, THE CUTS AND ECON READ.
++C----------
++      MCFV(I)=WK1(I)
++C----------
+ C     RESET THE TOTAL MERCH CUBIC TO THE CORRECTED SUM
+ C     AND COMPUTE ACCRETION
+ C----------
+--- a/metric/strp/estab.f
++++ b/metric/strp/estab.f
+@@ -610,6 +610,8 @@
+       IMC(ITRN)=1
+       ISP(ITRN)=I
+       CFV(ITRN)=0.
++      MCFV(ITRN)=0.
++      SCFV(ITRN)=0.
+       ITRUNC(ITRN)=0
+       NORMHT(ITRN)=0
+       HT2TD(ITRN,1)=0.
+@@ -625,6 +627,7 @@
+ C
+       PTOCFV(ITRN)=0.
+       PMRCFV(ITRN)=0.
++      PSCFV(ITRN)=0.
+       PMRBFV(ITRN)=0.
+       NCFDEF(ITRN)=0
+       NBFDEF(ITRN)=0
+--- a/metric/strp/esuckr.f
++++ b/metric/strp/esuckr.f
+@@ -310,6 +310,9 @@
+       WK2(ITRN)=0.
+       WK4(ITRN)=0.
+       BFV(ITRN)=0.0
++      MCFV(ITRN)=0.0
++      SCFV(ITRN)=0.0
++      PSCFV(ITRN)=0.
+       IESTAT(ITRN)=0
+       PTBALT(ITRN)=0.
+       IDTREE(ITRN)=10000000+ICYC*10000+ITRN

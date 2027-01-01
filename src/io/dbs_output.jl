@@ -1828,7 +1828,7 @@ function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64;
         _dm_report_variant(s.variant) ? Int(t.dmr[i]) : 0,     # MistCD = MISGET(I,IDMR) (dbstrls.f:179); 0 w/o MISTOE
         # PtBAL: IPTBAL = NINT(PTBALT(I)) (dbstrls.f:189, dbscuts.f) — an INTEGER column value
         Float64(t.crown_ratio[i]), round(Int, i <= length(pbal) ? pbal[i] : 0f0, RoundNearestTiesAway),
-        Float64(t.cuft_vol[i]), Float64(t.merch_cuft_vol[i]), Float64(t.saw_cuft_vol[i]),
+        Float64(t.cuft_vol[i]), Float64(list_merch(s)[i]), Float64(t.saw_cuft_vol[i]),
         Float64(t.bdft_vol[i]), mdef, bdef, div(Int(t.trunc[i]) + 5, 100),  # BdFt, MDefect, BDefect, TruncHt
         estht, actpt,                                          # EstHt, ActPt (dbstrls.f: (ITRUNC+5)/100)
         # TreeAge: ABIRTH only when the SLOT's LBIRTH is set (intree.f:190-195 / dbstreesin.f AGE / triple.f:82 —
@@ -1919,7 +1919,7 @@ function _treelist_dead_row(s::StandState, i::Integer; estimated::Bool = false)
         0.0, Int(t.crown_pct[i]), Float64(cw),     # HtG=0, PctCr, CrWidth
         _dm_report_variant(s.variant) ? Int(t.dmr[i]) : 0,  # MistCD = MISGET(I,IDMR) (dbstrls.f:326)
         Float64(dpct), Float64(dbal),              # BAPctile (PCT), PtBAL
-        Float64(t.cuft_vol[i]), Float64(t.merch_cuft_vol[i]), Float64(t.saw_cuft_vol[i]),
+        Float64(t.cuft_vol[i]), Float64(list_merch(s)[i]), Float64(t.saw_cuft_vol[i]),
         Float64(t.bdft_vol[i]), mdef, bdef, div(Int(t.trunc[i]) + 5, 100),  # TruncHt (ITRUNC+5)/100
         estht, actpt,
         Float64(t.merch_top_cf[i]), Float64(t.merch_top_bf[i]),

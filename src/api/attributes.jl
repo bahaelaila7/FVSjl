@@ -178,8 +178,6 @@ function _api_before_update(f, v::ApiView, set::Bool)
     (v.stop == 5 && s isa StandState && s.variant isa OregonCoast && oc_inline(s)) || return f()
     return set ? oc_pest_stage!(f, s, 5f0) : _oc_with_pre_dims(f, s)             # (DG is that of the whole cycle by now: base/gradd.f:67-90)
 end
-# MCFV and SCFV are never loaded by the metric vols.f (canada/on, canada/bc)
-_api_mvol(f::Symbol) = (g = _api_field(f); ((v, i) -> _metric_variant(v.variant) ? 0.0 : g[1](v, i), g[2]))
 function _api_set_dense!(v::ApiView, i::Int, x::Real, pbal::Bool)
     d = v.s.density; a = pbal ? v.common.pbal6 : v.common.pct6; b = pbal ? d.ptbal_stale : d.pct_stale
     isempty(a) || (a[i] = Float32(x); return)
@@ -194,7 +192,7 @@ const _API_TREE = Dict{String,Tuple{Function,Function}}(
     "dg" => ((v, i) -> Float64(_api_dg(v, i)), _api_field(:diam_growth)[2]), "ht" => _api_field(:height),
     "htg" => _api_field(:ht_growth), "crwdth" => _api_field(:crown_width), "cratio" => (_api_icr, _api_set_icr!),
     "species" => _api_ifield(:species), "age" => _api_field(:birth_age), "plot" => _api_ifield(:plot_id),
-    "tcuft" => _api_field(:cuft_vol), "mcuft" => _api_mvol(:merch_cuft_vol), "scuft" => _api_mvol(:saw_cuft_vol),
+    "tcuft" => _api_field(:cuft_vol), "mcuft" => _api_field(:merch_cuft_vol), "scuft" => _api_field(:saw_cuft_vol),
     "bdft" => _api_field(:bdft_vol), "defect" => _api_ifield(:defect),
     "ptbalt" => ((v, i) -> Float64((isempty(v.common.pbal6) ? v.s.density.point_bal : v.common.pbal6)[i]), (v, i, x) -> _api_set_dense!(v, i, x, true)),
     "mgmtcd" => _api_ifield(:mort_code),

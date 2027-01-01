@@ -438,18 +438,18 @@ end
 _ec_cut_on(s) = s.econ !== nothing && s.econ.active && s.econ.calc !== nothing
 
 """
-    econ_cut_harv!(s, i, it, prem)
+    econ_cut_harv!(s, it, prem)
 
 The DO-1700 ECHARV call (cuts.f:1651-1672) of record IT = IND2(I): PREM2 = max(0, PREM−DSNG−SSNG); if PREM2 > 0.00001 call
-ECHARV(BFV(IT), DBH(IT), CFVOLI, …) where CFVOLI = SCFV(I) (CS/LS/NE/SN) or MCFV(I) — the record at LOOP POSITION I, as FVS
-indexes it.
+ECHARV(BFV(IT), DBH(IT), CFVOLI, …) where CFVOLI = SCFV(IT) (CS/LS/NE/SN) or MCFV(IT). FVS reads the cubic volume at I, the
+position in the loop, which is another tree (docs/FVS_SOURCE_BUGS.md, docs/patches/cuts_econ_cubic_volume.patch).
 """
-function econ_cut_harv!(s::StandState, i::Int, it::Int, prem::Float32)
+function econ_cut_harv!(s::StandState, it::Int, prem::Float32)
     prem2 = _cut_prem2(s, it, prem)
     prem2 > 0.00001f0 || return
     t = s.trees; v = s.variant
     g = s.plot.gross_space; g <= 0f0 && (g = 1f0)
-    cf = v isa Union{Southern,Northeast,CentralStates,LakeStates} ? t.saw_cuft_vol[i] : t.merch_cuft_vol[i]
+    cf = v isa Union{Southern,Northeast,CentralStates,LakeStates} ? t.saw_cuft_vol[it] : t.merch_cuft_vol[it]
     econ_harv!(s, Int(t.species[it]), it, t.dbh[it], t.bdft_vol[it], cf, prem2, g)
     return
 end
@@ -469,7 +469,7 @@ end
 """ECVOL (ecvol.f): record tree i's per-log (class DIB, gross vol) when BFV>0 (board) / MCFV>0 (cubic) — ECVOL zeroes
 then refills slot i. When the volume is 0 ECVOL is NOT called (vols.f:346-348/433), so slot i keeps whatever an
 earlier occupant of record i stored (logFt3Vol/logBfVol are per record index, never remapped on compression, zeroed only
-by ECINIT); ECHARV can then price such a record on those logs, because cuts.f:1669 passes MCFV(I) of the loop position.
+by ECINIT); ECHARV prices no logs of a record whose volume is 0.
 jl keeps dead records at n+1..n+ndead, FVS at IREC2..MAXTRE (ECVOL slots 2999/3000 in a measured FVSak run), so a
 dead record's logs are dropped rather than written over a live record's slot."""
 function econ_log_store!(c, i::Int, bf::Float32, mcf::Float32, lbf, lft)

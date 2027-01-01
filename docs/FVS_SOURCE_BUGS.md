@@ -3794,7 +3794,7 @@ the same result. Of 46 pairs in BC and 44 in ON, 10 in each variant did not. Fou
 - Independent evidence: the reader of each card, in the same variant, converts the same values; and the entries of the other cards in MCNVRT agree with their readers.
 - Best argument for the present code: `PARMS( )` could be meant in US units. MCNVRT, which exists only in the metric versions and is called for this purpose, and the 36 pairs that are right say the opposite.
 - Runs: after the corrections all pairs agree, except `THINQFA` in BC with a class limit of exactly 10 cm, where the rounding of the constant decides on which side of the limit a tree lies. `MCDEFECT` with 0.5 in ON: 198 m3 per hectare in 1999 without the card, 189 with it, 191 with `PARMS( )`;
-  corrected, `PARMS( )` gives 189 as well, and the card does not change. BC has no merchantable volume that a defect could reduce; there only the list of activities changes. `SIMFIRE` with -10 degrees gives the fire of the card.
+  corrected, `PARMS( )` gives 189 as well, and the card does not change. In BC, where the merchantable volume of the stand is corrected as well (see "BC and ON after the new cubic volumes of FVS"), 0.5 halves it, with the card and with `PARMS( )`. `SIMFIRE` with -10 degrees gives the fire of the card.
 
 **Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed in BC and ON: `PARMS( )` of `THINRDEN`, `THINRDSL`, `THINPT`, `THINQFA`, `THINSDI`, `THINCC`, `THINMIST`, `MCDEFECT`, `SIMFIRE`, `DEFULMOD` and of the cards above, and the values of these cards in the list of activities. Correction for the first two faults:
 [metric_mcnvrt_options.patch](patches/metric_mcnvrt_options.patch).
@@ -3823,6 +3823,109 @@ The rows go to `FVS_Climate`, a table that the metric version does not create, a
 - Run: 33 rows instead of 0.
 
 **Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: `FVS_Climate_Metric` in BC has rows. Correction for FVS: [dbsclsum_metric_insert.patch](patches/dbsclsum_metric_insert.patch).
+
+## BC and ON after the new cubic volumes of FVS (2026-12-31)
+
+Commit 08e833b2 of FVS ("Fia vbc", 28 August 2025) gives every tree a merchantable volume and a sawlog volume of its own (`MCFV`, `SCFV`) and moves summary, cuts, economics and Event Monitor to these arrays. The files that BC and
+ON have to themselves (canada/, metric/) were not changed with it. The five sections below are what is wrong there since then. The first three change results, and FVSjl has the corrected ones since 0.4.4; it had reproduced them before.
+In the last two FVSjl was right already. The changes of the commit in the files that BC and ON link, and in the US versions of the files they have a copy of, were compared with those copies; volume/NVEL was not part of this.
+
+FVS before the commit (its parent) gives an independent answer for the first three. With their patches together, the `.sum` file is that of FVS before the commit in all of 223 cases with and without cuts, fire, planting and extensions (130 in BC, 93 in ON); without them it differs in 150. The same holds for 180 cases with
+minimum harvests, Event Monitor variables and text files of volumes (180 of 180). Tests: test/integration/test_metric_cards.jl (groups `minharv_*`, `volume*`), and the merchantable volume in the goldens of all tests of BC and ON.
+
+### canada/bc/vols.f:167, canada/on/vols.f:311 — the merchantable volume of the stand is 0 (BC, ON; repaired in 0.4.4)
+
+`VOLS` of both variants puts the merchantable volume of a tree into `WK1` only. Since the commit the summary, the cuts, `CHEAPO`, the restart file, the library and the Event Monitor read `MCFV`, which nothing sets there. So `MCuM` and `RMCuM` are 0 in every cycle, with them the mean annual
+increment in BC (it is computed from that volume), `BMCUFT`, `AMCUFT` and `RMCUFT` in `IF` and `COMPUTE`, and the merchantable line of the stand composition in the main report, where all percentiles show the largest diameter and the total is 0.
+
+- Independent evidence: the tree lists of the same run, which still read `WK1`, show the merchantable volume of each tree; the commit adds `MCFV(I)=` to `VOLS` of the US variants; FVS before the commit has the volume in all of these places.
+- Best argument for the present code: BC and ON could have no merchantable volume of the stand on purpose. Then the tree lists would not have one either, and the heading `MERCH CU M` and the column `MCuM` would not be there.
+- Run (BC, stand YSM029-271, no treatment): 0 in every cycle; corrected 2, 16, 52, 96, 147 and 195 m3 per hectare. The growth and the number of trees do not change, except where a `MINHARV` card or a condition of the Event Monitor uses the volume.
+
+The routines for new trees (metric/strp/estab.f, esuckr.f) set `MCFV` and `SCFV` to 0 like those of the US variants; without it a new tree would take the volume of an earlier tree in its place.
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: the results named above, in BC and ON. Correction for FVS: [vols_merch_volume_bc_on.patch](patches/vols_merch_volume_bc_on.patch).
+
+### vbase/evtstv.f:362, 408 — the mean annual increment of ON uses another volume in every row but the last (ON; repaired in 0.4.4)
+
+The commit takes ON out of the list of variants whose increment is computed from the total volume and the total removals, together with CS, LS, NE and SN. For those four it is right, because the commit moves their merchantable volume from column 4 of the summary to column 5. In ON column 4 is the
+gross total volume as before.
+
+- Independent evidence: metric/vbase/disply.f:516-520 computes the last row of the same column from the total volume for ON; FVS before the commit does it in every row.
+- Best argument for the present code: the merchantable volume is the base in the other variants. Then the last row would have to follow it, too: the column would change its meaning in the last line of each table.
+- Run (ON, stand 21769405010661, no treatment): 0.0 m3 per hectare and year in the first five rows, because the merchantable volume is 0, and 2.2 in the last; with this correction and that of the volume 2.0, 2.0, 1.6, 1.8, 2.1 and 2.2, as in FVS before the commit.
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: `MAI` in the summary and the variable `MAI` of the Event Monitor in ON. Correction for FVS: [evtstv_on_mai.patch](patches/evtstv_on_mai.patch).
+
+### vbase/cuts.f:408 — MINHARV compares its values with the wrong quantities (BC, ON; repaired in 0.4.4)
+
+In the US variants the card has had five values since the commit, in a new order: basal area, total, merchantable, sawlog and board foot volume. `CUTS` reads the activity in this order in all variants. The card of BC and ON still has four: merchantable volume, board feet, basal area, total volume.
+
+What a user of FVS sees, for the three values that BC and ON use:
+
+| Card | Effect in FVS |
+|---|---|
+| a minimum basal area | no cut takes place, because the value is compared with the merchantable volume, which is 0 |
+| a minimum merchantable volume | the value is compared with the basal area |
+| a minimum total volume | the value is ignored |
+
+- Independent evidence: the readers of the card, canada/bc/initre.f:2112 and metric/vbase/initre.f:2126, convert and print the values in the order of the card; metric/base/mcnvrt.f has the factors of the same order for `PARMS( )`; `CUTS` before the commit used it.
+- Best argument for the present code: `CUTS` is shared, and an activity should have one layout. The commit changed the US card together with `CUTS`; the card of BC and ON cannot give the new layout, because it has no fifth value and prints other names.
+- Run: a thinning with a minimum 10 percent below what it takes must cut like the thinning alone, and with 10 percent above like no thinning. For basal area, merchantable and total volume, with the card and with `PARMS( )`, all tables agree after the correction. Cycles with a cut
+  in ten stands each (BC, ON), with only the volume corrected and with both corrections:
+
+| Minimum | FVS | volume corrected | both corrected | FVS before the commit |
+|---|---|---|---|---|
+| basal area 3 m2/ha | 0, 0 | 10, 9 | 12, 9 | 12, 9 |
+| merchantable volume 5 m3/ha | 3, 4 | 3, 4 | 7, 9 | 7, 9 |
+| total volume 40 m3/ha | 16, 12 | 16, 12 | 7, 7 | 7, 7 |
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: `MINHARV` in BC and ON. Correction for FVS: [cuts_minharv_bc_on.patch](patches/cuts_minharv_bc_on.patch), to be used together with the correction of the volume.
+
+### metric/vbase/disply.f:543 — every row of the summary after the first is shifted (BC, ON; FVSjl is not affected)
+
+A row of the summary has had 22 values since the commit (`IOSUM(22,MAXCY1)`). The metric version of `DISPLY` still passes 20 as the length of a row to `SUMOUT`, which writes the `.sum` file, the printed summary and `FVS_Summary_Metric` or `FVS_Summary_East_Metric`. The second row then starts at the 21st value of the
+first, and the shift grows by two values with every row: the column of the year holds other values of the summary.
+
+- Independent evidence: the declaration in common/OUTCOM.F77, and vbase/disply.f, the US version of the same call, which passes 22.
+- Best argument for the present code: none; the length of a row is not a matter of choice.
+- Run: 20 stands (10 in BC, 10 in ON) with 20 and with 22. The first row is right in all 20; of the 100 rows after it none is.
+
+FVSjl has never had this fault, and the reference programs for the tests contain the correction. Correction for FVS: [metric_summary_size.patch](patches/metric_summary_size.patch).
+
+### canada/bc/initre.f:74, metric/vbase/initre.f:72 and four more — a card is read into arrays that are too short (BC, ON; FVSjl is not affected)
+
+`KEYRDR` (base/keyrdr.f:33-41) reads twelve fields of a card since the commit and sets a value, a flag for blank fields and a text for each. The routines of BC and ON that call it still declare seven: both initre.f, metric/clim/clin.f, metric/strp/esin.f and metric/newmist/misin.f all three arrays,
+metric/dbsqlite/dbsin.f the texts. Fields 8 to 12 are written over the variables that follow in memory.
+
+- Independent evidence: `KEYRDR`, and the US versions of the same six files, whose arrays have twelve elements since the commit.
+- Best argument for the present code: the cards of these variants have at most seven fields. That does not help, because `KEYRDR` sets the other five for every card, blank or not.
+- Run: what is overwritten depends on the compiler. In the build used here (gfortran 16) it is the name of the keyword: none of 230 cases gets past its first card, which is reported as an invalid keyword. With twelve elements all run.
+
+FVSjl has never had this fault, and the reference programs for the tests contain the correction. Correction for FVS: [metric_keyrdr_twelve_fields.patch](patches/metric_keyrdr_twelve_fields.patch).
+
+## vbase/cuts.f:1669, 1671 — ECON prices the cubic volume of another tree (all US variants; repaired in 0.4.4)
+
+**Economic results with a price or a cost per 100 cubic feet are wrong after a cut in FVS since August 2025 (commit 08e833b2) and in all versions of FVSjl up to 0.4.3. They must be calculated again.**
+
+`CUTS` goes through the cut trees in the order of removal: `I` is the position in this order, `IT = IND2(I)` is the tree. For each tree it calls `ECHARV`, which adds up volume, revenue and costs. The board foot volume, the diameter and the number of the tree belong to `IT`. The cubic volume is
+that of tree `I`: `CFVOLI = SCFV(I)` in CS, LS, NE and SN, `MCFV(I)` in the others.
+
+| Affected | Not affected |
+|---|---|
+| `Mrch_Cubic_Volume` in FVS_EconSummary, in every run with ECON | trees, `.sum` file and all other tables, unless a condition of the Event Monitor uses an ECON value |
+| revenue per 100 cubic feet, for whole trees and by logs (`HRVRVN` with unit 3 or 5) | revenue per tree and per 1,000 board feet |
+| costs per 100 cubic feet (`HRVVRCST` and `PCTVRCST` with unit 3) | costs per tree, per acre and per 1,000 board feet |
+| what follows from them: net present value, benefit/cost ratio, rates of return, value of forest and trees, cubic columns and number of rows of FVS_EconHarvestValue | |
+
+- Independent evidence: until commit 08e833b2 (2025-08-28) the call passed `WK1(IT)`, the volume of the cut tree; the commit replaced it with `MCFV(I)`. The same commit writes `WK5(IT)=PREM2*MCFV(IT)` for the summary a few lines below. econ/echarv.f describes the argument as the "volume of passed tree".
+- Best argument for the present code: `I` and `IT` are equal when the trees are cut in the order of the tree list. No cutting method guarantees this, and the other three values of the same call are those of `IT`.
+- Run: 228 runs in the 22 US variants with a thinning from below and a price per 100 cubic feet (test/fixtures/tiered, `*_econ`). ECON's volume must be the removed volume of the summary (sawlog volume in CS, LS, NE and SN). It is in 8 of 119 removals without the correction and in all 119 with it. Revenue
+  changes in all 112 runs that have any. In 13 the right revenue is 0, because the cut trees have no merchantable volume; in 98 of the other 99 that of FVS is too high, with a median of about 6 times the right amount. A thinning from below takes small trees, which FVS prices with the volumes of larger
+  ones; in other cuts the error can go the other way.
+- The only correction that agrees with the rest of the call is `IT`.
+
+FVSjl had the same fault until 0.4.3. Correction for FVS: [cuts_econ_cubic_volume.patch](patches/cuts_econ_cubic_volume.patch).
 
 ## Patches without a section of their own
 
