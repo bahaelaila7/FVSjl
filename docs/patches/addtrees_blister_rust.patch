@@ -1,0 +1,11 @@
+--- a/base/apisubs.f
++++ b/base/apisubs.f
+@@ -940,6 +940,8 @@
+         iestat(itrn)=0
+         ptbalt(itrn)=0.
+         idtree(itrn)=10000000+icyc*10000+itrn
++c       enter the tree (5 years old, as below) into the blister rust model, as ESTAB does.
++        call brestb(5.0,5,isp(itrn))
+         call misputz(itrn,0)
+ c       
+         abirth(itrn)=5

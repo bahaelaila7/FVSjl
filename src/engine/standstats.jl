@@ -190,6 +190,18 @@ function stand_tprob(s::StandState)
 end
 "TPROB, BA, RELDEN, RMSQD, AVH and DR016 of the last DENSE, if the trees have changed since: by a caller of the API, or by the compression of RDMN1 (rd/rdmn1.f). Else nothing."
 last_dense(s::StandState) = (x = s.control.ev_x; x.api_dense === nothing ? x.rd_dense : x.api_dense)
+
+"""
+    swap_dense_trees!(s)
+
+The establishment works with the densities of the DENSE ahead of stop point 6 (gradd.f:192, :210, :229). When the caller of the API has changed the trees at that stop
+point, this puts the tree list of that DENSE in the place of the present one; a second call puts the present one back.
+"""
+function swap_dense_trees!(s::StandState)
+    x = s.control.ev_x; x.api_trees === nothing && return
+    s.trees, x.api_trees = x.api_trees, s.trees
+    return
+end
 "OLDTPA (grincr.f:291): the TPROB that the last DENSE left."
 stand_oldtpa(s::StandState)::Float32 = (x = last_dense(s)) isa NamedTuple ? x.tprob : stand_tprob(s)
 

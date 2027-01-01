@@ -2832,6 +2832,8 @@ numbers that belong to something else. IE stand 177571935020004, `THINPRSC 2 1.0
   the top height is 82 instead of 85 feet, with 17,368 instead of 18,119 board feet per acre. Live herbs and shrubs of the fuel reports are 0.01 and 0.03 instead of 0.00 and 1.12 tons per acre (snt01, 2008).
 - **SVS without FFE.** SVSNAGE calls FMSFALL, FMSNGHT and FMSNGDK for the snags (base/svsnage.f:185-399). Their parameters and NYRS are stored only when FFE is active (pg/putstd.f:868), so they are 0
   after a restart: SIGFPE at fmsfall.f:138 in some stands of CS, EM, IE, OC, SO and WS; in others the snags are soft at once, lose no height and do not fall.
+- **The species with the most basal area in ON.** IBASP (VARCOM.F77) is not stored, so that it is 0 after a restart. MORTS takes this for a change of the main species (canada/on/morts.f:288-292) and computes the line of the density mortality anew from the stand of the restart. MEASURED FVSon, stand
+  156717294010661, stopped at point 1 in 2014: 4,005 instead of 3,943 trees per hectare in 2024, 3,704 instead of 3,649 in 2044 (2027-01-01).
 - **CHEAPO and CALBSTAT.** LECON is stored (pg/putstd.f:388), but not the unit JOSUME, nor JOCALB: the restarted run writes the CHEAPO records to unit 13 whatever the card said, and the calibration
   statistics to none.
 - The files of OPEN cards are not opened again, and an ECHOSUM file that a stand without a stop has written is replaced by the restarted run.
@@ -3637,6 +3639,50 @@ Correction: the call of ESTAB at the end of the block. Without root disease in t
 
 **Divergence from stock FVS:** trees added with `fvsAddTrees` to a stand with root disease. FVSjl never had the fault. Correction for FVS: [addtrees_root_disease.patch](patches/addtrees_root_disease.patch).
 
+## base/apisubs.f:868 — trees added by a caller are unknown to the blister rust model (programs linked with the blister rust model; 2027-01-01, repaired in 0.4.4)
+
+ESTAB enters every tree that it makes into the blister rust model: `CALL BRESTB (TIME,5,I)` (estb/estab.f:1265, :1355, :1445, strp/estab.f:661 and the copies of AK, LS, BC and metric). `fvsAddTrees` does not. For a new white pine the stock type, the age, the ground diameter and
+the height of the crown base are then what the place of the record holds: 0 in a new place, or the values and cankers of a tree that was deleted from it. The model uses the stock type 0 as an index of RESIST and DFACT, which begin at 1, so that the resistance comes from other variables.
+
+Evidence that this is not intended: BRESTB "sets the Blister Rust variables for new trees that are added by the FVS REGENeration system" (wpbr/brestb.f:7); `fvsAddTrees` is the block of ESTAB, field by field, with its call for dwarf mistletoe; BRCOM.F77 declares four stock types
+(`RESIST(NBRSP,4)`, `DFACT(NBRSP,4)`), and BRSETP gives a tree without a stock type the value 5, which BRSTYP replaces by one of the four.
+Could a caller be expected to set the values? No: the interface has no access to them. The age is the one that `fvsAddTrees` itself gives the tree (`abirth(itrn)=5`).
+
+Measured in IE with BRUST (test/fixtures/api_stops, IE-rustb), 12 trees added in the second cycle: in 2045 the stand has 39,264 board feet, corrected 39,031.
+
+Correction: the call of ESTAB before that of MISPUTZ. Without hosts or without the model it returns at once.
+
+**Divergence from stock FVS:** trees added with `fvsAddTrees` to a stand with blister rust. Correction for FVS: [addtrees_blister_rust.patch](patches/addtrees_blister_rust.patch).
+
+## wpbr/brtreg.f:293 — a tree that a caller makes a host of blister rust has no stock type (programs linked with the blister rust model; 2027-01-01, repaired in 0.4.4)
+
+`fvsTreeAttr("species","set")` can turn a tree of another species into a white pine. BRSETP gives every host of the inventory its stock type, age, ground diameter and crown base, but it runs once, before the first cycle. The new host keeps the 0 of BRINIT, and BRTREG, BRECAN and BRCGRO read
+`RESIST(I4,0)` and `DFACT(I3,0)`, outside the arrays.
+
+Evidence that this is not intended: the arrays have the stock types 1 to 4 (BRCOM.F77); the two places that meet a tree without a stock type give it 5, "to be treated as planted trees during the assignment of stock types" (wpbr/brsetp.f:79-82, wpbr/brcank.f:129).
+Could the 0 mean "no rust"? No: the tree is infected like all others, only with a resistance that is the value of another variable (RATINV).
+
+Measured in IE with BRUST, every third tree set to white pine at stop point 2 (IE-rust): one tree of 511 has a crown ratio of 26, corrected 33, and the stand 40,577 board feet in 2045, corrected 40,576.
+
+Correction: BRTREG gives a host without a stock type the values of BRSETP. A tree that was a host before keeps its own.
+
+**Divergence from stock FVS:** a caller that changes trees to hosts of blister rust. FVSjl never had the fault. Correction for FVS: [wpbr_changed_species.patch](patches/wpbr_changed_species.patch).
+
+## base/apisubs.f:176 — after a caller changed species, the trees stay in the order of the old ones (all variants; 2027-01-01, repaired in 0.4.4)
+
+Much of FVS goes through the trees by species: ISCT holds the first and the last place of each species in IND1, and SPESRT makes both. `fvsTreeAttr("species","set")` changes ISP only. Until the next SPESRT (new trees, records removed by a cut, the compression of the list) the diameter growth and
+the crowns of a tree are those of its old species (the loops over ISCT in DGF and CROWN), while VOLS, which reads ISP, gives it the volume of the new one. MORTS of SO uses both in one routine (so/morts.f:195-202 and :560).
+
+Evidence that this is not intended: "IND1 is divided into sectors such that each sector contains indices to the input order of all the records of a given species" (ARRAYS.F77:140-143), which is no longer true after the change; every other routine that changes the list makes the order again (COMCUP, ESNUTR,
+ESGENT, ESCPRS, CRATET, RDMN1, RDRDEL), and so does `fvsAddTrees` in the same file, "to reestablish the species order sort" (base/apisubs.f:960).
+Could the change be meant for reports only? No: the volumes, and with them the cutting of trees by volume, take the new species, and after the next new tree or compression the growth does as well. A tree cannot have two species.
+
+Measured in SO (the stand of SO-s6 of test/fixtures/api_stops), every second tree set to ponderosa pine at stop point 2 of 2002: in 2042 the stand has 591 trees per acre and 3,568 cubic feet, corrected 579 and 3,539; the accretion is different from the first cycle on.
+
+Correction: SPESRT after the change, as in `fvsAddTrees`.
+
+**Divergence from stock FVS:** callers that change the species of trees. Correction for FVS: [treeattr_species_sort.patch](patches/treeattr_species_sort.patch).
+
 ## strp/esuckr.f:326 and 14 copies — stump sprouts have the root disease of an earlier tree, or none in the disease centers (variants with the root disease model; 2026-12-31, repaired in 0.4.4)
 
 The same fault as in the section before, and here in ordinary runs. ESUCKR makes the stump and root sprouts after a cut or a fire as full tree records. It has the call for dwarf mistletoe (`MISPUTZ`) that ESTAB has, but not the one for root disease, `RDESTB`: strp/esuckr.f,
@@ -3686,6 +3732,9 @@ Why there is no correction: the result is certainly wrong, but FVS has two rules
 So the last condition of a proven error, only one plausible correction, is not met. Upstream draft fvs-162 asks the FVS team which one is meant (not posted).
 
 **What to do in a run:** keep the height multiplier of SPROUT and the length of the cycles so that sprouts stay below about three quarters of the height their species can reach; `FVS_TreeList` shows their heights and diameters.
+
+REGENT, the growth of small trees, turns the same curve around without an upper limit in 22 variants (all but BC and KT; `DK=(BX/(ALOG(HK-4.5)-AX))-1.0`, for instance ie/regent.f:906 and :911; CR and UT take at least 0.1 inch). There the height is that of a tree below the size limit of the model, so that only species with a low
+maximum can come near the end of the curve. It is the same question, and FVSjl does what FVS does.
 
 ## fire/cr/fmcrow.f:106 — CR: after a Black Hills stand, ponderosa pine of every later stand has the crowns of the Black Hills (2026-12-31, repaired in 0.4.4)
 
@@ -4276,6 +4325,38 @@ PN 4 of 141, OP 2 of 146, AK 0 of 147). The final volume changes by 0 to 0.2 per
 
 **Divergence from stock FVS:** FVSjl has the corrected results since 0.4.4; the third column says where. Tests: test_whole_runs.jl, test_tt_pp_height.jl, test_bc_dmtune.jl, test_insects_repaired.jl, test_tiered.jl.
 
+## base/fvs.f:207 and :369 — MXDENMLT and CRNMULT with PARMS( ) take the variables of the stand as 0 in the first cycle (all variants; 2027-01-01, not patched, kept right in FVSjl)
+
+`MXDENMLT 1993 PARMS(0.1+BBA/400)` in the first cycle: FVS computes 0.1000, as if the stand had no basal area. CRATET (fvs.f:207) fetches both cards: MXDENMLT in SDICAL (CLMAXDEN), CRNMULT in CROWN when a tree has no crown ratio. OPGET evaluates the expression there, but FVS fills the variables
+of the Event Monitor only afterwards, with `CALL EVTSTV(-1)` (fvs.f:369, "initialize type 1 event monitor variables"). Until then they hold the 0 of the start of the program. Only YEAR, AGE and CYCLE are set earlier (fvs.f:189-191).
+
+Evidence that the 0 is not intended:
+
+1. The variables are described as "set in phase 1 and always known" (vbase/evtstv.f:69 and :249).
+2. Other cards with the same expression get the stand in the same cycle: `SETSITE 1993 PARMS(0,100+BBA,0,0,0,0)` is done with 268.73, the basal area of the inventory, because GRINCR fetches it after EVTSTV(-1).
+3. From the second cycle on MXDENMLT and CRNMULT themselves get a value of the stand.
+4. FVS reports nothing: the activity summary shows the card as done, with 0.1000.
+
+Could the 0 be right because the densities are not computed when the card is read? That explains the place of the call, not the card: it means the stand, and FVS knows the basal area of the inventory before the first cycle begins.
+
+Measured in IE: MXDENMLT 0.1000, in FVSjl 0.5218 (basal area 168.7); `CRNMULT 1993 PARMS(0,0.5+BBA/400,0,999,0)` 0.5000, in FVSjl 0.9218.
+
+There is no small patch: EVTSTV needs the volumes, which VOLS makes only after CRATET, and it calls RDCLS2, an entry of SDICAL, the routine that fetches MXDENMLT at that moment.
+
+**Divergence from stock FVS:** MXDENMLT and CRNMULT in the first cycle with an expression that contains a variable of the stand. FVSjl takes the value of the inventory.
+
+## volume/NVEL/r9clark.f:1516 — the board feet of a log of more than 120 inches are read behind the Scribner table (SN, NE, CS, LS; 2027-01-01, repaired in 0.4.4)
+
+R9BDFT takes the factor of a log from `scrbnr(int(dib))`. The table has 120 entries (r9clark.f:1467), and nothing limits the diameter. A wider log gets whatever stands behind the table in memory.
+
+Evidence that this is not intended: SCRIB, the Scribner table of the same library for all other equations, has `if(DIA .GT. 120) DIA = 120` (volume/NVEL/scrib.f:148). Could the larger number be right, because a wider log has more board feet? No: it does not come from the diameter at all.
+
+Measured with a tree of 250 inches: in SN 21,414 board feet, corrected 9,416; in NE, CS and LS FVS stops. The inventory has no such tree. They come from data errors and from sprouts close to the end of their height curve (strp/esuckr.f:303).
+
+Correction: the limit of SCRIB.
+
+**Divergence from stock FVS:** board feet of trees whose logs are wider than 120 inches. FVSjl never had the fault. Correction for FVS: [nvel_r9bdft_wide_logs.patch](patches/nvel_r9bdft_wide_logs.patch). The reference programs for the tests do not contain it, because no test has such a tree.
+
 ## Questions to the developers of FVS (2027-01-01)
 
 Here the source does not decide what is meant. FVSjl gives the result of FVS.
@@ -4286,4 +4367,5 @@ Here the source does not decide what is meant. FVSjl gives the result of FVS.
 | wpbr/brcmpr.f:172 | ITCAN of a compressed record is a sum weighted with the trees per acre, divided by the number of records. Should it be divided by the trees per acre, or not be weighted? |
 | fvsvol.f OCFVOL, twigcf.f (CS, LS, NE) | The fire model calls the volume routine without a tree, and IMC(0) decides on the class. Which class is meant? |
 | strp/esuckr.f:303, estb/esuckr.f:307 and the metric copies | The diameter of a tall sprout is the inverse of the height curve, which has a pole: 145.8 inches just below it, 0.1 above. Which upper limit is meant? |
+| base/apisubs.f:1183 (`fvsAddActivity`) | When a caller gives fewer values than the activity has, the routine that reads them keeps for the others what it read last (`MORTMULT` with two of four values: ca/morts.f:146-152). Should the call be refused, or the values of blank fields be taken? FVSjl takes 0. |
 | metric/vbase/initre.f:1290 (THINHT), options 112 and 129 | The height limits of THINHT are converted from centimetres to inches, and the residual SDI of THINSDI and THINPT is not converted. In which units are they given? |

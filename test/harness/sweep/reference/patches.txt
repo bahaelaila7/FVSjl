@@ -181,3 +181,6 @@ nvel_r8vol2_height_argument
 misin_dmbca_schedule
 initre_crnmult_blank
 rdarea_loops_end_at_grid
+addtrees_blister_rust
+wpbr_changed_species
+treeattr_species_sort

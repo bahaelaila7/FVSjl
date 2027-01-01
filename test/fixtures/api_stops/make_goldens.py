@@ -5,7 +5,8 @@
 
 For each <case>.key (<VARIANT>-<name>), with <case>.txt (the calls; build/library/api_driver.py says what they mean), <case>.kcp and <case>.tre where
 the keywords name them, and the stands of stands.db.gz: writes <case>.gold.gz, what the calls returned and what the run wrote, as ../api/make_goldens.py
-shortens it, with every table. The libraries are the repaired reference (test/harness/sweep/reference), built as FVS<v>.so."""
+shortens it, with every table. The libraries are the repaired reference (test/harness/sweep/reference), built as FVS<v>.so; FVSie_rust.so has the
+blister rust model as well (the sources of reference/insects.sh)."""
 
 import gzip
 import importlib.util
@@ -33,7 +34,7 @@ def main():
                 if (HERE / (c + suffix)).exists():
                     shutil.copy(HERE / (c + suffix), Path(d, name))
             Path(d, "stands.db").write_bytes(gzip.decompress((HERE / "stands.db.gz").read_bytes()))
-            sh = f"ulimit -c 0; ulimit -f 400000; exec timeout 900 {sys.executable} {api.DRIVER} {libs}/FVS{c.split('-')[0].lower()}.so script.txt"
+            sh = f"ulimit -c 0; ulimit -f 400000; exec timeout 900 {sys.executable} {api.DRIVER} {libs}/FVS{c.split('-')[0].lower()}{'_rust' if '-rust' in c else ''}.so script.txt"
             r = subprocess.run(["bash", "-c", sh], cwd=d, stdout=open(f"{d}/trace", "wb"), stderr=subprocess.PIPE)
             trace = Path(d, "trace").read_text("latin-1").splitlines()
             k = next((i for i, x in enumerate(trace) if "VARIANT -- RV" in x), len(trace))       # the summary that FVS writes on the screen

@@ -45,6 +45,8 @@ function putstd_fvs!(ses, code::Int, year::Int)
     for (f, name) in _RST_LOST
         getfield(K.s, f) === nothing || println(" The restart file of FVS has no place for the ", name, " model: a run that goes on from it is without that model.")
     end
+    c = K.s.control
+    c.lsprut && any(!=(_NO_STUMP), c.cut_log) && println(" The restart file of FVS has no place for cut stumps: in a run that goes on from it those of this cycle do not sprout.")
     _flush_out!(ses)
     write_common(io, common_of(K, code, n)); flush(io); _put_scratch(K, K.base, n)
     ses.fvsfile.nrpts = n + length(get(_mrep(K.s).e, :gen, ()))

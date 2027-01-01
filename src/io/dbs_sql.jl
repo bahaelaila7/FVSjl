@@ -57,7 +57,7 @@ function dbsprssql(s::StandState, orig::AbstractString, lsched::Bool; ctx = noth
                 newstr *= " " * (irc != 0 ? "NULL" : Float32(unsafe_trunc(Int32, rv)) != rv ? _fortran_e7(Float64(rv)) : string(unsafe_trunc(Int32, rv)))
                 kode = 1
             else
-                newstr *= rstrip(tok)
+                newstr *= t                                          # in capitals, as FVS reports the command it can not substitute
             end
         end
         origstr = rstrip(newstr) * rstrip(str)
