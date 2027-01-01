@@ -2144,6 +2144,30 @@ table (data/centralrockies/nvb/ecoprov.csv) holds what the search finds. **Diver
 
 **Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: down wood from the crowns of the inventory snags and of the trees cut in the first cycle (SO). Correction for FVS: [so_first_cycle_decayx.patch](patches/so_first_cycle_decayx.patch).
 
+## fire/base/fmin.f: SNAGFALL, SNAGDCAY and SNAGPBN with a blank field in SO (2027-01-01, repaired in 0.4.4)
+
+In SO the defaults of the snag values depend on the forest. so/fmvinit.f:227-229 and 240-241 therefore set ALLDWN, DECAYX, FALLX, PBSOFT and PBSMAL to -1, "an unset state", and FMCBA gives each value that is
+still below 0 its default in the first cycle (so/fmcba.f:898-994). The cards change the mark: after the test for a blank field, fmin.f applies the limits to the stored value in any case. A blank field leaves 0.001 in FALLX
+(fmin.f:472, 481) and 0 in ALLDWN (:475, :483), DECAYX (:638, :643), PBSOFT (:1236) and PBSMAL (:1238). FMCBA takes these for values of the user.
+
+| Card (SO) | Blank field | FVS uses | Default of the forest |
+|---|---|---|---|
+| `SNAGFALL`, species and age | rate | 0.001: these snags hardly fall | 0.687 to 1.235 (California), 1 (Oregon) |
+| `SNAGFALL`, species and rate | age | 0: the last 5 percent of the large snags fall at once | 100 or 150 years (California; the forests of Oregon do not use the age) |
+| `SNAGDCAY`, species only | rate | 0 | 999 (California: snags stay hard), 1 (Oregon) |
+| `SNAGPBN`, for example the years only | proportions | 0: no faster fall after a fire | 1.0 and 0.9 (California), 0 (Oregon) |
+
+- Evidence: 1. The comment in so/fmvinit.f:221-224 and 236-237, and the tests `.LT. 0.0` in FMCBA for every one of these values. 2. The blank test in fmin.f itself: a blank field is meant to change nothing. 3. In the other variants the
+  values are set before the cards are read, and there a blank field keeps the default. 4. `SNAGBRK` leaves the mark of its values alone, and FMCBA completes them.
+- Best argument for the present code: the limits keep out values that make no sense. They still do so for values that are given.
+- Runs, FVS and corrected FVS: `SNAGFALL` for ponderosa pine with an age of 60 years only (Oregon), standing dead carbon in 2047 3.73 and 2.74, the second as without the card. `SNAGFALL` with a rate of 1.5 for all species (California), 0.11 and
+  0.13. `SNAGPBN` with the years only (California, fire in 2011), snags per acre after the fire 123 and 10, standing dead carbon 2.60 and 2.15, the second as without the card.
+
+The report prints the value of the card, as before 0.001 or 0 for a blank field; the default follows in the first cycle.
+
+**Divergence from stock FVS:** FVSjl has the corrected result; for `SNAGPBN` since 0.4.4, for `SNAGFALL` and `SNAGDCAY` in earlier versions too. Changed: snags, down wood, fuels and carbon in SO with one of these cards and a blank field. Test: sweep_trial F-SO-FMIN. Correction for FVS:
+[fmin_so_snag_cards_blank_fields.patch](patches/fmin_so_snag_cards_blank_fields.patch).
+
 ## base/sstage.f with one tree record: the class before the cuts uses last cycle's SDI (2026-12-27, repaired in 0.4.4)
 
 For a stand with a single tree record the test on stand density reads SDIAC (sstage.f:252). GRINCR computes SDIAC after CUTS, so the row
@@ -2997,6 +3021,28 @@ DBH class INT(-1/2 + 1) = 0, and FMSSEE writes MAXHT, MINHT and DSPDBH outside t
 
 **Divergence from stock FVS:** none for a missing height (test_all_species: \*_snag). A card without a diameter adds no snag in FVSjl either, and nothing is overwritten. Upstream draft: fvs-101.
 
+## fire/base/fmsadd.f — the height of a snag record is that of the last dead tree read, not the mean (every variant; FIXED 2027-01-01)
+
+The dead trees of the inventory become snag records, one for each species, 2-inch diameter class and height class. The purpose line of FMSADD says "AVERAGING THE APPROPRIATE SNAGS INTO ONE RECORD", and
+the diameter (DBHS), the height at death (HTDEAD) and the density (DEND) of a record are means or sums over its trees. The height now (HTIH, HTIS; for a tree with a broken top the height of the break,
+ITRUNC) is not: lines 345-353 set it anew for each tree, so that the last tree of the loop decides for all (MAXTRE downwards: the first dead tree of the data).
+
+- **The result depends on the order of the trees.** 21 stands of the main trial, run twice by the official program, the second time with the dead trees in the reverse order: other fire tables in all 21 (down wood of a class
+  34 or 228 cubic feet per acre in OP). With the correction 17 of the 21 are equal; in the other 4 the growth of the live trees changes, because their sums are rounded in another order.
+- **A snag can be taller than it was when it died.** BC, stand 720628336290487: two lodgepole pines, 46 ft high and broken at 45 ft, 33 ft high and broken at 31 ft. The record: 39.5 ft at death, 45 ft now (the mean: 38 ft). The volume of the part above the top is a power of a negative number, and FVSbc
+  stops with SIGFPE (canada/bc/log.f, VLM). FVSjl stopped as well (InexactError in the fuel report).
+- **It is common.** 675 of the 2,986 main trial cases with the fire model have a class with two or more dead trees of which one has a broken top. In 65 of them with the carbon report, the carbon in standing dead trees of the first
+  year changes by more than 1 percent in 38 and by more than 10 percent in 16, up (23) and down (15).
+
+The best argument for the line as it is: "set actual height here", one height for a record that holds one. But the same record has one diameter and one height at death, and they are means; and no height of a single tree can stand for
+a record whose height at death is a mean. The official guide of the extension could not be read for this (the site refuses automated downloads).
+
+**Correction:** HTIH and HTIS are density-weighted means like HTDEAD, over the height of the break of a broken tree and the height at death of any other. Classes of one tree, and classes without a broken top, do not change.
+Patch: docs/patches/fmsadd_broken_top_mean_height.patch.
+
+**Divergence from stock FVS:** the fire, fuel, snag and carbon tables of such stands, and what follows from them (fire mortality, salvage). FVSjl has the corrected result (src/engine/fire/snag.jl, `fmsadd_bin!`; test_snag.jl).
+Upstream draft: fvs-163.
+
 ## base/genrpt.f — the reports of a stopped run appear in the next one (every variant; 2026-12-28, not patched)
 
 GENRPT collects the reports in `<keyword file>_genrpt.txt`, opens it with position="append" and deletes it at the end of the run. After a run that stopped, the file stays, and the next run in that folder
@@ -3610,6 +3656,32 @@ Correction: `CALL RDESTB (ITRN,PROB(ITRN))` before `CALL MISPUTZ`, as in ESTAB. 
 
 **Divergence from stock FVS:** runs with root disease in which stumps sprout after a cut or a fire. FVSjl up to 0.4.3 did what FVS does. Correction for FVS: [esuckr_root_disease.patch](patches/esuckr_root_disease.patch).
 
+## strp/esuckr.f:303, estb/esuckr.f:307, metric/strp/esuckr.f:290 — sprouts close to the maximum of their height curve have impossible diameters (all variants; 2027-01-01, not patched, needs a decision upstream)
+
+ESUCKR gives a sprout its height by age, times the height multiplier of the SPROUT card, and turns the height curve of the species around to get the diameter: `DBH=(BX/(ALOG(HT-4.5)-AX))-1.0`, at least 0.1. The curve ends at
+`4.5+EXP(AX)`. Close below this height the diameter grows without limit; above it the result is negative and becomes 0.1 inch.
+
+Measured in FVS, and the same trees in FVSjl (LS, flowering dogwood with a maximum of 46.2 ft, all trees cut in 2007, a cycle of 20 years):
+
+| Height multiplier of SPROUT | Height, ft | DBH, in | Trees per acre of the stand ten years later |
+|---|---|---|---|
+| 1.0 | 23.4 | 2.5 | 1154 |
+| 1.8 | 42.1 | 26.3 | 200 |
+| 1.9 | 44.5 | 65.9 | 7 |
+| 1.97 | 46.1 | 2079.1 | 0 |
+| 2.0 | 46.8 | 0.1 | 389 |
+
+FVS leaves trees above 999 inches out of the stand density index but not out of basal area and mean diameter; FVSjl counts them in all three. This is the only difference, and only such sprouts reach it.
+
+Not met in ordinary runs: among 4,291 runs of the 24 variants on FIA stands with random plans, 702 have sprouts, and the highest sprout reaches 62 percent of the maximum, where the curve is still reasonable. It takes a height multiplier, long cycles or a
+very high site index, mostly with small species (maximum 29 ft for junipers, 46 to 61 ft for some small hardwoods).
+
+Why there is no correction: the result is certainly wrong, but FVS has two rules for the end of the curve, and they disagree. The Ontario copy of ESUCKR, which is not compiled, limits the height to about 90 percent of the maximum (canada/on/htont.f:216,
+"to prevent negative diameter prediction"); the small-tree model takes 0.2 inch for a foot of height when the curve gives a negative diameter (sn/regent.f:345). For a dogwood of 46 ft that is 28 or 8 inches. The height itself could be limited as well.
+So the last condition of a proven error, only one plausible correction, is not met. Upstream draft fvs-162 asks the FVS team which one is meant (not posted).
+
+**What to do in a run:** keep the height multiplier of SPROUT and the length of the cycles so that sprouts stay below about three quarters of the height their species can reach; `FVS_TreeList` shows their heights and diameters.
+
 ## fire/cr/fmcrow.f:106 — CR: after a Black Hills stand, ponderosa pine of every later stand has the crowns of the Black Hills (2026-12-31, repaired in 0.4.4)
 
 FMCROW computes the crown fuels of a tree with the equations of its crown group, `ISPMAP(ISP(I))`. In the forests 203 (Black Hills) and 207 (Nebraska) ponderosa pine has a group of its own: `IF ((KODFOR .EQ. 203) .OR. (KODFOR .EQ. 207)) ISPMAP(13) = 25`.
@@ -3927,6 +3999,37 @@ that of tree `I`: `CFVOLI = SCFV(I)` in CS, LS, NE and SN, `MCFV(I)` in the othe
 - The only correction that agrees with the rest of the call is `IT`.
 
 FVSjl had the same fault until 0.4.3. Correction for FVS: [cuts_econ_cubic_volume.patch](patches/cuts_econ_cubic_volume.patch).
+
+## base/opnewc.f — the values that a PARMS( ) list leaves out (all variants; 2027-01-01, repaired in 0.4.4)
+
+**Runs with a `PARMS( )` list that has fewer values than the card has fields give other results from 0.4.4 on, in FVSjl and in comparison with FVS.**
+
+A field of a plain card that is left blank has a default. `PARMS( )` takes the place of fields 2 to 7, and its list can end before the last of them. `OPNEWC` stores the values of the list only. `OPGET` (base/opfind.f) gives the program that carries out the activity these values and their number. Most of these programs
+do not look at the number and read the rest of their array as well: 0, or what an earlier activity has left there. FVSjl took 0.
+
+| Example | Missing values | What they were | What a blank field means |
+|---|---|---|---|
+| `SIMFIRE 2026 PARMS(10, 1, 25)` | 4 to 6 | no mortality, 0 percent of the stand, season 0 | mortality of the model, 100 percent, season 1 |
+| `PLANT 2026 PARMS(13, 300)` | 3 to 6 | survival 0 percent: the 300 trees are not there | survival 100 percent |
+| `THINBBA 2026 PARMS(70)` | 2 to 6 | efficiency 0: nothing is cut | efficiency 1, all trees |
+| `MORTMULT 2026 PARMS(0, 1.5)` | 3 and 4 | diameters 0 to 0: no tree | all diameters |
+
+- Independent evidence: 1. The Event Monitor manual (Crookston 1990, INT-GTR-275, page 6), rule 4: "Supply all of the parameters used by the activity keyword. When the PARMS feature is not used, default values are supplied when a keyword field is left blank." Its example 3 calls a full list and a card with blank fields
+  equivalent. 2. The readers of the 70 cards that accept `PARMS( )` have a default for every field that may be blank. 3. FVS's own test tests/FVSbc/StandStructure.key has `PLANT 0 PARMS(3,400,90)`, three values of six.
+- Best argument for the present code: the manual asks for all values, so that a short list is a fault of the key file. FVS accepts it without a message, however, and the result then depends on which activities came before. No reader of a result can see that.
+- Run: a stand of SO with a fire in 2026 has 82 trees per acre after it with the plain card, 82 with the full list and 119 with the short list, the same number as with a list that ends in zeros. Corrected, it has 82 in all three. The other three examples, in a stand of SN: the card and the full list agree, the short
+  list does nothing, and corrected it does what the card does.
+- Another correction would be to refuse a short list. It would stop the activity in key files that run today; the default is what the card itself says.
+
+The correction completes the list in `OPNEWC`, before the expression is compiled, with the defaults that the card has in the variant, and the report names the fields:
+
+    FIELDS  5 TO  7 HAVE NO VALUE AND ARE TAKEN AS BLANK.
+
+A list without a value that the card needs, for example the number of trees of `PLANT`, is refused: the report says how many values are needed, and the activity is not done. Three rules follow the cards: the efficiency is that of the last `CUTEFF`; the sixth moisture is also the seventh;
+the defaults of `PILEBURN` depend on the type of burn. In BC and ON the values have the units of the card. The number of values keeps its meaning where the program uses it (the second value of `THINPRSC`, the fourth of `FLAMEADJ`, the weights of `FUELMODL`). As before, no limits are applied to the values that are given (rule 3 of the manual).
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. All fields of a card have their default in one table (src/engine/card_defaults.jl), which the card, its text in the report and the list share. Test: test/integration/test_short_parms_lists.jl. Correction for FVS:
+[opnewc_short_parms_lists.patch](patches/opnewc_short_parms_lists.patch).
 
 ## metric/base/evldx.f — Event Monitor values of BC and ON in another unit than their name says (2027-01-01, repaired in 0.4.5)
 

@@ -40,9 +40,19 @@ const WS_FOR_RESERV = Dict{Int,Int}(
 const WS_GRINIT_IFOR = 6          # ws/grinit.f IFOR=6 (517 Tahoe): the value FORKOD keeps when no code matches
 const WS_GRINIT_TLAT = 39f0       # ws/grinit.f TLAT=39.
 
-"""ws/forkod.f — KODFOR → IFOR, IGL, TLAT and KODFOR=JFOR(IFOR).
+# ws/forkod.f:95-123, at each FORKOD of the run: a code with a district sets TLAT, so a later LATITUDE of the stand table (dbsstandin.f:578) or LOCATE
+# card replaces it. The stand table calls FORKOD with region, forest and district, and then with LOCATION; a code of 3 digits leaves TLAT alone.
+function ws_forkod_tlat!(p)
+    f, d = divrem(Int(p.user_forest_code), 100)
+    f == 503 ? (p.latitude = d == 53 ? 39f0 : 38f0) : f == 511 ? (p.latitude = d <= 52 ? 40f0 : 39f0) :
+        f == 513 ? (p.latitude = d <= 52 ? 36f0 : 35f0) : f == 515 ? (p.latitude = d == 54 ? 36f0 : 37f0) :
+        f == 516 ? (p.latitude = d == 54 ? 37f0 : 38f0) : f == 517 ? (p.latitude = 39f0) : nothing
+    return
+end
+
+"""ws/forkod.f — KODFOR → IFOR, IGL and KODFOR=JFOR(IFOR); TLAT: `ws_forkod_tlat!`.
  * 5-digit location codes (≥40000): KFOR1=KODFOR/100, KDIS=KODFOR−KFOR1·100. For the listed forests IFOR is the
-   FIRST nearest JFOR (MINLOC) and 503/511/513/515/516/517 set TLAT from the district; any other KFOR1 is
+   FIRST nearest JFOR (MINLOC); any other KFOR1 is
    "not found" (ERRGRO 3, IFOR unchanged).
  * 31 reservation pseudo-codes map to a fixed IFOR.
  * Anything else must match JFOR exactly; not found ⇒ IFOR stays at grinit's 6 (517) and TLAT at grinit's 39.
@@ -55,20 +65,12 @@ function ws_forkod!(p)
     ifor = WS_GRINIT_IFOR; found = false
     if kodfor >= 40000
         kfor1 = trunc(Int, Float32(kodfor) / 100f0)       # INT(REAL(KODFOR)/100.0)
-        kdis = kodfor - kfor1 * 100
         if kfor1 in (501, 502, 504, 507, 512, 519, 417, 503, 511, 513, 515, 516, 517)
             best = typemax(Int)
             for (k, f) in enumerate(WS_JFOR)               # MINLOC: first index of the minimum
                 dd = abs(f - kfor1); dd < best && (best = dd; ifor = k)
             end
             found = true
-            if     kfor1 == 503; p.latitude = kdis == 53 ? 39f0 : 38f0
-            elseif kfor1 == 511; p.latitude = kdis <= 52 ? 40f0 : 39f0
-            elseif kfor1 == 513; p.latitude = kdis <= 52 ? 36f0 : 35f0
-            elseif kfor1 == 515; p.latitude = kdis == 54 ? 36f0 : 37f0
-            elseif kfor1 == 516; p.latitude = kdis == 54 ? 37f0 : 38f0
-            elseif kfor1 == 517; p.latitude = 39f0
-            end
         end
     elseif haskey(WS_FOR_RESERV, kodfor)
         ifor = WS_FOR_RESERV[kodfor]; found = true

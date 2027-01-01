@@ -93,7 +93,7 @@ END
 - `date`(1) — activation date (year or cycle).
 - `species`(2) — SPDECD selector: `0`/blank = all sprouting species, `−N` = SPGROUP group *N*, `> 0` = a single species; must be a sprouting species, otherwise sprouting is disabled.
 - `smult`(3) — sprout-count multiplier applied to the parent; default **1**.
-- `hmult`(4) — sprout-height multiplier; default **1**.
+- `hmult`(4) — sprout-height multiplier; default **1**. Keep sprouts well below the height their species can reach: close to it the height curve ends and their diameters become meaningless, as in FVS.
 - `dbh_lo`(5) — lower parent-stump DBH bound for the override window, inches; default **0**.
 - `dbh_hi`(6) — upper parent-stump DBH bound, inches; default **999**.
 

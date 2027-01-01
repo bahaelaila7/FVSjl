@@ -38,6 +38,7 @@ The FVS Utah variant (VARACD "UT", MAXSP = 24, Region-4) — a western Wykoff-DD
 to `run_keyfile`/`each_stand`. PORT IN PROGRESS (chunk 0 scaffold).
 """
 struct Utah <: AbstractVariant end
+grinit_autlim!(c, ::Utah) = (c.auto_min = 20f0; c.auto_max = 35f0; c)
 
 variant_code(::Utah) = "UT"
 nspecies(::Utah) = 24

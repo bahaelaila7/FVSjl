@@ -513,6 +513,8 @@ END
 - `fallx`(2) — rate-of-fall correction (`FALLX`), clamped `≥ 0.001`.
 - `alldwn`(3) — snag age (yr) by which the last 5 % fall (`ALLDWN`), clamped `≥ 0`.
 
+A blank `fallx` or `alldwn` keeps the default of the species.
+
 **Example:**
 ```text
 FMIN
@@ -605,6 +607,8 @@ END
 - `pb_size`(4) — size threshold (`PBSIZE`), min `0`.
 - `pb_scorch`(5) — scorch threshold (`PBSCOR`), min `0`.
 
+A blank field keeps the default of the variant (in SO, of the forest).
+
 **Example:**
 ```text
 FMIN
@@ -647,7 +651,7 @@ END
 *In 2017 salvages 80 % of hard snags ≥ 10″ and ≤ 3 yr old, leaving 10 % of the removed wood on site.*
 
 #### SALVSP
-**What it does:** Defines a species cut/leave list that scopes which species a co-scheduled FFE `SALVAGE` acts on — a cut-list (salvage only these species) or a leave-list (salvage all *except* these). This mirrors the `LEAVESP`/`SPECPREF` species filtering for live-tree thinning, but for the snag salvage.
+**What it does:** Defines a species cut/leave list that scopes which species a co-scheduled FFE `SALVAGE` acts on — a cut-list (salvage only these species) or a leave-list (salvage all *except* these). This mirrors the `SPLEAVE`/`SPECPREF` species filtering for live-tree thinning, but for the snag salvage.
 
 **Parameters:**
 

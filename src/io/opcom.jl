@@ -316,7 +316,7 @@ op_get(s, i::Integer) = (o = _opcom(s); k = Int(o.iptodo[i]);
 # engine reaches some consumers in another order than FVS within a cycle, so the place of the consumer in FVS's cycle counts first.
 const _OP_OWN = -100                                     # the rank of the activity's code; the places before cycle 1 (fvs.f:207-356) are negative
 const _OP_RANK = Dict{Int,Int32}(
-    120 => 1, 445 => 2, 444 => 6, 33 => 10, 101 => 10, 102 => 10, 2605 => 12, 2609 => 12, 2804 => 15,   # GRINCR … EVMON, ECSTATUS
+    120 => 1, 445 => 2, 444 => 6, 33 => 10, 101 => 10, 102 => 10, 2605 => 12, 2609 => 12,   # GRINCR … EVMON, ECSTATUS
     2501 => 20, 2520 => 20, 200 => 21, 2002 => 22, 199 => 25, 198 => 25, 249 => 26, 250 => 55, 555 => 57, 2208 => 58, 2209 => 58, 2210 => 78, 82 => 60, 91 => 61, 2803 => 62, 2005 => 63,    # CUTS, COMCUP, MPBGO, DFBGO (grincr.f:405-408), DFBWIN (gradd.f:72), DGDRIV
     92 => 64, 2004 => 65, 93 => 66, 96 => 67, 98 => 68, 99 => 69, 94 => 70, 2801 => 71, 97 => 72, 260 => 73,                  # HTGF, REGENT, MORTS, FFERT
     2001 => 80, 2006 => 81, 2003 => 82, 2150 => 83, 2151 => 83, 2153 => 83, 2157 => 83, 2554 => 84, 2521 => 85, 2548 => 85, 2553 => 85, 2523 => 86, 2530 => 87,               # MISTOE, FMMAIN
@@ -328,6 +328,7 @@ const _OP_RANK = Dict{Int,Int32}(
     443 => 130, 2007 => 131, 80 => 132, 204 => 133)                                                                           # FVS after GRADD
 function _op_mark!(o::OpCom, k::Int, idt::Integer, rank::Integer = _OP_OWN)
     o.iseqdn += 1; o.iseq[k] = o.iseqdn; c = Int(o.iact[k, 1])
+    c == 2804 && (rank = o.phase[k] == (o.cyc, 10) ? 49 : o.phase[k] == (o.cyc, 50) ? 71 : 8)    # MXDENMLT: SDICAL ahead of EVMON (grincr.f:243); what an event adds in this cycle waits for the next SDICAL (:332, MORTS)
     o.phase[k] = (o.cyc, rank != _OP_OWN ? Int32(rank) : get(_OP_RANK, c, 200 <= c < 249 ? Int32(23) : Int32(40)))
     o.iact[k, 4] = idt == 0 ? 1 : idt
     return

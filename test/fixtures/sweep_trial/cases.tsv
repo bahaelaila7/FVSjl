@@ -27,7 +27,7 @@ CI-21-33	CI	ref	3,2024
 CI-21-41	CI	live	
 CI-21-75	CI	ref	3,1986
 CI-21-84	CI	live	
-CI-21-87	CI	live	
+CI-21-87	CI	ref	
 CI-21-90	CI	live	
 CI-21-97	CI	live	1,2026
 CR-21-103	CR	ref	
@@ -175,6 +175,12 @@ BC-21-82	BC	ref
 T-EM-STAND.PV_CODE-999	EM	live	
 T-EM-STAND.ELEVFT-1	EM	ref	
 T-AK-STAND.NUM_PLOTS-0	AK	ref	
+F-TT-THINAUTO-blank	TT	ref	
+F-UT-THINAUTO-blank	UT	live	
+F-SN-FMIN.PARMS-short	SN	ref	
+F-IE-CLIMATE.MXDENMLT-parms	IE	live	
+F-SN-THINRDSL-parms	SN	live	
+F-UT-CLIMATE.AUTOESTB-sprouts	UT	live	
 F-TT-THINRDEN-6p	TT	ref	
 F-CS-FMIN.FIRECALC-9p	CS	ref	
 WC-72-7	WC	ins	
@@ -196,6 +202,11 @@ CI-PRUNE-PARMS	CI	ref
 IE-SPROUT-PARMS	IE	ref	
 CI-SETSITE-BAMAX	CI	live	
 F-NC-TREESZCP-2l	NC	ref	
+F-SO-FMIN.SNAGFALL-age	SO	ref	
+F-SO-FMIN.SNAGFALL-rate	SO	ref	
+F-SO-FMIN.SNAGPBN-years	SO	ref	
+F-WS-LOCATION.district-latitude	WS	live	
+F-WS-LOCATION.no-latitude	WS	live	
 T-ON-TREE.SPECIES-empty	ON	ref	
 M-ON-32-4	ON	ref	
 M-ON-32-38	ON	ref	

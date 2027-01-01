@@ -80,6 +80,7 @@ end
 EchoCard(s, rec) = EchoCard(s, rec, _a8(rec.name), rec.values, rec.present, rec.present[1] ? _ifx(rec.values[1]) : Int32(1))
 (c::EchoCard)(label::Int, list...) = ke(c.s, label, list...)
 _dflt(c::EchoCard, k::Int, d) = c.p[k] ? c.a[k] : Float32(d)
+card_prms(c::EchoCard) = card_prms(c.s, c.rec)
 _is(c::EchoCard, k::Int) = Int(_ifx(c.a[k]))
 _kl(c::EchoCard, k::Int) = _kl(c.s, c.rec, k, _is(c, k))
 _new!(c::EchoCard, code::Int, prms) = op_new!(c.s, c.idt, code, prms)
@@ -146,7 +147,7 @@ _ech!("TIMEINT") do c                                                    # opt 2
     i == 0 ? c(1235, c.kw, i2) : c(1215, c.kw, i, i2)
 end
 _fixd!(c, label, code, echo_first) = begin                               # FIXCW, FIXDG, FIXHTG: opts 3, 110, 111
-    a3 = _dflt(c, 3, 1f0); a4 = _dflt(c, 4, 0f0); a5 = _dflt(c, 5, label == 1330 && _met(c) ? 999f0 * 0.3937f0 : _d999(c))
+    _, a3, a4, a5 = card_prms(c)
     c(label, c.kw, c.idt, _kl(c, 2), _is(c, 2), a3, _xcm(c, a4), _xcm(c, a5))
     _new!(c, code, (c.a[2], a3, a4, a5))
 end
@@ -217,24 +218,24 @@ _ech!("ENDFILE") do c                                                    # opt 6
 end
 _ech!(c -> (c.kw == "NODEBUG " && kw_nodebug!(c.s); c(9999, c.kw)), "NODEBUG", "NOTRIPLE")   # opts 51, 53
 _ech!("THINAUTO") do c                                                   # opt 23
-    k = c.s.control; pr = (_dflt(c, 2, k.auto_min), _dflt(c, 3, k.auto_max), _dflt(c, 4, k.cut_eff))
+    pr = card_prms(c)
     _new!(c, 222, pr); c(3310, c.kw, c.idt, pr)
 end
 for (kw, code) in ("THINBTA" => 223, "THINATA" => 224, "THINBBA" => 225, "THINABA" => 226)             # opts 24-27, :4090
     _ech!(kw) do c
-        pr = (c.a[2], _dflt(c, 3, c.s.control.cut_eff), _dflt(c, 4, 0f0), _dflt(c, 5, _d999(c)), _dflt(c, 6, 0f0), _dflt(c, 7, _h999(c)))
+        pr = card_prms(c)
         _new!(c, code, pr)
         c(4095, c.kw, c.idt, code <= 224 ? _xha(c, pr[1]) : _xba(c, pr[1]), pr[2], _xcm(c, pr[3]), _xcm(c, pr[4]), _xm(c, pr[5]), _xm(c, pr[6]))
     end
 end
 _ech!("THINPRSC") do c                                                   # opt 28
-    p1 = _dflt(c, 2, c.s.control.cut_eff)
+    p1 = card_prms(c)[1]
     _new!(c, 227, c.p[3] ? (p1, c.a[3]) : (p1,))
     c(3810, c.kw, c.idt, p1); c.p[3] && c(3820, _ifx(c.a[3]))
 end
 for (kw, code) in ("THINDBH" => 228, "THINHT" => 232)                    # opts 29, 35: :3901
     _ech!(kw) do c
-        a = c.a; a3 = _dflt(c, 3, _d999(c)); a4 = _dflt(c, 4, c.s.control.cut_eff)
+        a = c.a; _, a3, a4 = card_prms(c)
         a7 = (a[7] < 0f0 || a[6] > 0f0) ? 0f0 : a[7]; a6 = max(a[6], 0f0)
         _new!(c, code, (a[2], a3, a4, a[5], a6, a7))
         w = code == 228 ? "DBH=" : "HEIGHT="; x = code == 228 ? _xcm : _xm
@@ -252,7 +253,7 @@ _ech!("STATS") do c                                                      # opt 3
 end
 for (kw, code) in ("TOPKILL" => 111, "HTGSTOP" => 110)                   # opts 37, 38
     _ech!(kw) do c
-        a = c.a; a6 = (code == 110 && !c.p[6]) ? 1f0 : a[6]
+        a = c.a; a6 = card_prms(c)[5]
         _new!(c, code, (a[2], a[3], a[4], a[5], a6, a[7]))
         c(4082, c.kw, c.idt, _kl(c, 2), _is(c, 2), _xm(c, a[3]), _xm(c, a[4]), c.kw, a[5])
         c(4083, "HEIGHT GROWTH", a6, a[7])
@@ -374,7 +375,7 @@ _ech!("BFVOLUME") do c                                                   # opt 4
 end
 for (kw, code) in ("REGDMULT" => 96, "BAIMULT" => 91, "HTGMULT" => 92, "REGHMULT" => 93)               # opts 45, 58, 62, 70: :6005
     _ech!(kw) do c
-        a3 = _dflt(c, 3, 1f0); _new!(c, code, (c.a[2], a3)); c(6030, c.kw, c.idt, _kl(c, 2), _is(c, 2), a3)
+        a3 = card_prms(c)[2]; _new!(c, code, (c.a[2], a3)); c(6030, c.kw, c.idt, _kl(c, 2), _is(c, 2), a3)
     end
 end
 _ech!("MINHARV") do c                                                    # opt 48
@@ -398,7 +399,7 @@ _ech!("DGSTDEV") do c                                                    # opt 5
     d = c.s.control.dg_stddev_bound; c(5910, c.kw, d); d < 1f0 && c(5920)
 end
 _ech!("MORTMULT") do c                                                   # opt 59
-    a3 = _dflt(c, 3, 1f0); a5 = _dflt(c, 5, _d999(c))
+    _, a3, _, a5 = card_prms(c)
     _new!(c, 94, (c.a[2], a3, c.a[4], a5))
     c(6131, c.kw, c.idt, _kl(c, 2), _is(c, 2), a3)
     a3 > 0f0 && c(6130, _xcm(c, c.a[4]), _xcm(c, a5))
@@ -438,7 +439,7 @@ _ech!(c -> (_mrep(c.s).e[:lscrn] = false; c(8810, c.kw)), "NOSCREEN")           
 _ech!(c -> c(8910, c.kw), "RRIN")                                        # opt 87
 _ech!(c -> c(9977, c.kw), "ANIN")                                        # opt 99
 _ech!("FIXMORT") do c                                                    # opt 88
-    a = c.a; a3 = a[3]; a5 = _dflt(c, 5, _d999(c))
+    a = c.a; _, a3, _, a5 = card_prms(c)
     a[6] < 3f0 && (a3 = clamp(a3, 0f0, 1f0))
     c(9030, c.kw, c.idt, _kl(c, 2), _is(c, 2), a3, _xcm(c, a[4]), _xcm(c, a5), a[6])
     if a[7] > 0f0
@@ -483,8 +484,7 @@ _ech!("MANAGED") do c                                                    # opt 1
     end
 end
 _ech!("YARDLOSS") do c                                                   # opt 103
-    x(k, d) = c.p[k] ? min(1f0, max(0f0, c.a[k])) : d
-    pr = (x(2, 0f0), x(3, 0f0), x(4, 1f0)); _new!(c, 203, pr); c(10110, c.kw, c.idt, pr)
+    pr = clamp.(card_prms(c), 0f0, 1f0); _new!(c, 203, pr); c(10110, c.kw, c.idt, pr)
 end
 _ech!("STRCLASS") do c                                                   # opt 105: KSSTAG (base/ksstag.f; metric/base)
     e = _mrep(c.s).e; c.p[1] && (e[:sstg_prt] = c.a[1] != 0f0)
@@ -505,7 +505,7 @@ _ech!("FVSSTAND") do c                                                   # opt 1
     c(c.p[2] && c.a[2] == 1f0 ? 10510 : c.p[2] && c.a[2] == 2f0 ? 10515 : 10520, c.kw, c.idt)
 end
 _ech!("PRUNE") do c                                                      # opt 108
-    a = c.a; a2 = a[2] <= 0f0 ? 2f0 : a[2]; a4 = a[4] <= 0f0 ? 0.5f0 : min(a[4], 1f0); a7 = a[7] <= 0f0 ? (_met(c) ? 99f0 * 0.3937f0 : 99f0) : a[7]
+    a = c.a; d = blank_prms(c.s, "PRUNE"); a2 = a[2] <= 0f0 ? d[1] : a[2]; a4 = a[4] <= 0f0 ? d[3] : min(a[4], 1f0); a7 = a[7] <= 0f0 ? d[6] : a[7]
     _new!(c, 249, (a2, a[3], a4, a[5], a[6], a7))
     c(10605, c.kw, c.idt, a2, a[3], a4, _kl(c, 5), _is(c, 5), a[6], a7)              # the metric copies print the converted values
 end
@@ -526,8 +526,7 @@ for (kw, code, l) in (("THINSDI", 230, 11220), ("THINCC", 231, 11520), ("THINRDE
             _kdmp!(c.s); return kw!(c.s, 13601)
         end
         p2 = _dflt(c, 3, c.s.control.cut_eff); is = _is(c, 4)
-        d = _d999(c); (_on(c) || _met(c)) && kw in ("THINSDI", "THINPT") && (d *= 0.3937f0)            # converted after the default
-        p4 = _dflt(c, 5, 0f0); p5 = _dflt(c, 6, d); p6 = _dflt(c, 7, 0f0)
+        _, _, _, p4, p5, p6 = card_prms(c)
         (p6 == 0f0 && p2 > 0f0) && (p2 = 0f0)
         _new!(c, code, (c.a[2], p2, Float32(is), p4, p5, p6))
         c(l, c.kw, c.idt, (_met(c) && kw in ("THINRDEN", "THINRDSL")) ? c.a[2] / 4.3560773f0 : c.a[2])
@@ -541,7 +540,7 @@ _ech!("LOCATE") do c                                                     # opt 1
 end
 _ech!("THINMIST") do c                                                   # opt 122
     p1 = c.a[2]; (p1 < 0f0 || p1 > 6f0) && (p1 = 0f0)
-    pr = (p1, max(0f0, c.a[3]), _dflt(c, 4, _d999(c)), _dflt(c, 5, c.s.control.cut_eff))
+    _, lo, hi, eff = card_prms(c); pr = (p1, max(0f0, lo), hi, eff)
     _new!(c, 233, pr)
     p1 == 0f0 ? c(12215, c.kw, c.idt) : c(12220, c.kw, c.idt, p1)
     c(12225, _xcm(c, pr[2]), _xcm(c, pr[3]), pr[4])
@@ -590,7 +589,7 @@ _ech!("SDICALC") do c                                                    # opt 1
     k = c.s.control; c(14010, c.kw, rpad(k.zeide_sdi ? "ZEIDE" : "REINEKE", 7), _xcm(c, k.dbh_stage), _xcm(c, k.dbh_zeide))
 end
 _ech!("SPLEAVE") do c                                                    # opt 144
-    p2 = _dflt(c, 3, 1f0); is = _is(c, 2); _new!(c, 206, (Float32(is), p2))
+    p2 = card_prms(c)[2]; is = _is(c, 2); _new!(c, 206, (Float32(is), p2))
     c(p2 > 0f0 ? 14410 : 14420, c.kw, c.idt, _kl(c, 2), is)
 end
 _ech!("CCADJ") do c                                                      # opt 145
@@ -601,12 +600,12 @@ _ech!("PRMFROST") do c                                                   # opt 1
     _new!(c, 445, (c.a[2],)); c(14620, c.kw, c.idt, c.a[2] == 1f0 ? "ON " : "OFF")
 end
 _ech!("FERTILIZ") do c                                                   # opt 34: FFIN (base/ffin.f)
-    s = c.s; a = c.a; a2 = _dflt(c, 2, 200f0)
+    s = c.s; a = c.a; a2, _, _, a5 = card_prms(c)
     if a2 != 200f0
         ke(s, "(T13,'ONLY TREATMENTS WITH 200 POUNDS NITROGEN ','CAN BE REPRESENTED.  PARAMETER CHANGED ACCORDINGLY.')")
         a2 = 200f0
     end
-    a5 = _dflt(c, 5, 1f0); _new!(c, 260, (a2, a[3], a[4], a5))
+    _new!(c, 260, (a2, a[3], a[4], a5))
     rpt(s, "(/1X,A8,'   DATE/CYCLE=',I5,'; APPLY ',F6.0,' POUNDS ','NITROGEN, ',F6.0,' POUNDS PHOSPHORUS, AND ',F6.0,' POUNDS POTASSIUM PER ACRE.'/T13,'THE EFFECT OF THIS APPLICATION IS MULTIPLIED BY ',F10.4)",
         c.kw, c.idt, a2, a[3], a[4], a5)
     (a[3] > 0f0 || a[4] > 0f0) && rpt(s, "(T13,'TREATMENTS WITH PHOSPHORUS AND POTASSIUM CAN NOT ','BE REPRESENTED.  THESE VALUES WILL BE IGNORED.')")

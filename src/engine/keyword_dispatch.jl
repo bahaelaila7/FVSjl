@@ -1466,7 +1466,7 @@ end
 """
     _forkod_defaults!(s)
 
-The end of every FORKOD: TLAT, TLONG and ELEV of the forest where they are still 0. It runs at each FORKOD of FVS (STDINFO,
+The end of every FORKOD: TLAT, TLONG and ELEV of the forest where they are still 0 (WS: TLAT in any case). It runs at each FORKOD of FVS (STDINFO,
 the stand table, PROCESS: vdbsqlite/dbsstandin.f:543-566).
 """
 function _forkod_defaults!(s::StandState)
@@ -1482,7 +1482,7 @@ function _forkod_defaults!(s::StandState)
     end
     v = s.variant
     v isa Northeast ? ne_forkod_defaults!(s) : v isa CentralStates ? cs_forkod_defaults!(s) :
-        v isa LakeStates ? ls_forkod_defaults!(s) : v isa SoutheastAlaska ? ak_forkod!(p) : nothing
+        v isa LakeStates ? ls_forkod_defaults!(s) : v isa SoutheastAlaska ? ak_forkod!(p) : v isa WestSierra ? ws_forkod_tlat!(p) : nothing
     # canada/on/forkod.f: only KODFOR 915/916 (US Superior — also the unrecognized/zero-forest default, grinit IFOR=9)
     # default TLAT=46.78, TLONG=92.11, ELEV=16 (hundreds of ft) when unset; the Ontario forests 902-913/924 keep 0.
     # Feeds the Hopkins index for hardwood open-grown crowns (MEASURED FVSon_up forest 902: CCF 253 live).
@@ -1570,7 +1570,8 @@ end
 # when initre rejects the record (ERRGRO + GOTO 10 — the keyword is ignored). EFF is the CUTEFF default in force
 # WHEN THE KEYWORD IS READ (CUTEFF is read-time, initre.f option 53), so blank efficiencies are filled here, not at
 # cut time.
-#  1 THINAUTO   (opt 23, :3300)  PRMS = AUTMIN, AUTMAX, EFF (blank ⇒ those defaults; jl's AUTMIN/AUTMAX via _thin_auto!)
+# What a blank field stands for: `blank_prms`.
+#  1 THINAUTO   (opt 23, :3300)  PRMS = AUTMIN, AUTMAX, EFF
 #  3-6 THINBTA/ATA/BBA/ABA (opts 24-27 → :4090) residual REQUIRED (field 2); PRMS(2)=EFF|f3; DBH 0|f4..999|f5;
 #      HT 0|f6..999|f7. No species field. An explicit upper bound is kept as given (cuts.f:225-235 has no swap guard).
 #  7 THINPRSC   (opt 28, :3805)  PRMS(1)=EFF|f2 (< 0 ⇒ rejected), PRMS(2)=f3 (KUTNOW) when given.
@@ -1585,42 +1586,39 @@ end
 #      PRMS(3)=DBH high 999|f4 (≤ PRMS(2) ⇒ ERRGRO 4, ignored), PRMS(4)=EFF|f5. No species field.
 function _thin_params(s::StandState, rec::KeywordRecord, icflag::Int32)
     v = rec.values; pr = rec.present
-    f(k, d) = pr[k] ? Float32(v[k]) : Float32(d)
-    eff = s.control.cut_eff
+    p = card_prms(s, rec)
     if icflag == Int32(1)
-        return (f(2, 45f0), f(3, 60f0), f(4, eff), 0f0, 0f0, 0f0)   # AUTMIN, AUTMAX ({v}/grinit.f), EFF
+        return (p[1], p[2], p[3], 0f0, 0f0, 0f0)
     elseif Int32(3) <= icflag <= Int32(6)
         pr[2] || (kerr!(s, 4); return nothing)                      # initre.f label 4091: residual (field 2) missing ⇒ ERRGRO 4
-        return (Float32(v[2]), f(3, eff), f(4, 0f0), f(5, 999f0), f(6, 0f0), f(7, 999f0))
+        return NTuple{6,Float32}(p)
     elseif icflag == Int32(7)
-        p1 = f(2, eff)
+        p1 = p[1]
         (p1 < 0f0 && !(s.variant isa Ontario)) && (kerr!(s, 4); return nothing)   # (metric/vbase has no such test) initre.f THINPRSC (:3800ff) PRMS(1) < 0 ⇒ ERRGRO 4
-        return (p1, f(3, 0f0), pr[3] ? 2f0 : 1f0, 0f0, 0f0, 0f0)   # PRMS(2)=KUTNOW + NPS (initre.f:1201-1208)
+        return (p1, pr[3] ? Float32(v[3]) : 0f0, pr[3] ? 2f0 : 1f0, 0f0, 0f0, 0f0)   # PRMS(2)=KUTNOW + NPS (initre.f:1201-1208)
     elseif icflag == Int32(8) || icflag == Int32(12)
-        pr[3] || (v[3] = 999f0); pr[4] || (v[4] = eff)              # initre.f:1240-1241, ahead of SPDECD, whose KEYDMP shows them
+        v[3] = p[2]; v[4] = p[3]                                    # initre.f:1240-1241, ahead of SPDECD, whose KEYDMP shows them
         isp = _spdecd_field(s, rec, 5)
         isp === nothing && return nothing
-        a6 = f(6, 0f0); a7 = f(7, 0f0)
+        a6 = p[5]; a7 = p[6]
         (a7 < 0f0 || a6 > 0f0) && (a7 = 0f0)
         a6 < 0f0 && (a6 = 0f0)
-        return (f(2, 0f0), f(3, 999f0), f(4, eff), Float32(isp), a6, a7)
+        return (p[1], p[2], p[3], Float32(isp), a6, a7)
     elseif icflag == Int32(13)
-        p1 = f(2, 0f0)
+        p1 = p[1]
         (p1 < 0f0 || p1 > 6f0) && (p1 = 0f0)                          # initre.f option 122 (:12210ff)
-        lo = max(0f0, f(3, 0f0)); hi = f(4, 999f0)
-        hi <= lo && (kerr!(s, 4); return nothing)                   # PRMS(3) ≤ PRMS(2) ⇒ ERRGRO 4
-        return (p1, lo, hi, f(5, eff), 0f0, 0f0)
+        lo = max(0f0, p[2])
+        p[3] <= lo && (kerr!(s, 4); return nothing)                 # PRMS(3) ≤ PRMS(2) ⇒ ERRGRO 4
+        return (p1, lo, p[3], p[4], 0f0, 0f0)
     elseif icflag in (Int32(10), Int32(11), Int32(14), Int32(15), Int32(16))
         icflag == Int32(16) && !(s.variant isa Northeast) && return nothing
         pr[2] || (kerr!(s, 4); return nothing)                      # required residual missing (ERRGRO 4)
         isp = _spdecd_field(s, rec, 4)
         isp === nothing && return nothing
-        p2 = f(3, eff)
-        p4 = f(5, 0f0); p5 = f(6, 999f0)
-        p5 <= p4 && (kerr!(s, 4); return nothing)                   # PRMS(5) ≤ PRMS(4) ⇒ ERRGRO 4 (initre.f:11200ff)
-        p6 = f(7, 0f0)
-        (p6 == 0f0 && p2 > 0f0) && (p2 = 0f0)
-        return (Float32(v[2]), p2, Float32(isp), p4, p5, p6)
+        p[5] <= p[4] && (kerr!(s, 4); return nothing)               # PRMS(5) ≤ PRMS(4) ⇒ ERRGRO 4 (initre.f:11200ff)
+        p2 = pr[3] ? p[2] : s.control.cut_eff
+        (p[6] == 0f0 && p2 > 0f0) && (p2 = 0f0)
+        return (p[1], p2, Float32(isp), p[4], p[5], p[6])
     end
     return ntuple(i -> Float32(v[i + 1]), 6)
 end
@@ -1665,7 +1663,7 @@ function _spmod_params(s::StandState, rec::KeywordRecord, icflag::Int32)
         rec.present[3] || (kerr!(s, 4); return nothing)           # initre.f:2167-2171
         return (Float32(isp), Float32(v[3]), 0f0, 0f0, 0f0, 0f0)
     end
-    return (Float32(isp), rec.present[3] ? Float32(v[3]) : 1f0, 0f0, 0f0, 0f0, 0f0)
+    return (Float32(isp), card_prms(s, rec)[2], 0f0, 0f0, 0f0, 0f0)
 end
 # SETPTHIN (option 128, initre.f:12810-12830): PRMS(1) = field 2, default ITHNPN (the parse-time COMMON value: grinit's −1,
 # or the group of an earlier SETPTHIN's group name); POINTNO = INT(PRMS(1)) ≤ 0 ⇒ PTGDECD matches field 2's text (leading
@@ -1793,14 +1791,13 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol; kr = nothing)
         # BC and ON: docs/patches/metric_fmortmlt_fields.patch.
         isp = _spdecd_field(s, rec, 3)
         isp === nothing && return
-        lo = pr[4] ? Float32(v[4]) : 0f0
-        hi = pr[5] ? Float32(v[5]) : 999f0
+        mul, _, lo, hi = card_prms(s, rec)
         lo >= hi && (errgro!(s, 4); rpt_on(s) && kr !== nothing && rpt_keydmp(s, kr, _spdecd_card(s, _metric_variant(s.variant) ? _mrep(s).e[:card][1] : rec, 3, isp)); return)   # the card as read
         idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
         op_new!(s, idt, 2554, (v[2], isp, lo, hi))
         cm = _metric_variant(s.variant) ? IN_TO_CM : 1f0
         xe(s, :fmin, 5410, rec.name, idt, Float32(v[2]), spkard(s, rec.fields[3], isp), isp, lo * cm, hi * cm)
-        push!(s.control.multipliers, GrowthMultiplier(:fmort, idt, Int32(isp), pr[2] ? Float32(v[2]) : 0f0, lo, hi, false))
+        push!(s.control.multipliers, GrowthMultiplier(:fmort, idt, Int32(isp), mul, lo, hi, false))
         return
     end
     if kind === :bai || kind === :htg || kind === :regh || kind === :regd
@@ -1808,12 +1805,12 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol; kr = nothing)
         # (IFIX), ARRAY(3)=1.0 when blank (:6010), the species by SPDECD(2) — an alpha code, an index, ALL/blank/0, or
         # an SPGROUP name/−group; an undecodable code (ISP=−999: ERRGRO 4, spdecd.f:97-105) drops the card — then
         # OPNEW(IDT, 91/92/93/96, ARRAY(2..3)). MULTS (mults.f) applies it; see `active_multiplier`.
-        pr[3] || (v[3] = 1f0)                                       # initre.f:2363, ahead of SPDECD, whose KEYDMP shows it
+        v[3] = card_prms(s, rec)[2]                                 # initre.f:2363, ahead of SPDECD, whose KEYDMP shows it
         isp = _spdecd_field(s, rec, spfield)
         isp === nothing && return
         idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
         push!(s.control.multipliers,
-              GrowthMultiplier(kind, idt, Int32(isp), pr[valfield] ? Float32(v[valfield]) : 1f0))
+              GrowthMultiplier(kind, idt, Int32(isp), Float32(v[3])))
         return
     end
     if kind === :mort
@@ -1824,11 +1821,10 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol; kr = nothing)
         isp = _spdecd_field(s, rec, spfield)
         isp === nothing && return
         idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
-        d1m = pr[4] ? Float32(v[4]) : 0f0
-        d2m = pr[5] ? Float32(v[5]) : (s.variant isa Ontario ? 999f0 * CM_TO_IN : 999f0)
+        _, mul, d1m, d2m = card_prms(s, rec)
         d1m >= d2m && (errgro!(s, 4); _kdmp!(s); return)                 # (this one writes KEYDMP second)
         push!(s.control.multipliers,
-              GrowthMultiplier(kind, idt, Int32(isp), pr[valfield] ? Float32(v[valfield]) : 1f0, d1m, d2m, false))
+              GrowthMultiplier(kind, idt, Int32(isp), mul, d1m, d2m, false))
         return
     end
     if kind === :fixdg || kind === :fixhtg
@@ -1840,8 +1836,7 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol; kr = nothing)
         isp === nothing && return
         idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
         push!(s.control.multipliers,
-              GrowthMultiplier(kind, idt, Int32(isp), pr[3] ? Float32(v[3]) : 1f0, pr[4] ? Float32(v[4]) : 0f0,
-                               pr[5] ? Float32(v[5]) : 999f0))
+              GrowthMultiplier(kind, idt, Int32(isp), card_prms(s, rec)[2:4]...))
         return
     end
     if kind === :crn
@@ -1854,9 +1849,8 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol; kr = nothing)
         isp = _spdecd_field(s, rec, spfield)
         isp === nothing && return
         idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
-        push!(s.control.multipliers,
-              GrowthMultiplier(kind, idt, Int32(isp), pr[3] ? Float32(v[3]) : 0f0, pr[4] ? Float32(v[4]) : 0f0,
-                               pr[5] ? Float32(v[5]) : 0f0, length(pr) >= 6 && pr[6] && Float32(v[6]) > 0f0))
+        p = card_prms(s, rec)
+        push!(s.control.multipliers, GrowthMultiplier(kind, idt, Int32(isp), p[2], p[3], p[4], p[5] > 0f0))
         return
     end
     d1 = (windowed && pr[4]) ? Float32(v[4]) : 0f0
@@ -2368,9 +2362,9 @@ function kw_fixcw!(s::StandState, rec::KeywordRecord)
     v = rec.values; pr = rec.present
     isp = _spdecd_field(s, rec, 2)
     isp === nothing && return
-    f(i, d) = (length(pr) >= i && pr[i]) ? Float32(v[i]) : d
+    p = card_prms(s, rec)
     idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
-    push!(s.control.acts.fixcw, ScheduledActivity(idt, Int32(90), (Float32(isp), f(3, 1f0), f(4, 0f0), f(5, _metric_variant(s.variant) ? 999f0 * CM_TO_IN : 999f0), 0f0, 0f0)))
+    push!(s.control.acts.fixcw, ScheduledActivity(idt, Int32(90), (Float32(isp), p[2], p[3], p[4], 0f0, 0f0)))
     return
 end
 
@@ -2379,15 +2373,15 @@ end
 # OPNEW(IDT, 249, 6, ARRAY(2..7)). Done by CUTS (`_cuts_prune!`).
 function kw_prune!(s::StandState, rec::KeywordRecord)
     v = rec.values; pr = rec.present
-    f(i) = (length(pr) >= i && pr[i]) ? Float32(v[i]) : 0f0
-    meth = f(2); meth <= 0f0 && (meth = 2f0)
-    prop = f(4); prop <= 0f0 && (prop = 0.5f0); prop > 1f0 && (prop = 1f0)
-    dhi = f(7); dhi <= 0f0 && (dhi = _metric_variant(s.variant) ? 99f0 * CM_TO_IN : 99f0)   # 99. ahead of the metric conversion
+    d = blank_prms(s, "PRUNE"); p = card_prms(s, rec; d)
+    meth = p[1] <= 0f0 ? d[1] : p[1]
+    prop = p[3] <= 0f0 ? d[3] : min(p[3], 1f0)
+    dhi = p[6] <= 0f0 ? d[6] : p[6]
     v[2], v[4], v[7] = meth, prop, dhi                                   # ahead of SPDECD, whose KEYDMP shows them
     isp = _spdecd_field(s, rec, 5)
     isp === nothing && return
     idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
-    push!(s.control.schedule, ScheduledActivity(idt, Int32(249), (meth, f(3), prop, Float32(isp), f(6), dhi)))
+    push!(s.control.schedule, ScheduledActivity(idt, Int32(249), (meth, p[2], prop, Float32(isp), p[5], dhi)))
     return
 end
 
@@ -2398,10 +2392,9 @@ function kw_htgstp!(s::StandState, rec::KeywordRecord, act::Integer)
     v = rec.values; pr = rec.present
     isp = _spdecd_field(s, rec, 2)
     isp === nothing && return
-    f(i) = (length(pr) >= i && pr[i]) ? Float32(v[i]) : 0f0
-    ave = (act == 110 && !(length(pr) >= 6 && pr[6])) ? 1f0 : f(6)
+    p = card_prms(s, rec, act == 110 ? "HTGSTOP" : "TOPKILL")
     idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
-    push!(s.control.htgstp_events, ScheduledActivity(idt, Int32(act), (Float32(isp), f(3), f(4), f(5), ave, f(7))))
+    push!(s.control.htgstp_events, ScheduledActivity(idt, Int32(act), (Float32(isp), p[2], p[3], p[4], p[5], p[6])))
     return
 end
 
@@ -2413,13 +2406,11 @@ function kw_fixmort!(s::StandState, rec::KeywordRecord)
     v = rec.values; pr = rec.present
     isp = _spdecd_field(s, rec, 2)
     isp === nothing && return
-    f(i) = (length(pr) >= i && pr[i]) ? Float32(v[i]) : 0f0
-    rate = f(3); opt = f(6)
-    d2 = (length(pr) >= 5 && pr[5]) ? Float32(v[5]) : 999f0
+    _, rate, d1, d2, opt, pflag = card_prms(s, rec)
     rate > 1f0 && opt < 3f0 && (rate = 1f0)
     rate < 0f0 && opt < 3f0 && (rate = 0f0)
     idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
-    push!(s.control.fixmort_events, ScheduledActivity(idt, Int32(97), (Float32(isp), rate, f(4), d2, opt, f(7)), 6f0))
+    push!(s.control.fixmort_events, ScheduledActivity(idt, Int32(97), (Float32(isp), rate, d1, d2, opt, pflag), 6f0))
     return
 end
 
@@ -2629,9 +2620,8 @@ end
 function kw_fertiliz!(s::StandState, rec::KeywordRecord)
     v = rec.values
     yr = rec.present[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)   # ffin.f:21-22 IDT
-    eff = rec.present[5] ? Float32(v[5]) : 1f0
     push!(s.control.fertilize_events,
-          ScheduledActivity(Int32(yr), Int32(260), (eff, 0f0, 0f0, 0f0, 0f0, 0f0)))
+          ScheduledActivity(Int32(yr), Int32(260), (card_prms(s, rec)[4], 0f0, 0f0, 0f0, 0f0, 0f0)))
     return
 end
 
@@ -2987,12 +2977,8 @@ function kw_thinqfa!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     # (the old code) made an alpha species 0 = ALL species.
     isp    = _spdecd_field(s, rec, 4)
     isp === nothing && return
-    valmin = pr[2] ? Float32(v[2]) : 0f0
-    valmax = pr[3] ? Float32(v[3]) : 24f0
+    valmin, valmax, _, qfac, diacw, tarqfa = card_prms(s, rec)
     spec   = Float32(isp)
-    qfac   = pr[5] ? Float32(v[5]) : 1.4f0
-    diacw  = pr[6] ? Float32(v[6]) : 2f0
-    tarqfa = pr[7] ? Float32(v[7]) : 0f0
     iset   = something(tryparse(Int, first(read_raw_line!(kr), 1)), 0)   # 2nd record: READ(IREAD,'(I1)') ISETQFA — column 1 only
     qfatar = iset <= 0 ? 0f0 : (iset <= 1 ? 1f0 : 2f0)
     (_metric_variant(s.variant) && pr[7]) && (tarqfa = to_model(qfa_unit(iset, s.variant isa Ontario), tarqfa))      # BC: docs/patches/bc_thinqfa_target_units.patch
@@ -3269,7 +3255,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             if !(tpa > 0f0)
                 rpt_keydmp(s, kr, _spdecd_card(s, r, 2, spd)); errgro!(s, 4); continue
             end
-            surv = (v[4] < 0.001f0 || v[4] > 100f0) ? 100f0 : Float32(v[4])  # esin.f:149
+            surv = (v[4] < 0.001f0 || v[4] > 100f0) ? blank_prms(s, k)[3] : Float32(v[4])  # esin.f:149
             push!(sched, ScheduledActivity(yr, ic, (sp, tpa, surv, Float32(v[5]), ht6, Float32(v[7]))))
             op_new!(s, yr, ic, (sp, tpa, surv, v[5], ht6, v[7]))
             met = _metric_variant(s.variant)
@@ -3300,8 +3286,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             end
             tr && rptl(s, _metric_estab(s.variant) ? " IS= " : "IS= ", isp)
             v = r.values
-            smul = r.present[3] ? v[3] : 1f0; hmul = r.present[4] ? v[4] : 1f0
-            dmin = r.present[5] ? v[5] : 0f0; dmax = r.present[6] ? v[6] : met ? 999f0 * CM_TO_IN : 999f0
+            _, smul, hmul, dmin, dmax = card_prms(s, r)
             push!(sched, ScheduledActivity(idt, Int32(450), (Float32(isp), smul, hmul, dmin, dmax, 0f0)))
             op_new!(s, idt, 450, (isp, smul, hmul, dmin, dmax))
             xe(s, b, 3606, r.name, idt, spkard(s, r.fields[2], isp, _spgrp_len(s, isp)), isp, smul, hmul,
@@ -4034,12 +4019,8 @@ end
 function _firecalc!(s::StandState, r::KeywordRecord)
     u = s.fire.user; v = r.values
     idt = r.present[1] ? Int(trunc(v[1])) : 1
-    prm = Float32[u.iflogic, u.ifmset, u.usav[1], u.usav[2], u.usav[3], u.ubd[1], u.ubd[2], u.ulhv]
-    r.present[2] && (prm[1] = Float32(max(0, min(2, Int(trunc(v[2]))))))
-    r.present[3] && (prm[2] = Float32(max(0, min(2, Int(trunc(v[3]))))))
-    for (k, j) in ((4, 3), (5, 4), (6, 5), (7, 6), (8, 7), (9, 8))
-        r.present[k] && (prm[j] = max(0f0, Float32(v[k])))
-    end
+    prm = card_prms(s, r)
+    for j in 1:8; prm[j] = j <= 2 ? clamp(trunc(prm[j]), 0f0, 2f0) : max(0f0, prm[j]); end
     # metric fmin.f:2380-2383 prints them back in metric units
     e = _metric_variant(s.variant) ? Float32[prm[3] * M_TO_FT, prm[4] * M_TO_FT, prm[5] * M_TO_FT, prm[6] * (LB_TO_KG / FT3_TO_M3),
                                              prm[7] * (LB_TO_KG / FT3_TO_M3), prm[8] / (BTU_TO_KJ / LB_TO_KG)] : prm[3:8]
@@ -4347,18 +4328,17 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # Between a THEN and its ENDIF the field is the delay after the event (OPNEW under LOPEVN — no OPEXPN conversion).
             fyear = idt                                    # (opexpn_fire! turns a cycle number into its year)
             # Resolve each condition with the FVS default (fmin.f:325-330 PRMS preset), overridden when present.
-            swind    = r.present[2] ? Float32(v[2]) : 20f0                          # SWIND  = PRMS(1)
+            p = card_prms(s, r); swind = p[1]                                        # SWIND  = PRMS(1)
             # FMOIS = INT(PRMS(2)). FVS's FMMOIS only sets the moisture for codes 1..4; for any
             # other code (0, or out-of-range like the 9 in fire_fuel9) it is a NO-OP, leaving the
             # moisture at its last value. Kept as the sentinel 0 and resolved at the burn (fire_burn_moisture):
             # the per-cycle PotFire MODERATE pass (FMOIS=3) in a later cycle, the never-set zeros in the first.
-            fmois    = r.present[3] ? (local fc = unsafe_trunc(Int32, Float32(v[3])); (Int32(1) <= fc <= Int32(4)) ? fc : Int32(0)) : Int32(1)
-            atemp    = r.present[4] ? Float32(trunc(Float32(v[4]))) : 70f0   # ATEMP = INT(PRMS(3))
-            mortcode = r.present[5] ? clamp(Int32(nint(v[5])), Int32(0), Int32(1)) : Int32(1)   # MKODE = PRMS(4)
-            psburn   = r.present[6] ? clamp(Float32(v[6]), 0f0, 100f0) : 100f0      # PSBURN = PRMS(5)
-            burnseas = r.present[7] ? clamp(Int32(nint(v[7])), Int32(1), Int32(4)) : Int32(1)   # BURNSEAS = PRMS(6)
-            prm = (swind, r.present[3] ? Float32(v[3]) : 1f0, r.present[4] ? Float32(v[4]) : 70f0,
-                   r.present[5] ? clamp(Float32(v[5]), 0f0, 1f0) : 1f0, psburn, r.present[7] ? clamp(Float32(v[7]), 1f0, 4f0) : 1f0)
+            fc       = unsafe_trunc(Int32, p[2]); fmois = Int32(1) <= fc <= Int32(4) ? fc : Int32(0)
+            atemp    = trunc(p[3])                                   # ATEMP = INT(PRMS(3))
+            mortcode = clamp(Int32(nint(p[4])), Int32(0), Int32(1))  # MKODE = PRMS(4)
+            psburn   = clamp(p[5], 0f0, 100f0)                       # PSBURN = PRMS(5)
+            burnseas = clamp(Int32(nint(p[6])), Int32(1), Int32(4))  # BURNSEAS = PRMS(6)
+            prm = (swind, p[2], p[3], clamp(p[4], 0f0, 1f0), psburn, clamp(p[6], 1f0, 4f0))
             met = _metric_variant(s.variant)
             xe(s, :fmin, 610, r.name, idt, met ? prm[1] * MI_TO_KM : prm[1], prm[2], met ? prm[3] * 0.554f0 + -17.7f0 : prm[3], prm[4:6])
             op_new!(s, idt, 2506, prm)
@@ -4368,11 +4348,8 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         elseif k == "FLAMEADJ"                             # schedule act 2507 (fmin.f:365-440); consumed by FMBURN per cycle
             v = r.values
             idt = r.present[1] ? _ifix(v[1]) : 1
-            prm = Float32[1f0, -1f0, -1f0, -1f0]; np = 3
-            r.present[2] && (prm[1] = Float32(v[2]))              # PRMS(1) flame-length multiplier
-            r.present[3] && (prm[2] = Float32(v[3]))         # PRMS(2) flame length (ft), −1 = computed
-            r.present[4] && (prm[3] = Float32(v[4]))              # PRMS(3) % crowning, −1 = modelled
-            r.present[5] && (prm[4] = Float32(v[5]); np = 4)   # PRMS(4) scorch height (ft)
+            prm = card_prms(s, r); np = 3                         # flame-length multiplier; flame length (ft), −1 = computed; % crowning, −1 = modelled
+            r.present[5] && (push!(prm, Float32(v[5])); np = 4)   # PRMS(4) scorch height (ft)
             prm[1] < 0f0 && (prm[1] = 1f0)
             prm[2] < 0f0 && (prm[2] = -1f0)
             prm[3] < 0f0 && (prm[3] = -1f0)
@@ -4430,13 +4407,9 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # (fraction removed) / PROPLV (proportion left → down-wood). Defaults match fmin.f:1023-1028.
             v = r.values
             date  = r.present[1] ? Int32(_ifix(v[1])) : Int32(1)
-            mindb = r.present[2] ? Float32(v[2]) : 0f0
-            maxdb = r.present[3] ? Float32(v[3]) : 999f0
-            maxag = r.present[4] ? Float32(v[4]) : 5f0
-            oksft = r.present[5] ? Float32(_ifix(v[5])) : 1f0                  # fmin.f:1029-1032
-            (oksft > 2f0 || oksft < 0f0) && (oksft = 0f0)
-            prop  = r.present[6] ? clamp(Float32(v[6]), 0f0, 1f0) : 0.9f0
-            proplv = r.present[7] ? clamp(Float32(v[7]), 0f0, 1f0) : 0f0
+            mindb, maxdb, maxag, oksft, prop, proplv = card_prms(s, r)
+            oksft = Float32(_ifix(oksft)); (oksft > 2f0 || oksft < 0f0) && (oksft = 0f0)      # fmin.f:1029-1032
+            prop = clamp(prop, 0f0, 1f0); proplv = clamp(proplv, 0f0, 1f0)
             _in(x) = _metric_variant(s.variant) ? x * IN_TO_CM : x
             xe(s, :fmin, 2010, r.name, date, _in(mindb), _in(maxdb), maxag)
             xe(s, :fmin, 2011, oksft == 1f0 ? "STILL HARD" : oksft == 2f0 ? "SOFT" : "EITHER HARD OR SOFT", prop)
@@ -4480,29 +4453,25 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             _fmin_opnew!(s, 2538, idt, prm[1:np])
         elseif k == "PILEBURN"                             # jackpot/pile burn (fmin.f:1161, opt 23, act 2523)
             # field 1 = date, 2 = type, 3 = AFFECT %, 4 = ATREAT %, 5 = FULCON %, 6 = TRMORT %.
-            # Defaults by type (fmin.f:1186-1196): 70 / 10 / 80 / 0 for a pile burn (1), 100 / 30 / 60 / 0 for any other.
+            # Defaults by type (fmin.f:1186-1196): of a pile burn (1), of any other.
             v = r.values
             date = r.present[1] ? Int32(_ifix(v[1])) : Int32(1)
-            typ  = r.present[2] ? Float32(v[2]) : 1f0
-            aff  = r.present[3] ? Float32(v[3]) : typ == 1f0 ? 70f0 : 100f0
-            atr  = r.present[4] ? Float32(v[4]) : typ == 1f0 ? 10f0 : 30f0
-            ful  = r.present[5] ? Float32(v[5]) : typ == 1f0 ? 80f0 : 60f0
-            trm  = r.present[6] ? Float32(v[6]) : 0f0
+            typ, aff, atr, ful, trm = card_prms(s, r; d = r.present[2] && v[2] != 1f0 ? JACKPOT : blank_prms(s, k))
             xe(s, :fmin, 2310, r.name, date, typ == 1f0 ? "PILE" : "JACKPOT"); xe(s, :fmin, 2312, aff, atr, ful, trm)
             op_new!(s, date, 2523, (typ, aff, atr, ful, trm))
             push!(s.control.schedule, ScheduledActivity(date, Int32(2523), (typ, aff, atr, ful, trm, 0f0)))
         elseif k == "FUELMOVE"                             # transfer fuel between size pools (fmin.f:1515, opt 34, act 2530)
             # field 1 = date, 2 = FROM size (0-11), 3 = TO size, 4 = amount, 5 = proportion, 6 = leave (Z),
-            # 7 = target-final (Q). Defaults match fmin.f (6/11/0/0/9999/0).
-            v = r.values; pr = r.present
+            # 7 = target-final (Q).
+            v = r.values; pr = r.present; d = blank_prms(s, k)
             date = pr[1] ? Int32(_ifix(v[1])) : Int32(1)
             bad2 = !(0f0 <= v[2] <= 11f0)                                      # fmin.f:1564 tests ARRAY(2) for field 3 as well
-            frm  = pr[2] && !bad2 ? Float32(v[2]) : 6f0
-            to   = pr[3] && !bad2 ? Float32(v[3]) : 11f0
-            amt  = pr[4] && v[4] >= 0f0 ? Float32(v[4]) : 0f0
-            prop = pr[5] && 0f0 <= v[5] <= 1f0 ? Float32(v[5]) : 0f0
-            leav = pr[6] && v[6] >= 0f0 ? Float32(v[6]) : 9999f0
-            q    = pr[7] && v[7] >= 0f0 ? Float32(v[7]) : 0f0
+            frm  = pr[2] && !bad2 ? Float32(v[2]) : d[1]
+            to   = pr[3] && !bad2 ? Float32(v[3]) : d[2]
+            amt  = pr[4] && v[4] >= 0f0 ? Float32(v[4]) : d[3]
+            prop = pr[5] && 0f0 <= v[5] <= 1f0 ? Float32(v[5]) : d[4]
+            leav = pr[6] && v[6] >= 0f0 ? Float32(v[6]) : d[5]
+            q    = pr[7] && v[7] >= 0f0 ? Float32(v[7]) : d[6]
             if ((pr[2] || pr[3]) && bad2) || _ifix(frm) == _ifix(to) || (pr[4] && !(v[4] >= 0f0)) || (pr[5] && !(0f0 <= v[5] <= 1f0)) ||
                (pr[6] && !(v[6] >= 0f0)) || (pr[7] && !(v[7] >= 0f0))
                 _fmkeydmp(s, r, kr); errgro!(s, 4); continue                   # fmin.f:1636-1637
@@ -4525,8 +4494,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         elseif k == "FUELTRET"                             # fuel-treatment depth adjustment (fmin.f:1264, opt 25, act 2525)
             v = r.values
             idt = r.present[1] ? _ifix(v[1]) : 1
-            prm = Float32[0f0, 1f0, -1f0]
-            r.present[2] && (prm[1] = Float32(v[2])); r.present[3] && (prm[2] = Float32(v[3])); r.present[4] && (prm[3] = Float32(v[4]))
+            prm = card_prms(s, r)
             prm[1] < 0f0 && (prm[1] = 0f0); prm[1] > 2f0 && (prm[1] = 2f0)
             prm[2] < 1f0 && (prm[2] = 1f0); prm[2] > 3f0 && (prm[2] = 3f0)
             xe(s, :fmin, 2510, r.name, idt, _ifix(prm[1]), _ifix(prm[2]))
@@ -4535,9 +4503,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         elseif k == "FMODLIST"                             # fmin.f:2375 (opt 50, act 2550): PRMS = (model, -1 default/0 on/1 off)
             v = r.values
             idt = r.present[1] ? _ifix(v[1]) : 1
-            prm = Float32[1f0, -1f0]
-            r.present[2] && (prm[1] = Float32(max(0, Int(trunc(v[2])))))
-            r.present[3] && (prm[2] = Float32(max(-1, min(1, Int(trunc(v[3]))))))
+            prm = card_prms(s, r); prm[1] = max(0f0, trunc(prm[1])); prm[2] = clamp(trunc(prm[2]), -1f0, 1f0)
             xe(s, :fmin, 5010, r.name, idt, _ifix(prm[1]), _ifix(prm[2]))
             _fmin_opnew!(s, 2550, idt, prm)
         elseif k == "FIRECALC"                             # fire-calc method (fmin.f:2293, opt 49, act 2549)
@@ -4633,22 +4599,20 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         elseif k == "MOISTURE"                             # fuel-moisture override (fmin.f:237, opt 5, act 2505)
             v = r.values
             idt = r.present[1] ? Int(trunc(v[1])) : 1                     # IDT = date/cycle (default 1)
-            # 7 fuel-moisture % (1hr/10hr/100hr/3+/duff/live-woody/live-herb); blank → 0, except a blank
-            # live-herb (field 8) defaults to the live-woody value (fmin.f:277-279).
-            pr = Float32[r.present[i+1] ? Float32(v[i+1]) : 0f0 for i in 1:7]
+            # 7 fuel-moisture % (1hr/10hr/100hr/3+/duff/live-woody/live-herb); a blank live-herb (field 8) is the live-woody value (fmin.f:277-279).
+            pr = card_prms(s, r)
             (!r.present[8]) && (pr[7] = pr[6])
             xe(s, :fmin, 510, r.name, idt, pr)
             _fmin_opnew!(s, 2505, idt, pr)
         elseif k == "SNAGPBN"                              # post-burn snag-fall params (fmin.f:1233, opt 24)
             v = r.values; p = fs.params
-            r.present[1] && (p.pb_soft = Float32(v[1])); r.present[2] && (p.pb_smal = Float32(v[2]))
+            # fmin.f:1230-1242; a blank field keeps SO's −1 "unset" for FMCBA (docs/patches/fmin_so_snag_cards_blank_fields.patch)
+            r.present[1] && (p.pb_soft = clamp(Float32(v[1]), 0f0, 1f0)); r.present[2] && (p.pb_smal = clamp(Float32(v[2]), 0f0, 1f0))
             r.present[3] && (p.pb_time = Float32(v[3])); r.present[4] && (p.pb_size = Float32(v[4]))
             r.present[5] && (p.pb_scor = Float32(v[5]))
-            # fmin.f:1236-1242: the limits apply whether or not the field was given (SO's −1 "unset" becomes 0)
-            p.pb_soft = clamp(p.pb_soft, 0f0, 1f0); p.pb_smal = clamp(p.pb_smal, 0f0, 1f0)
             p.pb_time = max(p.pb_time, 1f0); p.pb_size = max(p.pb_size, 0f0); p.pb_scor = max(p.pb_scor, 0f0)
             met = _metric_variant(s.variant)
-            xe(s, :fmin, 2420, r.name, p.pb_soft, p.pb_smal, p.pb_time, met ? p.pb_size * IN_TO_CM : p.pb_size,
+            xe(s, :fmin, 2420, r.name, max(p.pb_soft, 0f0), max(p.pb_smal, 0f0), p.pb_time, met ? p.pb_size * IN_TO_CM : p.pb_size,
                met ? p.pb_scor * FT_TO_M : p.pb_scor)
         elseif k == "FUELOUT"
             gen_id!(s, :fuels); s.control.ffe_fuelout = true   # fmin.f:1500 the all-fuels report window IY(1)..IY(1)+999 (DBSFUELS gate)
@@ -5292,7 +5256,8 @@ const _ESTAB_PARMS = Dict("PLANT" => (:gradd, Int32(430)), "NATURAL" => (:gradd,
                           "STOCKADJ" => (:gradd, Int32(440)), "RESETAGE" => (:resage, :resage),
                           "SPECMULT" => (:gradd, Int32(95)), "HTADJ" => (:gradd, Int32(442)),
                           "SPROUT" => (:gradd, Int32(450)))
-# PARMS inside the CLIMATE block (clin.f): 2801/2803 are fetched in GRADD's MORTS and DGDRIV, 2802/2804 later — all after EVMON.
+# PARMS inside the CLIMATE block (clin.f): 2801/2803 are fetched in GRADD's MORTS and DGDRIV, 2802 later — all after EVMON; 2804 by the first SDICAL of
+# the cycle, before it (`ev_opeval!`).
 const _CLIM_PARMS = Dict("CLMORTMULT" => (:mult, (:clim, Int32(2801))), "CLAUTOESTB" => (:gradd, (:clim, Int32(2802))),
                          "CLGROWMULT" => (:mult, (:clim, Int32(2803))), "CLMXDENMLT" => (:mult, (:clim, Int32(2804))))
 # PARMS inside the ECON block (ecin.f loadParms): PRETEND is fetched in ECSTATUS (before and after CUTS), the others in ECCALC.
@@ -5328,6 +5293,7 @@ function kw_parms!(s::StandState, rec::KeywordRecord, kr::KeywordReader, kw::Abs
         rpt(s, "(T12,A)", nxt)
         txt = txt[1:prevind(txt, a)] * nxt
     end
+    txt = parms_text!(s, kw, txt); txt === nothing && (errgro!(s, 4); return)
     ast, irc, leaves = ev_compile(String(strip(txt)); s = s)
     for l in leaves; _ev_register_unknown!(s, l); end             # ALGCMP's EVMKVs: FVS_Compute has a column for them
     irc > 0 || (ast = _ev_resolve_consts(s, ast))
@@ -5506,10 +5472,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
         # PRLOST = proportion of the harvest lost in yarding (left on site); of that LOSS, PRDSNG is downed + (1−PRDSNG)
         # standing snags. CUTS applies it to the cut methods that follow it in this cycle's date/input order (cuts.f:1457).
         yr = rec.present[1] ? unsafe_trunc(Int32, rec.values[1]) : Int32(1)
-        prlost = rec.present[2] ? clamp(Float32(rec.values[2]), 0f0, 1f0) : 0f0
-        prdsng = rec.present[3] ? clamp(Float32(rec.values[3]), 0f0, 1f0) : 0f0
-        prcrwn = rec.present[4] ? clamp(Float32(rec.values[4]), 0f0, 1f0) : 1f0
-        push!(s.control.schedule, ScheduledActivity(yr, Int32(203), (prlost, prdsng, prcrwn, 0f0, 0f0, 0f0)))
+        push!(s.control.schedule, ScheduledActivity(yr, Int32(203), (clamp.(card_prms(s, rec), 0f0, 1f0)..., 0f0, 0f0, 0f0)))
     elseif kw == "SETPTHIN"; kw_thin!(s, rec, Int32(248))   # point-thin prescription (point, metric)
     elseif kw == "POINTREF"                                 # initre.f option 131: ITHNPI = NINT(field 1); outside 0..2 ⇒ 1
         if rec.present[1]
@@ -5742,7 +5705,7 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         end
         _metric_variant(s.variant) && metric_card!(rec)                    # BC and ON convert the same fields in place on ARRAY
         ev = s.control.ev_open
-        disp = (rec.status == KW_PARMS && haskey(_PARMS_KW, kw)) ? () -> (_label_flags!(s, kw, false); kw_parms!(s, rec, kr, kw); :ok) :
+        disp = (rec.status == KW_PARMS && haskey(_PARMS_KW, kw) && (kw != "THINRDSL" || s.variant isa Northeast)) ? () -> (_label_flags!(s, kw, false); kw_parms!(s, rec, kr, kw); :ok) :
                                                                      () -> _kw_dispatch!(s, rec, kr, base_path, kw, fl)
         r = ev === nothing ? disp() : _ev_capture!(disp, s, kw)
         # fvsGetRtnCode ≠ 0 after the option (initre.f's IRTNCD tests, e.g. :1304 after EVUSRV, :2786 after KEYOPN): INITRE

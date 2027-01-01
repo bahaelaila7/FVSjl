@@ -62,6 +62,7 @@ SPLABEL    STAND POLICY LABEL SET:
            NORTH, SOUTH, EAST
 
 THINBBA    DATE/CYCLE= 2020;  PARMS(BBA*0.6)
+           FIELDS  3 TO  7 HAVE NO VALUE AND ARE TAKEN AS BLANK.
 
 SPECPREF   DATE/CYCLE= 2020; SPECIES= DF  (CODE=  3); THINNING SELECTION PRIORITY=  500.
 
@@ -537,13 +538,11 @@ KEYWORD    PARAMETERS:
  ------------------------------------------------------------  ------------------------------------------------------------
  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT
  -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------
- A                               0.8277E+02 0.0000E+00   NO    B                               0.2045E+02 0.4091E+01   YES
+ A                               0.8277E+02 0.3311E+02   YES   B                               0.2045E+02 0.4091E+01   YES
 
- SELECTED RESOURCE= 0.4090532E+01  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.4090532E+01  PERCENT OF TARGET=   3.4
+ SELECTED RESOURCE= 0.3719972E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.3719972E+02  PERCENT OF TARGET=  31.0
 
  ***** WARNING: HABITAT CODE: 129 IS OUTSIDE THE RANGE OF THE FERTILIZER MODEL.
-
- ***** WARNING: SPECIES COMPOSITION IS OUTSIDE THE RANGE OF THE FERTILIZER MODEL.
 
  ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -601,8 +600,8 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1      10  116     1    18.4 201 23
 2000  70   529 111  246 159  82  6.2  2771  2239 11746   427   962   499  2784  60  108  67  82 10.4      10   63     2    32.0 201 13
 2010  80   101  72  126  78  99 11.4  2426  2339 12008     0     0     0     0  72  126  78  99 11.4      10   45     2    35.5 201 14
-2020  90   100  83  140  87 101 12.3  2854  2759 14243     0     0     0     0  83  140  87 101 12.3      10   55     3    36.2 201 14
-2030 100    99  98  159 100 103 13.5  3365  3330 17376     0     0     0     0  98  159 100 103 13.5       0    0     0    38.3 201 13
+2020  90   100  83  140  87 101 12.3  2854  2759 14243    52  1111  1068  5451  50   80  56 101 13.8      10   34     2    36.2 201 14
+2030 100    47  58   91  64 102 15.1  2064  1994 10388     0     0     0     0  58   91  64 102 15.1       0    0     0    24.9 201 14
 
 
 
@@ -638,9 +637,9 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
                BASE     TREELIST  2010  DONE IN 2019                3.00      1.00
 
    4   2020
-               BASE     THINBBA   2020  DELETED OR CANCELED        49.66
-               BASE     CUTLIST   2020  NOT DONE                    3.00      1.00
+               BASE     THINBBA   2020  DONE IN 2020               49.66      1.00      0.00    999.00      0.00    999.00
                BASE     SPECPREF  2020  DONE IN 2020                3.00    500.00
+               BASE     CUTLIST   2020  DONE IN 2020                3.00      1.00
                BASE     FIXHTG    2020  DONE IN 2020                0.00      1.10      0.00    999.00
                BASE     FERTILIZ  2020  DONE IN 2020              200.00      0.00      0.00      1.00
                BASE     CRNMULT   2020  DONE IN 2020                0.00      0.50      0.00      0.00      0.00
@@ -671,8 +670,8 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1      10  116     1    18.4 201 23
 2000  70   529 111  246 159  82  6.2  2771  2239 11746   479  2768  2239 11746   1    3   5  12  1.6      10    5     0    32.0 201 13
 2010  80    49   4   12  11  30  4.1    53     0     0     0     0     0     0   4   12  11  30  4.1      10   11     0    28.0 999 55
-2020  90    47   8   19  15  43  5.7   162     0     0     0     0     0     0   8   19  15  43  5.7      10   18     0    24.9 999 55
-2030 100    46  14   29  21  57  7.5   334   321  1924     0     0     0     0  14   29  21  57  7.5       0    0     0    25.6 999 55
+2020  90    47   8   19  15  43  5.7   162     0     0    19    65     0     0   5   11   9  43  5.7      10   12     0    24.9 999 55
+2030 100    27   9   18  13  57  7.6   210   198  1154     0     0     0     0   9   18  13  57  7.6       0    0     0    24.4 999 55
 
 
 
@@ -708,9 +707,9 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
                BASE     TREELIST  2010  DONE IN 2019                3.00      1.00
 
    4   2020
-               BASE     THINBBA   2020  DELETED OR CANCELED         4.97
-               BASE     CUTLIST   2020  NOT DONE                    3.00      1.00
+               BASE     THINBBA   2020  DONE IN 2020                4.97      1.00      0.00    999.00      0.00    999.00
                BASE     SPECPREF  2020  DONE IN 2020                3.00    500.00
+               BASE     CUTLIST   2020  DONE IN 2020                3.00      1.00
                BASE     FIXHTG    2020  DONE IN 2020                0.00      1.10      0.00    999.00
                BASE     FERTILIZ  2020  DONE IN 2020              200.00      0.00      0.00      1.00
                BASE     CRNMULT   2020  DONE IN 2020                0.00      0.50      0.00      0.00      0.00
@@ -740,9 +739,9 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1      10  116     1    18.4 201 23
 2000  70   529 111  246 159  82  6.2  2771  2239 11746     0     0     0     0 111  246 159  82  6.2      10  159     2    32.0 201 13
-2010  80   523 151  313 200  99  7.3  4338  3607 18549   369  1036   522  2832 100  177 112  99 10.9      10   66     4    45.1 201 12
-2020  90   152 115  198 125 101 11.8  3891  3732 19101     0     0     0     0 115  198 125 101 11.8      10  106     5    47.3 201 13
-2030 100   149 142  234 149 103 13.2  4899  4701 24180     0     0     0     0 142  234 149 103 13.2       0    0     0    52.2 201 13
+2010  80   523 151  313 200  99  7.3  4338  3607 18549   391  1323   785  4265  90  158 100  99 11.2      10   57     4    45.1 201 12
+2020  90   130 104  177 112 101 12.1  3523  3372 17176     0     0     0     0 104  177 112 101 12.1      10   92     5    46.2 201 13
+2030 100   128 127  207 132 103 13.5  4393  4245 21934     0     0     0     0 127  207 132 103 13.5       0    0     0    50.3 201 13
 
 
 
@@ -770,6 +769,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
    3   2010
                BASE     SETSITE   2010  DONE IN 2010                0.00      0.00      0.00     70.00      0.00      0.00
                BASE     THINBBA   2010  DONE IN 2010              100.00      1.00      0.00    999.00      0.00    999.00
+               BASE     THINBBA   2020  DONE IN 2010               90.41      1.00      0.00    999.00      0.00    999.00
                BASE     CUTLIST   2010  DONE IN 2010                3.00      1.00
                BASE     HTGMULT   2010  DONE IN 2010                0.00      0.80
                BASE     FIXHTG    2010  DONE IN 2010                0.00      1.10      0.00    999.00
@@ -777,7 +777,6 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
                BASE     TREELIST  2010  DONE IN 2019                3.00      1.00
 
    4   2020
-               BASE     THINBBA   2020  DELETED OR CANCELED        90.41
                BASE     CUTLIST   2020  NOT DONE                    3.00      1.00
                BASE     SPECPREF  2020  DONE IN 2020                3.00    500.00
                BASE     FIXHTG    2020  DONE IN 2020                0.00      1.10      0.00    999.00
@@ -859,9 +858,9 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567   512  1202   700  3652   62  87  65  10  92   1      4 0.250000 NONE
  2000  70   403  2235  1832  9568   304  1287   956  5055   47  63  65  10  61   1      4 0.750000 NONE
- 2010  80   173  1868  1644  8443   186   559   302  1634   48  55  82  10  36   2      4 0.500000 NONE
- 2020  90    79  1925  1813  9344     4   136   127   653   56  61  90  10  52   2      4 0.250000 NONE
- 2030 100    76  2386  2322 12222     0     0     0     0   69  73  98   0   0   0      4 0.000000 NONE
+ 2010  80   173  1868  1644  8443   197   702   434  2351   46  52  82  10  34   2      4 0.500000 NONE
+ 2020  90    73  1833  1723  8863    25   437   398  2035   44  49  90  10  42   2      4 0.750000 NONE
+ 2030 100    53  1903  1844  9721     0     0     0     0   54  58  98   0   0   0      4 0.000000 NONE
 
 ********   FVS06 ERROR:  KEYWORD RECORD WAS INCORRECTLY READ. RECORDS READ=  76
 

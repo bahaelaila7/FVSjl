@@ -134,6 +134,9 @@ vols_merch_volume_bc_on
 evtstv_on_mai
 cuts_minharv_bc_on
 cuts_econ_cubic_volume
+fmsadd_broken_top_mean_height
+opnewc_short_parms_lists
+fmin_so_snag_cards_blank_fields
 metric_evldx_units
 fminit_species_basal_area
 rdpr_merch_volume

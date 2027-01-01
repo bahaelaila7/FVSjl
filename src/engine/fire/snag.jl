@@ -193,9 +193,9 @@ end
 
 One FMSADD call (`idx`, `firkil`, `scro`: the tree numbers, FIRKIL and FMSCRO for the DEBUG trace). `items` are the call's dead trees in FVS tree order as tuples (sp, d, hsee, ht, hdead, den, htrunc):
 `hsee` is FMSSEE's height (class MAXHT/MINHT), `ht` the HT(I) that picks HTCL, `hdead` the tree's HTDEAD contribution
-(ITYP=3: MAX(HT,NORMHT·.01), fmsadd.f:161; else HT) and `htrunc` its broken-top height (ITYP=3 only; ≤0 = none). DBHS
-and HTDEAD are density-weighted running means; for ITYP=3 the current height is overwritten by each tree (ITRUNC·.01 or
-the running HTDEAD), else it is HTDEAD. `bolefn(sp, dbhs, htdead)` gives the record's (bolevol, fallvol) in tons/stem.
+(ITYP=3: MAX(HT,NORMHT·.01), fmsadd.f:161; else HT) and `htrunc` its broken-top height (ITYP=3 only; ≤0 = none). DBHS, HTDEAD
+and the current height are density-weighted running means; stock FVS takes the current height of the last tree (fmsadd.f:345-353,
+docs/patches/fmsadd_broken_top_mean_height.patch). `bolefn(sp, dbhs, htdead)` gives the record's (bolevol, fallvol) in tons/stem.
 """
 function fmsadd_bin!(s::StandState, items, year::Integer; yrdead::Integer = year, ityp::Int, bolefn, idx = nothing, firkil = nothing, scro = nothing)
     fs = s.fire; isempty(items) && return s
@@ -212,7 +212,7 @@ function fmsadd_bin!(s::StandState, items, year::Integer; yrdead::Integer = year
         (mx[k] - mn[k]) > 20f0 && push!(keys3, (k[1], k[2], 2))
     end
     recno = dbg_any(s) && _tr_on(s) ? _tr_fmsadd_trees(s, items, keys3, mn, mx, idx, firkil, ityp, scro) : nothing
-    rec = Dict{NTuple{3,Int},Vector{Float32}}(k => Float32[0, 0, 0, -1] for k in keys3)   # dend, dbhs, htdead, htih
+    rec = Dict{NTuple{3,Int},Vector{Float32}}(k => zeros(Float32, 4) for k in keys3)   # dend, dbhs, htdead, htih
     for it in items
         den = it[6]; den > 0f0 || continue
         sp = it[1]; d = it[2]; dbhcl = _snag_dbhcl(d); k2 = (sp, dbhcl)
@@ -221,9 +221,9 @@ function fmsadd_bin!(s::StandState, items, year::Integer; yrdead::Integer = year
         r = get(rec, (sp, dbhcl, htcl), nothing); r === nothing && continue      # no record for heights of 0 or less (fmsadd.f:115, :326)
         tot = r[1] + den
         r[3] = (r[3] * r[1] + it[5] * den) / tot
+        r[4] = (r[4] * r[1] + (it[7] > 0f0 ? it[7] : it[5]) * den) / tot
         r[2] = (r[2] * r[1] + d * den) / tot
         r[1] = tot
-        ityp == 3 && (r[4] = it[7] > 0f0 ? it[7] : r[3])
     end
     ctx = _fmsadd_ctx(fs)
     for k in keys3
@@ -240,7 +240,7 @@ function fmsadd_bin!(s::StandState, items, year::Integer; yrdead::Integer = year
         end
         bv, fv = bolefn(k[1], r[2], r[3])
         add_snag!(fs, k[1], r[2], r[1], year; bolevol = bv, fallvol = fv, height = r[3],
-                  htcur = ityp == 3 ? r[4] : r[3], yrdead = yrdead, slot = j, late = ityp == 4)
+                  htcur = r[4], yrdead = yrdead, slot = j, late = ityp == 4)
         j == 0 && push!(ctx.taken, length(fs.snags.sp))
     end
     recno === nothing || _tr_fmsadd_recs(s, keys3, recno)
@@ -952,9 +952,8 @@ end
 
 # FMSADD ITYP=3 (fmsadd.f:98-364, identical in all 24 variants) — the input dead trees are BINNED into snag records
 # by (species, DBHCL=INT(D/2+1) capped 19, HTCL split at MIDHT when the class height range exceeds 20 ft), exactly like
-# mortality snags (book_mortality_snags!): DBHS and HTDEAD are density-weighted RUNNING means (HTDEAD over
-# MAX(HT, NORMHT·.01)), while the current height HTIH/HTIS is OVERWRITTEN by each added tree — ITRUNC·.01 for a
-# broken top, else the running HTDEAD (fmsadd.f:345-353). The dead records sit at the top of the tree arrays
+# mortality snags (book_mortality_snags!): DBHS, HTDEAD (over MAX(HT, NORMHT·.01)) and the current height HTIH/HTIS (over
+# ITRUNC·.01 for a broken top, else the height at death) are density-weighted RUNNING means. The dead records sit at the top of the tree arrays
 # (MAXTRE downward), so FMSADD's I=1..MAXTRE loop visits them in REVERSE input order. The bole (FMSVOL) is on the
 # record's class-mean DBHS/HTDEAD; the dead-root biomass stays per tree (×(1−CRDCAY)^10, fmsadd.f:313-320).
 # EM live: LP input record 1 DBHCL 3-4 heights 51.5 (jl per-tree mean 53.125). Every variant bins through fmsadd_bin!

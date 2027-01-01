@@ -2288,6 +2288,8 @@ end
 # ESINIT (esinit.f) per-variant establishment defaults: the Establishment() constructor carries the estb IE/EM/KT values
 # (LAUTAL=LINGRW=.TRUE., STOADJ=1.0); variants whose esinit.f differs add a method (e.g. ci/esinit.f).
 esinit_defaults!(est, ::AbstractVariant) = est
+# AUTMIN, AUTMAX of {v}/grinit.f, the limits of a THINAUTO card without any: 45 and 60 (`Control()`); tt/grinit.f and ut/grinit.f have 20 and 35
+grinit_autlim!(c, ::AbstractVariant) = c
 
 """
     StandState(variant; faithful=true)
@@ -2301,6 +2303,7 @@ function StandState(variant::AbstractVariant; faithful::Bool = true)
     ctrl.variant_code = variant_code(variant)
     fill!(ctrl.sp_form_class, grinit_frmcls(variant))   # grinit.f FRMCLS(I)
     variant isa Ontario && (fill!(ctrl.sp_methc, Int32(8)); fill!(ctrl.sp_methb, Int32(8)))   # canada/on/grinit.f:148-149
+    grinit_autlim!(ctrl, variant)
     StandState(
         variant, coefficients(variant), ctrl, TreeList(variant_maxtre(variant)), PlotData(), SpeciesData(), Calibration(),
         Density(variant_maxtre(variant)), OutputState(), Scratch(variant_maxtre(variant)), FVSRng(), esinit_defaults!(Establishment(), variant),

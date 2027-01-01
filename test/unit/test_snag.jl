@@ -65,6 +65,25 @@ using FVSjl: snag_fall_density, snag_decay_fraction, coefficients, Southern, coe
         @test s.fire.snags.den_hard[1] == 0f0 && s.fire.snags.den_soft[1] == 0f0
     end
 
+    # fmsadd.f: a snag record holds the means of the dead trees of its class. Stock FVS takes the current height of the last tree instead
+    # (docs/patches/fmsadd_broken_top_mean_height.patch): two pines of 46 and 33 ft, broken at 45 and 31 ft, gave a snag that died with 39.5 ft and was 45 ft high.
+    @testset "broken tops: the current height of a snag record is a mean" begin
+        function record(variant, trees...)                                  # (height at death, height of the break or -1, trees per acre)
+            s = StandState(variant); init_blockdata!(s, variant); s.fire = FireState()
+            FVSjl.fmsadd_bin!(s, [(7, 5.4f0, b > 0 ? b : h, h, h, n, b) for (h, b, n) in trees], 2019; ityp = 3, bolefn = (sp, d, h) -> (1f0, 1f0))
+            sn = s.fire.snags
+            return length(sn.sp), sn.height[1], sn.htcur[1], sn.htcur_soft[1]
+        end
+        for v in (Southern(), FVSjl.BritishColumbia())
+            a, b, whole = (46f0, 45f0, 2f0), (33f0, 31f0, 2f0), (29f0, -1f0, 2f0)
+            @test record(v, a, b) == record(v, b, a) == (1, 39.5f0, 38f0, 38f0)   # in either order
+            @test record(v, a) == (1, 46f0, 45f0, 45f0)
+            @test record(v, whole) == (1, 29f0, 29f0, 29f0)
+            @test record(v, a, whole) == (1, 37.5f0, 37f0, 37f0)
+            @test record(v, (30f0, 10f0, 3f0), (30f0, 20f0, 1f0)) == (1, 30f0, 12.5f0, 12.5f0)
+        end
+    end
+
     @testset "snag list: creation + per-cycle aging" begin
         s = StandState(Southern()); init_blockdata!(s, s.variant)
         s.fire = FireState()
