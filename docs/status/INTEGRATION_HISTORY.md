@@ -37,7 +37,7 @@ not clear and stays as in FVS. One table (`src/engine/metric_cards.jl`) now hold
 **Revenue in the US variants:** the same change made `ECON` price the cubic volume of another tree. In 228 saved runs with a thinning from below, the volume sold was the volume cut in 8 of 120 years with a cut; it was too high in 98, with a median of about 6 times,
 and not 0 in 13 years without any merchantable cut. FVSjl had copied the fault; both are corrected and equal.
 
-**Final test run of the release** on the frozen commit `ce8b7841a`: 197,662 checks in 445 test files. 439 files passed. The other six had 116 failures: 115 in goldens that dated from before the corrections of the merchantable volume and of `ECON`, and one in the economics tutorial,
+**Test run before the last corrections** on the frozen commit `ce8b7841a`: 197,662 checks in 445 test files. 439 files passed. The other six had 116 failures: 115 in goldens that dated from before the corrections of the merchantable volume and of `ECON`, and one in the economics tutorial,
 whose results had changed. The goldens were renewed from the corrected FVS and the tutorial was calculated again, without any change of the engine; the six files then passed with all 6,101 checks. Web app: 170 and 136 checks passed.
 
 **Last corrections (2027-01-01, `gold-044`, `parms-044`).** The release was held back for faults that were proven after the run above:
@@ -50,9 +50,10 @@ whose results had changed. The goldens were renewed from the corrected FVS and t
 
 Proven faults of FVS that are corrected in 0.4.4: 106. Diameters of sprouts close to the greatest height of their height curve stay as in FVS; that needs a decision of the FVS developers.
 
-The 4,291 runs of the trial were repeated on `be7da1c70`: all 4,191 that both programs can complete are equal ([table](CERTIFICATION_STATUS.md)). Of 81 runs with fields left blank, 77 are equal, FVS stops in one, and three differ in lines of the text report or of the list of messages only (two in ON, one in KT; planned for 0.4.5). The 903 trial runs with root disease, `COVER` or the beetle on the final code: @@LAST3@@.
+The 4,291 runs of the trial were repeated on `be7da1c70`: all 4,191 that both programs can complete are equal ([table](CERTIFICATION_STATUS.md)). Of 81 runs with fields left blank, 77 are equal, FVS stops in one, and three differ in lines of the text report or of the list of messages only (two in ON, one in KT; planned for 0.4.5). The 903 trial runs with root disease, `COVER` or the beetle on the final code: 876 equal, 23 in which FVS stops, 2 in which both stop, and 2 that no program of FVS can run as they are meant.
 Full suite and tiered suite on `be7da1c70`: 446 files, of which 55 failed, all with expected values from before the correction of the snag height. Those values were made again with the corrected FVS, and only where FVS without that one correction gives the old value exactly.
-Final code: @@FINAL@@.
+**Final test run of 0.4.4** on the final code (`560e2eded`; the files with renewed values on `3abec2c7b`, the same source): 198,212 checks in 446 test files, among them the tiered suite of 24 variants. Every file passed. In a first round three files had failed: two with values
+from before the correction of the snag height, and one that compared two switches which FVS prints before it sets them; they passed after that. Web app: 136 and 170 checks passed.
 
 ## Review of the web app, 2026-12-30 (`release-publish`)
 

@@ -1,11 +1,11 @@
 # FVSjl — certification status
 
-_Last updated 2026-12-31. Method: [DOCTRINE.md](../design/DOCTRINE.md). What is left to do: [ROADMAP.md](ROADMAP.md). What each merge
+_Last updated 2027-01-01. Method: [DOCTRINE.md](../design/DOCTRINE.md). What is left to do: [ROADMAP.md](ROADMAP.md). What each merge
 changed: [INTEGRATION_HISTORY.md](INTEGRATION_HISTORY.md)._
 
-**In short.** All 24 variants are ported and equal live FVS in every compared cell of the test fixtures. The main text report
-(`.out`) and the DEBUG trace are ported and compared as well. The full test suite passed on 2027-01-01 on the code of version 0.4.4 (commit `ce8b7841a`, goldens of five files and one tutorial renewed afterwards, the engine unchanged:
-197,662 checks in 445 test files, with the tiered suite of all variants). No variant is certified yet: one last sweep of the FIA (Forest Inventory and Analysis) stands comes first.
+**In short.** All 24 variants are ported and equal FVS in every compared cell of the test fixtures: the official programs, or FVS with the corrections of [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md) where FVSjl departs from them. The main text report
+(`.out`) and the DEBUG trace are ported and compared as well. The full test suite passed on 2027-01-01 on the code of version 0.4.4 (198,212 checks in 446 test files,
+with the tiered suite of all variants). No variant is certified yet: one last sweep of the FIA (Forest Inventory and Analysis) stands comes first.
 
 ## What "certified" means here
 
@@ -97,7 +97,7 @@ been traced: the faults of FVSjl are repaired, and the remaining differences are
 | Different | 0 |
 
 The 4 runs in the last line but one: three have a landscape keyword of the beetle model that no FVS program of today has linked, and one a root disease type that does not exist. The last three corrections concern root disease in long tree lists, `COVER`
-without living trees, and the Douglas-fir beetle without large trees; the 903 runs with one of these models were run once more on the final code: @@LAST3@@.
+without living trees, and the Douglas-fir beetle without large trees; the 903 runs with one of these models were run once more on the final code: 876 equal, 23 in which FVS stops, 2 in which both stop, and 2 that no program of FVS can run as they are meant.
 
 More runs than before are equal only to the corrected FVS, because 0.4.4 corrects more faults of FVS, among them the height of snags with broken tops. Together they changed 688 runs of the trial; 3,199 of its runs use the fire model.
 The first trial, with version 0.4.2 on 2,491 stands, had 148 runs that differed or stopped only in FVSjl.
