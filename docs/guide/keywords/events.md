@@ -65,6 +65,21 @@ ENDIF
 ```
 *Defines `DENSE` (a BA-to-SDI ratio) and the flag `HEAVY` every cycle, then thins to 120 ft²/ac basal area whenever `HEAVY` is set.*
 
+### Expressions as field values: `PARMS( )`
+
+A card that schedules an activity can take its values from expressions. `PARMS(` … `)` stands after the date and holds the values of field 2 and the following fields, separated by commas. They are
+computed when the activity is due. A list can continue on the next line after a `&`.
+
+```text
+THINBBA         2030 PARMS(0.6*BBA)
+THINDBH         2040 PARMS(0, MAX(8, 0.5*BADBH), 1)
+```
+
+- Every value is required up to the last one that is given: an empty place between two commas is an error. Species are given by their letters, for example `PARMS(DF, 1.2)`.
+- Values that are missing at the end of the list are those of blank fields on the same card, in the units of the variant. The report names them: "FIELDS  3 TO  7 HAVE NO VALUE AND ARE TAKEN AS BLANK."
+- A list without a value that the card needs is refused, and the report says so. `THINPRSC` takes one value, the efficiency.
+- The limits that the plain card checks are not applied to the values of a list.
+
 ### `THEN`, `ALSOTRY`, `ENDIF`
 
 | Keyword | Fields and effect |

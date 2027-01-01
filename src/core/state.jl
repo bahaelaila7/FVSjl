@@ -246,6 +246,7 @@ Base.@kwdef mutable struct EvExtra
     timeint_all::Bool = false                    # a TIMEINT card set every cycle's length (IY(2:) no longer -1; instnd.f IUSR)
     api::Any = nothing                           # ApiCommon (src/api): a caller of the library interface drives this stand
     case_uuid::String = ""                       # CASEID, when they are to be unique (dbs_new_caseid)
+    rd_dense::Any = nothing                       # the same of the inventory, while RDMN1 has compressed it since (no DENSE follows, rdmn1.f:136-206)
     api_dense::Any = nothing                      # the last DENSE's TPROB … AVH, when the API has changed the trees since (api_keep_dense!)
     api_mult::Union{Nothing,ApiMult} = nothing   # XDMULT … XRHMLT as the caller set them
     api_tfall::Union{Nothing,Matrix{Float32}} = nothing   # TFALL(1:MAXSP,0:5) as the caller set it
@@ -2292,6 +2293,8 @@ end
 # ESINIT (esinit.f) per-variant establishment defaults: the Establishment() constructor carries the estb IE/EM/KT values
 # (LAUTAL=LINGRW=.TRUE., STOADJ=1.0); variants whose esinit.f differs add a method (e.g. ci/esinit.f).
 esinit_defaults!(est, ::AbstractVariant) = est
+# AUTMIN, AUTMAX of {v}/grinit.f, the limits of a THINAUTO card without any: 45 and 60 (`Control()`); tt/grinit.f and ut/grinit.f have 20 and 35
+grinit_autlim!(c, ::AbstractVariant) = c
 
 """
     StandState(variant; faithful=true)
@@ -2305,6 +2308,7 @@ function StandState(variant::AbstractVariant; faithful::Bool = true)
     ctrl.variant_code = variant_code(variant)
     fill!(ctrl.sp_form_class, grinit_frmcls(variant))   # grinit.f FRMCLS(I)
     variant isa Ontario && (fill!(ctrl.sp_methc, Int32(8)); fill!(ctrl.sp_methb, Int32(8)))   # canada/on/grinit.f:148-149
+    grinit_autlim!(ctrl, variant)
     StandState(
         variant, coefficients(variant), ctrl, TreeList(variant_maxtre(variant)), PlotData(), SpeciesData(), Calibration(),
         Density(variant_maxtre(variant)), OutputState(), Scratch(variant_maxtre(variant)), FVSRng(), esinit_defaults!(Establishment(), variant),

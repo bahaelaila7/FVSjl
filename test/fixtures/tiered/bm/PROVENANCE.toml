@@ -14,3 +14,4 @@ regimes = ["none", "thinbba", "salvage", "plant_cal", "plant_cyc", "simfire", "m
 stands = ["647500316126144", "12827438010497", "374435108489998", "1127619588290487", "374443645489998", "645155287126144", "41136808010497", "24050542010900", "177426703020004", "177518370020004", "22960873010497", "722766017290487"]
 excluded_no_live_output = []
 live_no_output_cases = 0
+mean_snag_height = "2027-01-01: 12 tables and summaries of runs with a fire, a salvage or dead trees with broken tops are values of the corrected FVS (test/harness/sweep/reference) with fmsadd_broken_top_mean_height; without that patch the same program gives the earlier values"

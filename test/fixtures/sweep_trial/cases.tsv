@@ -15,8 +15,8 @@ BM-21-35	BM	ref
 BM-21-51	BM	live	
 BM-21-66	BM	live	
 BM-21-68	BM	ref	
-BM-21-82	BM	live	
-BM-21-93	BM	live	
+BM-21-82	BM	ref	
+BM-21-93	BM	ref	
 BM-21-94	BM	live	
 CA-21-22	CA	live	
 CA-21-37	CA	live	
@@ -24,11 +24,11 @@ CA-21-55	CA	live
 CA-21-7	CA	live	
 CI-21-14	CI	live	4,2004
 CI-21-33	CI	ref	3,2024
-CI-21-41	CI	live	
+CI-21-41	CI	ref	
 CI-21-75	CI	ref	3,1986
 CI-21-84	CI	live	
-CI-21-87	CI	live	
-CI-21-90	CI	live	
+CI-21-87	CI	ref	
+CI-21-90	CI	ref	
 CI-21-97	CI	live	1,2026
 CR-21-103	CR	ref	
 CR-21-106	CR	ref	
@@ -45,12 +45,12 @@ CR-21-99	CR	ref	4,2005
 CS-21-16	CS	ref	
 CS-21-47	CS	ref	
 CS-21-5	CS	ref	
-EC-21-11	EC	live	
+EC-21-11	EC	ref	
 EC-21-21	EC	ref	
-EC-21-25	EC	live	
+EC-21-25	EC	ref	
 EC-21-27	EC	live	7,2003
 EC-21-3	EC	ref	1,2013
-EC-21-34	EC	live	
+EC-21-34	EC	ref	
 EC-21-53	EC	live	2,2029
 EC-21-61	EC	ref	1,2024
 EC-21-70	EC	live	
@@ -59,33 +59,33 @@ EC-21-81	EC	ref
 EC-21-87	EC	live	
 EC-21-93	EC	live	
 EC-21-96	EC	live	
-EM-21-104	EM	live	
+EM-21-104	EM	ref	
 EM-21-23	EM	ref	
 EM-21-47	EM	live	
 EM-21-65	EM	live	
 EM-21-7	EM	live	4,2024
-EM-21-78	EM	live	
+EM-21-78	EM	ref	
 IE-21-32	IE	live	
 IE-21-51	IE	live	
 IE-21-56	IE	live	
-IE-21-72	IE	live	
+IE-21-72	IE	ref	
 IE-21-93	IE	live	
 KT-21-10	KT	ref	
 KT-21-56	KT	ref	
-KT-21-63	KT	live	5,2012
-KT-21-72	KT	live	
+KT-21-63	KT	ref	5,2012
+KT-21-72	KT	ref	
 LS-21-0	LS	ref	3,2023
-LS-21-23	LS	live	
+LS-21-23	LS	ref	
 LS-21-28	LS	live	
 LS-21-44	LS	live	3,2016
 LS-21-73	LS	live	
-NC-21-21	NC	live	
+NC-21-21	NC	ref	
 NC-21-25	NC	ref	
-NC-21-60	NC	live	5,2020
+NC-21-60	NC	ref	5,2020
 NC-21-61	NC	ref	3,-1
-NC-21-95	NC	live	
+NC-21-95	NC	ref	
 NE-21-11	NE	live	7,2002
-NE-21-37	NE	live	
+NE-21-37	NE	ref	
 NE-21-42	NE	ref	
 NE-21-44	NE	live	
 NE-21-48	NE	live	
@@ -101,7 +101,7 @@ ON-21-34	ON	live
 ON-21-4	ON	ref	
 ON-21-51	ON	ref	6,1992
 ON-21-85	ON	ref	
-OP-21-17	OP	live	
+OP-21-17	OP	ref	
 OP-21-21	OP	live	
 OP-21-3	OP	ref	
 OP-21-33	OP	ref	1,2016
@@ -113,11 +113,11 @@ SN-21-28	SN	live
 SN-21-79	SN	ref	
 SO-21-66	SO	ref	
 SO-21-71	SO	ref	
-TT-21-14	TT	live	5,2022
+TT-21-14	TT	ref	5,2022
 TT-21-21	TT	ref	
 TT-21-3	TT	ref	
 TT-21-41	TT	ref	1,-1
-UT-21-11	UT	live	
+UT-21-11	UT	ref	
 UT-21-59	UT	live	
 UT-21-73	UT	live	
 UT-21-83	UT	ref	
@@ -127,12 +127,12 @@ WC-21-60	WC	ref
 WC-21-70	WC	ref	
 WC-21-78	WC	ref	
 WC-21-96	WC	ref	
-WS-21-14	WS	live	
+WS-21-14	WS	ref	
 WS-21-20	WS	live	
 WS-21-30	WS	live	
 WS-21-36	WS	live	
 WS-21-37	WS	live	
-WS-21-5	WS	live	
+WS-21-5	WS	ref	
 WS-21-53	WS	live	
 WS-21-66	WS	live	
 WS-21-7	WS	live	
@@ -141,7 +141,7 @@ WS-21-73	WS	live	7,2017
 WS-21-80	WS	ref	
 WS-21-85	WS	ref	
 WS-21-93	WS	live	
-WS-32-12	WS	live	
+WS-32-12	WS	ref	
 KT-21-81	KT	ref	2,2033
 H-ON-21-1	ON	ref	
 S-KT-21-1	KT	ref	
@@ -149,13 +149,13 @@ KT-72-10	KT	live
 CS-21-17	CS	ref	2,1999
 AK-72-2	AK	ref	2,2010
 BC-72-3	BC	ref	
-CI-72-4	CI	live	
+CI-72-4	CI	ref	
 EC-72-10	EC	live	
 F-OC-FMIN.POTFSEAS-2z	OC	live	
 F-IE-FMIN.SNAGDCAY-2z	IE	live	
 T-OP-TREE.HTTOPK-200	OP	live	
 T-KT-STAND.SAM_WT-0	KT	live	
-T-OC-STAND.PHOTO_CODE-1	OC	live	
+T-OC-STAND.PHOTO_CODE-1	OC	ref	
 T-SN-STAND.LOCATION-0	SN	live	
 T-BC-STAND.SITE_SPECIES-0	BC	live	
 F-IE-RDIN.RRINIT-7z	IE	live	
@@ -175,6 +175,12 @@ BC-21-82	BC	ref
 T-EM-STAND.PV_CODE-999	EM	live	
 T-EM-STAND.ELEVFT-1	EM	ref	
 T-AK-STAND.NUM_PLOTS-0	AK	ref	
+F-TT-THINAUTO-blank	TT	ref	
+F-UT-THINAUTO-blank	UT	live	
+F-SN-FMIN.PARMS-short	SN	ref	
+F-IE-CLIMATE.MXDENMLT-parms	IE	live	
+F-SN-THINRDSL-parms	SN	live	
+F-UT-CLIMATE.AUTOESTB-sprouts	UT	live	
 F-TT-THINRDEN-6p	TT	ref	
 F-CS-FMIN.FIRECALC-9p	CS	ref	
 WC-72-7	WC	ins	
@@ -185,17 +191,22 @@ NE-72-3	NE	ref
 T-AK-TREE.PLOT_ID-0	AK	live	
 F-KT-ESTAB.ESRANSD-1l	KT	live	
 F-SO-MCFDLN-1l	SO	live	
-X-BC-HTG-0.1	BC	live	
+X-BC-HTG-0.1	BC	ref	
 F-EC-ESTAB.BURNPREP-1z	EC	ref	
 F-PN-RDIN.PLOTINF-1z	PN	live	
 T-IE-TREE.AGE-0	IE	live	
-T-OC-STAND.MODEL_TYPE-1	OC	live	
+T-OC-STAND.MODEL_TYPE-1	OC	ref	
 CI-72-0	CI	live	
 BC-81-14	BC	ins	
 CI-PRUNE-PARMS	CI	ref	
 IE-SPROUT-PARMS	IE	ref	
 CI-SETSITE-BAMAX	CI	live	
 F-NC-TREESZCP-2l	NC	ref	
+F-SO-FMIN.SNAGFALL-age	SO	ref	
+F-SO-FMIN.SNAGFALL-rate	SO	ref	
+F-SO-FMIN.SNAGPBN-years	SO	ref	
+F-WS-LOCATION.district-latitude	WS	ref	
+F-WS-LOCATION.no-latitude	WS	ref	
 T-ON-TREE.SPECIES-empty	ON	ref	
 M-ON-32-4	ON	ref	
 M-ON-32-38	ON	ref	
@@ -215,3 +226,8 @@ ON-1230-51	ON	ref	2,2029
 NC-21-6	NC	ref	
 NC-21-49	NC	ref	
 NC-21-72	NC	ref	
+F-SN-THINAUTO-ties	SN	live	
+F-IE-RDMN1-manual	IE	ref	
+F-IE-RDMN1-trees	IE	ref	
+F-IE-DFB-small_trees	IE	ins	
+F-NC-COVER-no_living_trees	NC	ref	

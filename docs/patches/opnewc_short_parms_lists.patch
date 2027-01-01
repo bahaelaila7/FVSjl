@@ -1,0 +1,401 @@
+--- a/base/opnewc.f
++++ b/base/opnewc.f
+@@ -111,6 +111,12 @@
+    60 CONTINUE
+    65 CONTINUE
+ C
++C     A LIST WITH FEWER VALUES THAN THE KEYWORD HAS FIELDS: ADD THOSE OF
++C     THE BLANK FIELDS.
++C
++      CALL OPBLNK (IACTK,ICEX,KODE)
++      IF (KODE.NE.0) RETURN
++C
+ C     STORE THE LOCATION OF THE OPCODE IN KODE.
+ C
+       KODE=ICOD
+@@ -164,3 +170,385 @@
+ 
+       RETURN
+       END
++C
++      SUBROUTINE OPBLNK (IACTK,ICEX,KODE)
++      IMPLICIT NONE
++C----------
++C BASE $Id$
++C----------
++C
++C     COMPLETES AN EXPRESSION PARMS(V1,V2,...) THAT HAS FEWER VALUES
++C     THAN THE KEYWORD HAS FIELDS. THE VALUES THAT ARE MISSING ARE THOSE
++C     OF THE BLANK FIELDS OF THE KEYWORD (EVENT MONITOR USER'S GUIDE,
++C     INT-GTR-275, PAGE 6, RULE 4). THEY ARE ADDED AS CONSTANTS IN THE
++C     UNITS OF THE KEYWORD, AHEAD OF THE COMPILATION.
++C
++C     IACTK = THE ACTIVITY CODE.
++C     ICEX  = THE NUMBER OF CHARACTERS IN CEXPRS (OPCOM); CHANGED.
++C     KODE  = 0 OK, 1 TOO FEW VALUES FOR AN ACTIVITY, OR NO ROOM.
++C
++C     T     = THE VALUES OF THE BLANK FIELDS, WHERE
++C             *   THE KEYWORD NEEDS THE FIELD;
++C             E   EFF, L AUTMIN, H AUTMAX, P ITHNPN (COMMON CONTRL);
++C             #N  THE TEXT OF THE NTH VALUE THAT IS GIVEN.
++C
++COMMONS
++C
++      INCLUDE 'PRGPRM.F77'
++C
++      INCLUDE 'OPCOM.F77'
++C
++      INCLUDE 'CONTRL.F77'
++C
++COMMONS
++C
++      INTEGER IACTK,ICEX,KODE,I,J,K,N,NP,NF,NEED,LEV,IBEG,IEND,LADD
++      INTEGER I1(50),I2(50),J1(20),J2(20),ISTLNB
++      REAL X
++      CHARACTER T*200,ADD*2000,C,NUM*12
++C
++      KODE=0
++      T=' '
++      SELECT CASE (IACTK)
++C
++C     BASE MODEL
++C
++        CASE (222)
++          T='L,H,E'
++        CASE (223:226)
++          T='*,E,0,999,0,999'
++        CASE (227)
++          T='E'
++        CASE (228,232)
++          T='0,999,E,0,0,0'
++        CASE (230,231,234:236)
++          T='*,0,0,0,999,0'
++        CASE (233)
++          T='0,0,999,E'
++        CASE (237)
++          T='0,24,0,1.4,2,0,0'
++        CASE (248)
++          T='P,*'
++        CASE (201)
++          T='0,*'
++        CASE (206)
++          T='*,1'
++        CASE (200,202)
++          T='0,0,0,0,0'
++          IF (IACTK.EQ.200 .AND. (VARACD.EQ.'BC' .OR. VARACD.EQ.'ON'))
++     >      T='0,0,0,0'
++        CASE (203)
++          T='0,0,1'
++        CASE (249)
++          T='2,0,0.5,0,0,99'
++        CASE (91:93,96)
++          T='0,1'
++        CASE (90,94,98,99)
++          T='0,1,0,999'
++        CASE (97)
++          T='0,0,0,999,0,0'
++        CASE (110)
++          T='0,0,0,0,1,0'
++        CASE (111,120)
++          T='0,0,0,0,0,0'
++        CASE (81)
++          T='0,0,0,0,0'
++        CASE (260)
++          T='200,0,0,1'
++        CASE (215,216)
++          T='*,*,*,*,*,*'
++C
++C     FIRE MODEL
++C
++        CASE (2501)
++          T='0,0'
++        CASE (2505)
++          T='0,0,0,0,0,0,0'
++        CASE (2506)
++          T='20,1,70,1,100,1'
++        CASE (2507)
++          T='1,-1,-1'
++        CASE (2520)
++          T='0,999,5,1,0.9,0'
++        CASE (2523)
++          T='1,LININT(#1,1,2,70,100),LININT(#1,1,2,10,30),'//
++     >      'LININT(#1,1,2,80,60),0'
++        CASE (2525)
++          T='0,1,-1'
++        CASE (2530)
++          T='6,11,0,0,9999,0'
++        CASE (2539)
++          T='*,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1'
++        CASE (2549)
++          T='0,2,2000,1800,1500,0.1,0.75,8000'
++        CASE (2550)
++          T='1,-1'
++        CASE (2554)
++          T='0,0,0,999'
++C
++C     ESTABLISHMENT MODEL
++C
++        CASE (430,431)
++          T='0,*,100,0,0,0'
++        CASE (95,442)
++          T='0,*'
++        CASE (450)
++          T='0,1,1,0,999'
++C
++C     CLIMATE-FVS
++C
++        CASE (2801,2802)
++          T='*,*,*'
++        CASE (2803)
++          T='*,*'
++        CASE (2804)
++          T='*'
++      END SELECT
++C
++C     BC AND ON: THE SAME IN THE UNITS OF THE KEYWORD. THE EXPRESSION IS
++C     CONVERTED WHEN THE ACTIVITY IS FETCHED (METRIC OPFIND); THE LAST
++C     DIGITS ARE SUCH THAT THE RESULT IS THE VALUE OF THE KEYWORD.
++C
++      IF (VARACD.EQ.'BC' .OR. VARACD.EQ.'ON') THEN
++        SELECT CASE (IACTK)
++        CASE (90)
++          T='0,1,0,998.99805'
++        CASE (237)
++          T='0,60.96,0,1.4,5.0800004,0,0'
++        CASE (249)
++          T='2,0,0.5,0,0,98.9998'
++        CASE (450)
++          T='0,1,1,0,998.99805'
++        CASE (2506)
++          T='32.179996,1,21.111113,1,100,1'
++        CASE (2507)
++          T='1,-0.3048,-1'
++        CASE (2520)
++          T='0,2537.46,5,1,0.9,0'
++        CASE (2530)
++          T='6,11,0,0,22414.174,0'
++        CASE (2539)
++          T='*,-3.28084,-3.28084,-3.28084,-3.28084,-4.882408,'//
++     >      '-4.882408,-4.882408,-4.882408,-0.3048,-1,-3.28084,'//
++     >      '-4.882408'
++        CASE (2549)
++          T='0,2,6561.6797,5905.5117,4921.26,1.6018378,12.013783,18608'
++        CASE (2554)
++          T='0,0,0,2537.46'
++        END SELECT
++      ENDIF
++      IF (VARACD.EQ.'BC') THEN
++        SELECT CASE (IACTK)
++        CASE (94,98:99)
++          T='0,1,0,2537.46'
++        CASE (97)
++          T='0,0,0,2537.46,0,0'
++        CASE (223:226)
++          T='*,E,0,2537.46,0,304.49518'
++        CASE (228)
++          T='0,2537.46,E,0,0,0'
++        CASE (230,235)
++          T='*,0,0,0,998.99805,0'
++        CASE (231,234,236)
++          T='*,0,0,0,2537.46,0'
++        CASE (232)
++          T='0,304.49518,E,0,0,0'
++        CASE (233)
++          T='0,0,2537.46,E'
++        END SELECT
++      ELSEIF (VARACD.EQ.'ON') THEN
++        SELECT CASE (IACTK)
++        CASE (94,98:99)
++          T='0,1,0,998.99805'
++        CASE (97)
++          T='0,0,0,998.99805,0,0'
++        CASE (223:226)
++          T='*,E,0,998.99805,0,999'
++        CASE (228)
++          T='0,998.99805,E,0,0,0'
++        CASE (230,235)
++          T='*,0,0,0,393.30554,0'
++        CASE (231,234,236)
++          T='*,0,0,0,998.99805,0'
++        CASE (232)
++          T='0,119.87976,E,0,0,0'
++        CASE (233)
++          T='0,0,998.99805,E'
++        END SELECT
++      ENDIF
++      IF (T.EQ.' ') RETURN
++C
++C     THE VALUES OF THE EXPRESSION. ONE THAT IS NOT A CORRECT PARMS
++C     IS LEFT TO ALGCMP.
++C
++      N=0
++      I=0
++      IBEG=0
++      DO 10 J=1,ICEX
++      IF (CEXPRS(J).EQ.' ') GOTO 10
++      IF (CEXPRS(J).EQ.'(') THEN
++         IBEG=J
++         GOTO 20
++      ENDIF
++      I=I+1
++      IF (I.GT.5) RETURN
++      NUM(I:I)=CEXPRS(J)
++   10 CONTINUE
++   20 CONTINUE
++      IF (IBEG.EQ.0 .OR. I.NE.5) RETURN
++      IF (NUM(1:5).NE.'PARMS') RETURN
++      LEV=1
++      IEND=0
++      K=IBEG+1
++      DO J=IBEG+1,ICEX
++        C=CEXPRS(J)
++        IF (LEV.EQ.1 .AND. (C.EQ.',' .OR. C.EQ.')')) THEN
++           IF (N.GE.50) RETURN
++           N=N+1
++           I1(N)=K
++           I2(N)=J-1
++           K=J+1
++           IF (C.EQ.')') THEN
++              IEND=J
++              EXIT
++           ENDIF
++        ELSEIF (C.EQ.'(') THEN
++           LEV=LEV+1
++        ELSEIF (C.EQ.')') THEN
++           LEV=LEV-1
++        ENDIF
++      ENDDO
++      IF (IEND.EQ.0) RETURN
++      NP=N
++      DO N=1,NP
++        DO WHILE (I1(N).LE.I2(N) .AND. CEXPRS(I1(N)).EQ.' ')
++          I1(N)=I1(N)+1
++        ENDDO
++        IF (I1(N).GT.I2(N)) RETURN
++        DO WHILE (CEXPRS(I2(N)).EQ.' ')
++          I2(N)=I2(N)-1
++        ENDDO
++      ENDDO
++C
++C     THE VALUES OF THE BLANK FIELDS.
++C
++      NF=0
++      NEED=0
++      LEV=0
++      K=1
++      DO J=1,ISTLNB(T)+1
++        C=T(J:J)
++        IF (LEV.EQ.0 .AND. (C.EQ.',' .OR. C.EQ.' ')) THEN
++           NF=NF+1
++           J1(NF)=K
++           J2(NF)=J-1
++           K=J+1
++           IF (T(J1(NF):J2(NF)).EQ.'*') NEED=NF
++        ELSEIF (C.EQ.'(') THEN
++           LEV=LEV+1
++        ELSEIF (C.EQ.')') THEN
++           LEV=LEV-1
++        ENDIF
++      ENDDO
++C
++C     TOO FEW VALUES. (CLIMATE-FVS WANTS THE EXACT NUMBER.)
++C
++      IF (NP.LT.NEED .OR.
++     >    (NP.GT.NEED .AND. IACTK.GE.2801 .AND. IACTK.LE.2804)) THEN
++         WRITE (JOSTND,30) NP,NEED
++   30    FORMAT (T12,'THE LIST HAS',I3,' VALUES, THE KEYWORD NEEDS',I3,
++     >           '. THE ACTIVITY IS NOT DONE.')
++         CALL ERRGRO (.TRUE.,4)
++         KODE=1
++         RETURN
++      ENDIF
++      IF (NP.GE.NF) RETURN
++C
++C     MOISTURE: THE LIVE HERBS ARE AS THE LIVE WOODY FUELS.
++C
++      IF (IACTK.EQ.2505 .AND. NP.EQ.6) THEN
++         T(J1(7):)='#6'
++         J2(7)=J1(7)+1
++      ENDIF
++C
++C     THE TEXT TO ADD.
++C
++      LADD=0
++      DO N=NP+1,NF
++        LADD=LADD+1
++        ADD(LADD:LADD)=','
++        J=J1(N)
++        DO WHILE (J.LE.J2(N))
++          C=T(J:J)
++          I=0
++          X=0.
++          IF (J1(N).EQ.J2(N)) THEN
++             IF (C.EQ.'E') X=EFF
++             IF (C.EQ.'L') X=AUTMIN
++             IF (C.EQ.'H') X=AUTMAX
++             IF (C.EQ.'P') X=FLOAT(ITHNPN)
++             IF (INDEX('ELHP',C).GT.0) I=1
++          ENDIF
++          IF (I.EQ.1) THEN
++             CALL OPBLNN (X,NUM)
++             I=ISTLNB(NUM)
++             ADD(LADD+1:LADD+I)=NUM(1:I)
++             LADD=LADD+I
++          ELSEIF (C.EQ.'#') THEN
++             J=J+1
++             K=ICHAR(T(J:J))-ICHAR('0')
++             IF (LADD+I2(K)-I1(K)+200.GT.LEN(ADD)) GOTO 90
++             DO I=I1(K),I2(K)
++               LADD=LADD+1
++               ADD(LADD:LADD)=CEXPRS(I)
++             ENDDO
++          ELSE
++             LADD=LADD+1
++             ADD(LADD:LADD)=C
++          ENDIF
++          J=J+1
++        ENDDO
++      ENDDO
++      IF (ICEX+LADD.GT.MXEXPR) GOTO 90
++      DO I=ICEX,IEND,-1
++        CEXPRS(I+LADD)=CEXPRS(I)
++      ENDDO
++      DO I=1,LADD
++        CEXPRS(IEND+I-1)=ADD(I:I)
++      ENDDO
++      ICEX=ICEX+LADD
++      IF (NP+1.EQ.NF) THEN
++         WRITE (JOSTND,40) NF+1
++   40    FORMAT (T12,'FIELD',I3,' HAS NO VALUE AND IS TAKEN AS BLANK.')
++      ELSE
++         WRITE (JOSTND,50) NP+2,NF+1
++   50    FORMAT (T12,'FIELDS',I3,' TO',I3,' HAVE NO VALUE AND ARE ',
++     >           'TAKEN AS BLANK.')
++      ENDIF
++      RETURN
++   90 CONTINUE
++      CALL ERRGRO (.TRUE.,4)
++      KODE=1
++      RETURN
++      END
++C
++      SUBROUTINE OPBLNN (X,NUM)
++      IMPLICIT NONE
++C
++C     WRITES X WITH AS FEW DECIMALS AS GIVE X AGAIN.
++C
++      REAL X,Y
++      INTEGER I,K
++      CHARACTER NUM*12,FMT*8
++      DO K=0,9
++        WRITE (FMT,'(''(F12.'',I1,'')'')') K
++        WRITE (NUM,FMT) X
++        IF (INDEX(NUM,'*').GT.0) EXIT
++        READ (NUM,'(F12.0)') Y
++        IF (Y.EQ.X) EXIT
++      ENDDO
++      NUM=ADJUSTL(NUM)
++      I=LEN_TRIM(NUM)
++      IF (NUM(I:I).EQ.'.') NUM(I:I)=' '
++      RETURN
++      END

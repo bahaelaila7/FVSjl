@@ -36,6 +36,7 @@ op_yard 20
 pn_none 0
 pn_simfire 0
 sn_ffe 0
+sn_fixcw 0
 sn_none 0
 sn_simfire 0
 so_509none 10

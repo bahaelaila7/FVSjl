@@ -343,7 +343,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_longrun.jl")# C4: COMCUP zero-PROB record deletion (long unthinned run)
     include("integration/test_event_monitor.jl")# C4: event monitor (IF/THEN/ENDIF) evaluator + firing
     include("integration/test_em_functions.jl") # event-monitor functions (ALGEVL register machine, EVLDX SUMSTAT/DBHDIST/STRSTAT/CCFSP/…, FMEVMON FFE functions, CLSPVIAB) + SPMCDBH/TREEBIO/ECON/PARMS/ORGANON vars vs FVS{v}_up: 27 cases (oc_org40/op_org40: dense big-6 stands past the HTFORTY 40-TPA cut; oc_h40w/op_h40w: a class ending at 40.5 TPA), .sum + SHA-256 of FVS_Compute/Summary/Error
-    include("integration/test_kwfin_parms.jl")  # OPNEWC activity keywords plain + PARMS (FIXDG/FIXHTG/HTGSTOP/TOPKILL/FIXMORT/CRNMULT/RESETAGE/YARDLOSS/PRUNE/FIXCW/SETSITE/CCADJ/THINQFA/PRMFROST) vs FVS{sn,ak}_up + PARMS in FMIN/ESTAB: 46 cases, .sum + SHA-256 of every output table
+    include("integration/test_kwfin_parms.jl")  # OPNEWC activity keywords plain + PARMS (FIXDG/FIXHTG/HTGSTOP/TOPKILL/FIXMORT/CRNMULT/RESETAGE/YARDLOSS/PRUNE/FIXCW/SETSITE/CCADJ/THINQFA/PRMFROST) vs FVS{sn,ak}_up + PARMS in FMIN/ESTAB: 48 cases, .sum + SHA-256 of every output table
     include("integration/test_kwfin_misc.jl")   # FFE/ESTAB/DM keywords outside their block ⇒ FVS01 (sn_offblk) + HABTYP FVS14/FVS03 order (ca/nc/so/oc/ws/bc) vs FVS{v}_up
     include("integration/test_growth_periods.jl")  # GROWTH measurement types/periods on an inventory with dead trees (IDG 0 with FINT 7 / FINTM 5, IDG 2), all 24 variants vs live: .sum + SHA-256 of every output table
     include("integration/test_insects.jl")  # DFB / MPB / WSBW DEFOL outbreaks (11 western variants) vs FVS with the insect models linked: .sum + SHA-256 of every output table
@@ -353,6 +353,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_kwfields.jl")    # MODTYPE / StandInit forest + model type, CLIMATE cards, COMPRESS, MORTMULT groups, INPFILE type, SNAGCLAS/SNAGOUT, MISTPRT vs FVS{v}_up
     include("integration/test_kwmethods.jl")    # SDICALC / PARMS / slot carry-over / metric tables / COVER vs FVS{v}_up
     include("unit/test_metric_cards.jl")          # the table of units of the cards of BC and ON: names and factors
+    include("integration/test_short_parms_lists.jl")  # every keyword that takes PARMS( ): short list = card with blank fields = full list
     include("integration/test_metric_cards.jl")   # cards of BC and ON whose units FVS gets wrong: card = PARMS( ) = sibling card = repaired reference
     include("integration/test_repairs1230.jl")   # faults of FVS (economics, growth, crowns, best trees) vs the repaired reference
     include("integration/test_faults_fvs.jl")              # one run for each fault of FVS that FVSjl corrects

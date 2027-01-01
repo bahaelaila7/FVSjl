@@ -849,7 +849,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 c.cal_cortem[sp] = fexp(corv)     # CORTEM = EXP(COR) at calibration time (before any CORMLT re-scale)
                 slop[sp] = slp; bnx[sp] = bnxv; bny[sp] = bnyv; calibrated[sp] = true
             else
-                csnxx < 0f0 && mr_calibration_note!(s, :poor, sp)
+                mr_calibration_note!(s, :poor, sp)
                 # POOR SELECTION (GO TO 190 → 193-194): WCI = WC = 0 (:487), CORTEM = EXP(COR) (COR untouched), STDRAT keeps
                 # the DO 150 default 1.0, NUMCAL = N ≥ FNMIN ⇒ DBSCALIB writes the row. Stock FVS then traps there (dbsqlite/
                 # dbscalib.f:180 RCORMULT = EXP(LOG(1)/0)); the private oracle reports RCORMULT = CORTEM (docs/FVS_SOURCE_BUGS.md).

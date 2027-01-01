@@ -27,7 +27,7 @@ runs; the others serve special purposes. New users are advised to begin with the
 | cut a range of diameters, or everything | [`THINDBH`](keywords/thinning.md#thindbh) |
 | cut by height | [`THINHT`](keywords/thinning.md#thinht) |
 | thin whenever the stand exceeds a given density | [`THINAUTO`](keywords/thinning.md#thinauto), or [`IF`](keywords/events.md#if) with any thinning |
-| protect or prefer a species | [`SPECPREF`](keywords/thinning.md#specpref), [`LEAVESP`](keywords/thinning.md#leavesp) |
+| protect or prefer a species | [`SPECPREF`](keywords/thinning.md#specpref), [`SPLEAVE`](keywords/thinning.md#spleave) |
 | prune | [`PRUNE`](keywords/thinning.md#pruning-and-the-northeastern-density-thinning) |
 | **Establish new trees** | |
 | plant | [`PLANT`](keywords/regeneration.md#plant) in an [`ESTAB`](keywords/regeneration.md#estab) block |
@@ -427,7 +427,6 @@ conflicting cards the later one applies. See [YAML_KEYWORDS.md](YAML_KEYWORDS.md
 | [`LATITUDE`](keywords/insects.md#latitude) | Bark beetles, tussock moth and budworm | Sets the forest latitude (`FORLAT`) used by the population-dynamics resistance/emergence model |
 | [`LBSCFV`](keywords/economics.md#further-economics-keywords) | Economics | Pounds per cubic foot, (2) species: puts tons into the log stock table |
 | [`LDMGMTID`](keywords/landscape.md#) | Landscape runs | Unit of records "stand id, new management id (columns 10-13)", ended by `-999` |
-| [`LEAVESP`](keywords/thinning.md#leavesp) | Thinning and harvest | Marks a species as protected (leave) |
 | [`LIGHTN`](keywords/pine-beetle.md#keywords-of-the-bmppin-block-landscape-runs) | Westwide pine beetle | Date, (2) strikes per acre and year, default 0.002 |
 | [`LOCATE`](keywords/run-setup.md#more-run-setup-input-and-printing-keywords) | Stand and run setup | Latitude, (2) longitude, (3) state code, (4) county code |
 
@@ -736,7 +735,7 @@ conflicting cards the later one applies. See [YAML_KEYWORDS.md](YAML_KEYWORDS.md
 | [`SPECRVN`](keywords/economics.md#further-economics-keywords) | Economics | One cost, one revenue |
 | [`SPGROUP`](keywords/run-setup.md#spgroup) | Stand and run setup | Defines a species group |
 | [`SPLABEL`](keywords/run-setup.md#more-run-setup-input-and-printing-keywords) | Stand and run setup | Next record(s): labels of the stand, separated by commas |
-| [`SPLEAVE`](keywords/thinning.md#spleave) | Thinning and harvest | Identical to `LEAVESP` (same handler, cut code 206): flags a species as a leave species that is excluded … |
+| [`SPLEAVE`](keywords/thinning.md#spleave) | Thinning and harvest | Marks a species as protected (leave) |
 | [`SPORE`](keywords/root-disease.md#further-root-disease-keywords) | Western Root Disease | New annosus centers from stumps |
 | [`SPRAY`](keywords/pine-beetle.md#keywords-of-the-bmppin-block-landscape-runs) | Westwide pine beetle | Date, (2) unit, (3) share protected |
 | [`SPREAD`](keywords/root-disease.md#further-root-disease-keywords) | Western Root Disease | Date, (2) 0 fixed rates, 1 computed each cycle, 2 computed and averaged, (3), (4) fixed rates in feet … |

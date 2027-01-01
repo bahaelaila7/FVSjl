@@ -534,7 +534,7 @@ const _EV_G3 = Set(["ACC", "MORT", "PAI", "DTPA", "DTPA%", "DBA", "DBA%", "DCCF"
 
 # DENSE's stand sums (dense.f:155-297): TPROB, BA, RELDEN, RMSQD, AVH — as jl's .sum rows compute them.
 function _ev_dense(s::StandState; cycle0::Bool = false)
-    x = s.control.ev_x.api_dense
+    x = last_dense(s)
     x === nothing || return (tprob = x.tprob, ba = x.ba, relden = x.relden, rmsqd = x.rmsqd, avh = x.avh)
     t = s.trees; tprob = 0f0
     @inbounds for i in _dense_order(s); tprob += t.tpa[i]; end
@@ -561,8 +561,8 @@ end
 # DR016 (dense.f:166-251): Zeide's generalized mean diameter (ΣPROB·D^1.605 over D ≥ DBHSDI, species-major IND1
 # order) / TPROB, ^(1/1.605); 0 with no trees or TPROB 0.
 function _ev_dr016(s::StandState, tprob::Float32)::Float32
-    t = s.trees; thr = s.control.dbh_zeide; z = 0f0; x = s.control.ev_x.api_dense
-    x === nothing || return x.dr016                                            # the API has changed the trees since DENSE (evtstv.f:288, :526)
+    t = s.trees; thr = s.control.dbh_zeide; z = 0f0; x = last_dense(s)
+    x === nothing || return x.dr016                                            # evtstv.f:288, :526
     (t.n > 0 && tprob > 0f0) || return 0f0
     @inbounds for i in _ind1_order(s)
         d = t.dbh[i]
@@ -2449,8 +2449,8 @@ end
 OPGET → OPEVAL (opfind.f:83-86, opeval.f) for the PARMS activities due in cycle `cyc` (0-based) whose consumer runs at
 `phase` (see `_PARMS_KW`): ALGEVL over the current event-monitor registers; every argument defined ⇒ PRMS(1..NP) = their
 values and the activity is stored as its keyword's OPNEW would have stored those PRMS (`_parms_store!`); otherwise (an
-undefined or erroneous argument) the activity is deleted with FVS21 (opeval.f:72-77). A PRMS beyond NP reads 0 (FVS reads
-the consumer's uninitialised local — the strict oracles trap on it; keyfiles should supply every parameter). An activity
+undefined or erroneous argument) the activity is deleted with FVS21 (opeval.f:72-77). A list of the key file has all its values
+(`parms_text!`); one that a caller of the library adds with fewer reads 0. An activity
 dated ≤ 0 (every cycle, opexpn.f) is one per cycle since `opexpn_copies!`.
 """
 function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle, every::Bool = true)
@@ -2463,13 +2463,16 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
     c0 = s.control.cycle
     s.control.cycle = Int32(cyc)
     try
-        ctx = phase === :grincr ? ev_stale_ctx(s) : EventCtx(Int(cyc) + 1, Int(current_cycle_year(s)), s)
+        ctx = phase === :grincr || phase === :cratet ? ev_stale_ctx(s) : EventCtx(Int(cyc) + 1, Int(current_cycle_year(s)), s)
         k = 0
         while k < length(pa)
             k += 1
             a = pa[k]
             sp = _parms_spec(a.kw)
-            (sp[1] === phase && phase !== :resage && act_due(s, a.idt)) || continue
+            here = phase === :cratet ? a.kw == "CRNMULT" : sp[1] === phase && phase !== :resage ||
+                   phase === :grincr && a.kw == "CLMXDENMLT"          # SDICAL ahead of EVMON (grincr.f:243); :mult is for what an event adds in this cycle
+            here && act_due(s, a.idt) || continue
+            (a.kw == "MOISTURE" || a.kw == "FLAMEADJ") && _due_fire_index(s) == 0 && continue       # fmburn.f:309-385: without a fire no OPGET
             a.kw == "SPROUT" && !(s.control.lsprut && !isempty(s.control.cut_log)) && continue        # esnutr.f:112-119: no ESUCKR in this cycle, no OPGET
             rep = a.idt <= 0
             rep && !every && continue

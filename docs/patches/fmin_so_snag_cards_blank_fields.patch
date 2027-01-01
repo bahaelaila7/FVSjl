@@ -1,0 +1,59 @@
+diff --git a/fire/base/fmin.f b/fire/base/fmin.f
+index 57aed5f..033c440 100644
+--- a/fire/base/fmin.f
++++ b/fire/base/fmin.f
+@@ -471,6 +471,6 @@ C
+          IF (LNOTBK(2)) FALLX(JSP) = ARRAY(2)
+-         IF (FALLX(JSP) .LT. 0.001) FALLX(JSP) = 0.001
++         IF (LNOTBK(2) .AND. FALLX(JSP) .LT. 0.001) FALLX(JSP)=0.001
+ 
+          IF (LNOTBK(3)) ALLDWN(JSP) = ARRAY(3)
+-         IF (ALLDWN(JSP) .LT. 0.0) ALLDWN(JSP) = 0.0
++         IF (LNOTBK(3) .AND. ALLDWN(JSP) .LT. 0.0) ALLDWN(JSP)=0.0
+ 
+@@ -480,5 +480,5 @@ C
+             IF (LNOTBK(2)) FALLX(JSP) = ARRAY(2)
+-            IF (FALLX(JSP) .LT. 0.001) FALLX(JSP) = 0.001
++            IF (LNOTBK(2) .AND. FALLX(JSP) .LT. 0.001) FALLX(JSP)=0.001
+             IF (LNOTBK(3)) ALLDWN(JSP) = ARRAY(3)
+-            IF (ALLDWN(JSP) .LT. 0.0) ALLDWN(JSP) = 0.0
++            IF (LNOTBK(3) .AND. ALLDWN(JSP) .LT. 0.0) ALLDWN(JSP)=0.0
+          ENDDO
+@@ -488,4 +488,4 @@ C
+ 
+-      IF(LKECHO)WRITE(JOSTND,915) KEYWRD, KARD(1)(1:3), FALLX(JSP),
+-     &                             ALLDWN(JSP)
++      IF(LKECHO)WRITE(JOSTND,915) KEYWRD, KARD(1)(1:3),
++     &                   MAX(FALLX(JSP),0.001), MAX(ALLDWN(JSP),0.0)
+   915 FORMAT(/A8,'   FOR SPECIES ',A,
+@@ -637,3 +637,3 @@ C
+          IF (LNOTBK(2)) DECAYX(JSP) = ARRAY(2)
+-         IF (DECAYX(JSP) .LT. 0.0) DECAYX(JSP) = 0.0
++         IF (LNOTBK(2) .AND. DECAYX(JSP) .LT. 0.0) DECAYX(JSP)=0.0
+       ELSE
+@@ -642,3 +642,3 @@ C
+             IF (LNOTBK(2)) DECAYX(JSP) = ARRAY(2)
+-            IF (DECAYX(JSP) .LT. 0.0) DECAYX(JSP) = 0.0
++            IF (LNOTBK(2) .AND. DECAYX(JSP) .LT. 0.0) DECAYX(JSP)=0.0
+          ENDDO
+@@ -648,3 +648,4 @@ C
+ 
+-      IF(LKECHO)WRITE(JOSTND,1115) KEYWRD, KARD(1)(1:3), DECAYX(JSP)
++      IF(LKECHO)WRITE(JOSTND,1115) KEYWRD, KARD(1)(1:3),
++     &                             MAX(DECAYX(JSP),0.0)
+  1115 FORMAT(/A8,'   FOR SPECIES ',A,
+@@ -1235,5 +1236,5 @@ C
+ 
+-      IF (PBSOFT .LT. 0.0) PBSOFT = 0.0
++      IF (LNOTBK(1) .AND. PBSOFT .LT. 0.0) PBSOFT = 0.0
+       IF (PBSOFT .GT. 1.0) PBSOFT = 1.0
+-      IF (PBSMAL .LT. 0.0) PBSMAL = 0.0
++      IF (LNOTBK(2) .AND. PBSMAL .LT. 0.0) PBSMAL = 0.0
+       IF (PBSMAL .GT. 1.0) PBSMAL = 1.0
+@@ -1243,4 +1244,4 @@ C
+ 
+-      IF(LKECHO)WRITE(JOSTND,2420) KEYWRD,PBSOFT,PBSMAL,PBTIME,PBSIZE,
+-     >                             PBSCOR
++      IF(LKECHO)WRITE(JOSTND,2420) KEYWRD,MAX(PBSOFT,0.0),
++     >                   MAX(PBSMAL,0.0),PBTIME,PBSIZE,PBSCOR
+  2420 FORMAT(/A8,'   THE PROPORTIONS OF SOFT OR SMALL SNAGS TO ',

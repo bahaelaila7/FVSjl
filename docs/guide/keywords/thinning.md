@@ -2,7 +2,7 @@
 
 [All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry) · [Metric units in BC and ON](../VARIANTS.md#units-of-the-keyword-cards-in-bc-and-on)
 
-Thinning keywords schedule a **cut** on a given cycle. FVSjl processes them in two passes in each cutting cycle, as in FVS `cuts.f`: first the **modifiers** (`SPECPREF`, `SPLEAVE`/`LEAVESP`, `MINHARV`, `SETPTHIN`, `TCONDMLT`) set the parameters used by the methods, then the **methods** (`THIN*`) remove trees. Same-cycle activities apply in input order.
+Thinning keywords schedule a **cut** on a given cycle. FVSjl processes them in two passes in each cutting cycle, as in FVS `cuts.f`: first the **modifiers** (`SPECPREF`, `SPLEAVE`, `MINHARV`, `SETPTHIN`, `TCONDMLT`) set the parameters used by the methods, then the **methods** (`THIN*`) remove trees. Same-cycle activities apply in input order.
 
 ### Thinning from below and from above
 
@@ -299,8 +299,8 @@ SETPTHIN        2020        3.        1.
 **Parameters:**
 
 - `year`(1) — date the automatic rule becomes active.
-- `autmin`(2) — lower stocking bound, percent of full stocking (the residual). Default 45.
-- `autmax`(3) — upper stocking bound, percent — the trigger. Default 60.
+- `autmin`(2) — lower stocking bound, percent of full stocking (the residual). Default 45; 20 in TT and UT.
+- `autmax`(3) — upper stocking bound, percent — the trigger. Default 60; 35 in TT and UT.
 - `cut_efficiency`(4) — fraction 0–1 removed per selected tree; blank ⇒ CUTEFF (1.0).
 
 **Example:**
@@ -348,41 +348,23 @@ SPECPREF        2010        LP        5.
 ```
 *From 2010, loblolly pine gets a +5 removal preference, so thinnings remove loblolly pine before trees of the same size of other species.*
 
-#### LEAVESP
-**What it does:** Marks a species as **protected (leave)**. A leave species is excluded from *every* thinning: its trees are included neither in the class stocking nor in the removal. `LEAVESP` is an alias of `SPLEAVE`. It is used to exclude a species from harvest entirely (e.g. to protect a hardwood or a rare species while thinning conifers).
+#### SPLEAVE
+**What it does:** Marks a species as **protected (leave)**. A leave species is excluded from *every* thinning: its trees are included neither in the class stocking nor in the removal. It is used to exclude a species from harvest entirely (e.g. to protect a hardwood or a rare species while thinning conifers).
 
 **Parameters:**
 
 - `year`(1) — date the flag takes effect.
-- `species`(2) — SPDECD species/group: a code/index, `0` = reset all species to *not* protected, `−N` = SPGROUP N.
-- `leave_flag`(3) — `> 0` ⇒ protect (leave); `≤ 0` ⇒ clear the flag. Default protects when the species field is given.
+- `species`(2) — SPDECD species/group: a code/index, `0` = reset all species to *not* protected, `−N` = SPGROUP N. Required.
+- `leave_flag`(3) — `> 0` ⇒ protect (leave); `≤ 0` ⇒ clear the flag. Default 1.
 
 **Example:**
 ```text
-LEAVESP         2010        WO        1.
+SPLEAVE         2010        WO        1.
 ```
 ```yaml
-- LEAVESP: { year: 2010, species: "WO", leave_flag: 1 }
+- SPLEAVE: { year: 2010, species: "WO", leave_flag: 1 }
 ```
-*Protects white oak from all thinning starting in 2010.*
-
-#### SPLEAVE
-**What it does:** Identical to `LEAVESP` (same handler, cut code 206): flags a species as a **leave species** that is excluded from every thinning operation. Provided as the alternate spelling FVS accepts.
-
-**Parameters:**
-
-- `year`(1) — date.
-- `species`(2) — SPDECD species/group; `0` = reset all, `−N` = SPGROUP N.
-- `leave_flag`(3) — `> 0` protect, `≤ 0` clear.
-
-**Example:**
-```text
-SPLEAVE         2010        -2        1.
-```
-```yaml
-- SPLEAVE: { year: 2010, species: -2, leave_flag: 1 }
-```
-*Protects every species in [SPGROUP](run-setup.md#species-groups) 2 from thinning starting in 2010.*
+*Protects white oak from all thinning starting in 2010. With `-2` as the species, every species in [SPGROUP](run-setup.md#species-groups) 2 is protected.*
 
 #### CUTEFF
 **What it does:** Sets the **default cut efficiency** — the proportion of the **selected** trees that a thinning removes when its own `cut_efficiency` field is left blank. "Selected trees" are the stems a thinning rule picked for removal: those inside the DBH/height window and passing the species filter (and not protected by `SPLEAVE`), ranked by the method. An efficiency of 1.0 removes the whole selection to the target; 0.8 represents an operation that removes 80 % of the trees-per-acre of each selected record and leaves 20 %. It also supplies the default proportion for the blank-field forms of THINPRSC/THINAUTO (and TOPKILL/HTGSTOP damage proportions).

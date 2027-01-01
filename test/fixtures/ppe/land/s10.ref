@@ -76,8 +76,10 @@ COMPUTE    DATE/CYCLE= 2010; DEFINE THE FOLLOWING:
 END
 
 THINBBA    DATE/CYCLE= 2010;   PARMS(XA)
+           FIELDS  3 TO  7 HAVE NO VALUE AND ARE TAKEN AS BLANK.
 
 THINBBA    DATE/CYCLE= 2020;   PARMS(XA)
+           FIELDS  3 TO  7 HAVE NO VALUE AND ARE TAKEN AS BLANK.
 
 IF         MINIMUM DELAY TIME BETWEEN RESPONSES TO THE EVENT =     1
 
@@ -516,9 +518,9 @@ KEYWORD    PARAMETERS:
  ------------------------------------------------------------  ------------------------------------------------------------
  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT
  -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------
- A                               0.9426E+02 0.0000E+00   NO    B                               0.2045E+02 0.4091E+01   YES
+ A                               0.9426E+02 0.5426E+02   YES   B                               0.2045E+02 0.4091E+01   YES
 
- SELECTED RESOURCE= 0.4090532E+01  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.4090532E+01  PERCENT OF TARGET=   3.4
+ SELECTED RESOURCE= 0.5835383E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.5835383E+02  PERCENT OF TARGET=  48.6
 
  ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -564,8 +566,8 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1      10  111     1    18.4 201 23
 2000  70   529 111  246 159  80  6.2  2720  2178 11169   427   936   472  2522  60  108  67  80 10.4      10   61     2    31.1 201 13
 2010  80   101  72  126  78  96 11.4  2376  2288 11720     0     0     0     0  72  126  78  96 11.4      10  104     2    34.5 201 14
-2020  90   100  94  155  97 109 13.1  3398  3248 16706     0     0     0     0  94  155  97 109 13.1      10  124     3    41.3 201 13
-2030 100    99 119  187 119 121 14.9  4605  4463 24002     0     0     0     0 119  187 119 121 14.9       0    0     0    49.3 201 13
+2020  90   100  94  155  97 109 13.1  3398  3248 16706    71  1880  1788  9019  40   61  45 111 16.0      10   64     2    41.3 201 13
+2030 100    28  53   76  56 123 18.5  2145  2092 11745     0     0     0     0  53   76  56 123 18.5       0    0     0    25.6 201 14
 
 
 
@@ -589,16 +591,16 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
                BASE     TREELIST  2000  DONE IN 2009                3.00      1.00
 
    3   2010
-               BASE     THINBBA   2010  DELETED OR CANCELED        90.00
+               BASE     THINBBA   2010  DELETED OR CANCELED        90.00      1.00      0.00    999.00      0.00    999.00
                BASE     CUTLIST   2010  NOT DONE                    3.00      1.00
                CMPU     XA        2010  DONE IN 2010               90.00
                BASE     BAIMULT   2010  DONE IN 2010                0.00      1.50
                BASE     TREELIST  2010  DONE IN 2019                3.00      1.00
 
    4   2020
-               BASE     THINBBA   2020  DELETED OR CANCELED        40.00
-               BASE     CUTLIST   2020  NOT DONE                    3.00      1.00
                CMPU     XA        2020  DONE IN 2020               40.00
+               BASE     THINBBA   2020  DONE IN 2020               40.00      1.00      0.00    999.00      0.00    999.00
+               BASE     CUTLIST   2020  DONE IN 2020                3.00      1.00
                BASE     TREELIST  2020  DONE IN 2029                3.00      1.00
 ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -651,14 +653,14 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
                BASE     TREELIST  2000  DONE IN 2009                3.00      1.00
 
    3   2010
-               BASE     THINBBA   2010  DELETED OR CANCELED        90.00
+               BASE     THINBBA   2010  DELETED OR CANCELED        90.00      1.00      0.00    999.00      0.00    999.00
                BASE     CUTLIST   2010  NOT DONE                    3.00      1.00
                CMPU     XA        2010  DONE IN 2010               90.00
                BASE     BAIMULT   2010  DONE IN 2010                0.00      1.50
                BASE     TREELIST  2010  DONE IN 2019                3.00      1.00
 
    4   2020
-               BASE     THINBBA   2020  DELETED OR CANCELED        40.00
+               BASE     THINBBA   2020  DELETED OR CANCELED        40.00      1.00      0.00    999.00      0.00    999.00
                BASE     CUTLIST   2020  NOT DONE                    3.00      1.00
                CMPU     XA        2020  DONE IN 2020               40.00
                BASE     TREELIST  2020  DONE IN 2029                3.00      1.00
@@ -687,9 +689,9 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1      10  111     1    18.4 201 23
 2000  70   529 111  246 159  80  6.2  2720  2178 11169     0     0     0     0 111  246 159  80  6.2      10  198     2    31.1 201 13
-2010  80   523 170  345 218  94  7.7  4683  3976 20206     0     0     0     0 170  345 218  94  7.7      10  248    15    49.7 201 12
-2020  90   493 225  427 268 108  9.1  7014  6049 31131     0     0     0     0 225  427 268 108  9.1      10  282    52    67.2 201 12
-2030 100   432 272  485 306 118 10.8  9321  8490 44991     0     0     0     0 272  485 306 118 10.8       0    0     0    84.9 201 11
+2010  80   523 170  345 218  94  7.7  4683  3976 20206   489  3277  2606 13159  40   63  46  97 14.7      10   71     1    49.7 201 12
+2020  90    34  54   80  60 111 17.2  2098  2059 11156    11   565   545  2855  40   58  45 111 18.0      10   48     2    51.8 201 14
+2030 100    22  49   68  53 123 20.1  1996  1980 11584     0     0     0     0  49   68  53 123 20.1       0    0     0    45.9 201 14
 
 
 
@@ -713,15 +715,15 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
                BASE     TREELIST  2000  DONE IN 2009                3.00      1.00
 
    3   2010
-               BASE     THINBBA   2010  DELETED OR CANCELED        40.00
-               BASE     CUTLIST   2010  NOT DONE                    3.00      1.00
                CMPU     XA        2010  DONE IN 2010               90.00
                CMPU     XA        2020  DONE IN 2010               40.00
+               BASE     THINBBA   2010  DONE IN 2010               40.00      1.00      0.00    999.00      0.00    999.00
+               BASE     CUTLIST   2010  DONE IN 2010                3.00      1.00
                BASE     TREELIST  2010  DONE IN 2019                3.00      1.00
 
    4   2020
-               BASE     THINBBA   2020  DELETED OR CANCELED        40.00
-               BASE     CUTLIST   2020  NOT DONE                    3.00      1.00
+               BASE     THINBBA   2020  DONE IN 2020               40.00      1.00      0.00    999.00      0.00    999.00
+               BASE     CUTLIST   2020  DONE IN 2020                3.00      1.00
                BASE     TREELIST  2020  DONE IN 2029                3.00      1.00
 ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -798,9 +800,9 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567   512  1202   700  3652   62  87  65  10  89   1      4 0.250000 NONE
  2000  70   403  2197  1786  9135   304  1261   926  4775   47  63  64  10  70   1      4 0.750000 NONE
- 2010  80   173  1941  1723  8785     3    81    82   436   66  81  80  10 100   5      4 0.250000 NONE
- 2020  90   164  2870  2514 12968     4   136   127   653   87 101  96  10 117  14      4 0.250000 NONE
- 2030 100   147  3865  3600 19194     0     0     0     0  109 119 110   0   0   0      4 0.000000 NONE
+ 2010  80   173  1941  1723  8785   246  1679  1344  6798   33  38  80  10  55   1      4 0.500000 NONE
+ 2020  90    49  1641  1517  7974    29   860   820  4176   27  32  97  10  44   2      4 0.750000 NONE
+ 2030 100    27  1419  1380  7778     0     0     0     0   36  40 111   0   0   0      4 0.000000 NONE
 
 ********   FVS06 ERROR:  KEYWORD RECORD WAS INCORRECTLY READ. RECORDS READ=  75
 

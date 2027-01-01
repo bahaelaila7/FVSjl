@@ -4,7 +4,7 @@
 #   fixdg / fixhtg   grincr.f:463-525 (raw OPNEW PRMS, consumer-side clamps; cycle-number dates)
 #   htgstp           HTGSTOP/TOPKILL (htgstp.f, act 110/111; initre.f defaults, AVEPRB blank ⇒ 1)
 #   fixmort          morts.f:781-808 (NP-dependent options; an all-kill FIXMORT ⇒ crown.f TPROB ≤ 0 bypass)
-#   crnmult          crown.f CRNMULT (act 81)
+#   crnmult          crown.f CRNMULT (act 81); crnmult1: in the first cycle, where CRATET's CROWN fetches it for the missing crown ratios
 #   resage           RESETAGE (resage.f, act 443: the LAST due activity; PARMS IDT=1)
 #   yard             YARDLOSS (cuts.f:1457, act 203) — PARMS acts keep their input order among the cut cards (OPSORT)
 #   prune            PRUNE (cuts.f:1870-2036, act 249) methods 1-7 + FMPRUN
@@ -48,7 +48,7 @@ for l in eachline(joinpath(_KWP_DIR, "tables.sha256"))
 end
 
 @testset "activity keywords plain + PARMS (OPNEWC/OPEVAL; base, FMIN, ESTAB) vs FVSsn_up / FVSak_up" begin
-    @test length(_KWP_ALL) == 46
+    @test length(_KWP_ALL) == 48
     d = mktempdir()
     for c in _KWP_CASES
         v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))

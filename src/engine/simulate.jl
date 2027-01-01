@@ -61,6 +61,7 @@ function setup_calibrate!(s::StandState)
     end
     (s.variant isa OregonCoast || s.variant isa Olympic) && (dbg_sec!(s, :heights); dbg_prepare_crowns!(s))
     s.control.crn_lstart_pass = cr_any_missing_crown(s)   # cratet.f MISSCR (live + cycle-0 dead ICR≤0), after PREPARE, before any dub
+    s.control.crn_lstart_pass && ev_opeval!(s, :cratet)   # a CRNMULT list of cycle 1: CRATET's CROWN fetches it, ICYC = 1 (fvs.f:179, 207)
     crn_lstart_species!(s)
     dbg_sec!(s, :sitear)
     s.plot.site_index = _sitear_isisp(s)              # initre.f:444, before CRATET changes SITEAR
@@ -1613,7 +1614,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # ATCCF 0.31797519 (the 517-record list) vs jl 4.3966694 / 0.3178981 (the 461 records left after COMCUP dropped 56 PROB<=1E-5 stubs).
     api_stale = s.control.ev_x.api_dense !== nothing        # the API has changed the trees after the last DENSE: it stays the last one
     dbg_sec!(s, :dense_cut)
-    (rem.tpa > 0f0 && !api_stale) && compute_density!(s)
+    (rem.tpa > 0f0 && !api_stale) && (compute_density!(s); s.control.ev_x.rd_dense = nothing)
     es_at_avh = s.plot.avg_height; es_at_ba = s.plot.basal_area; es_at_relden = s.plot.relative_density
     s.plot.at_avg_ht = es_at_avh; s.plot.at_ba = es_at_ba
     isempty(s.estab.addtrees) || (s.plot.sdi_after_cut = stand_sdi_reineke(s))          # grincr.f:333 SDIAC
@@ -1651,12 +1652,12 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
         findag_dub_missing!(s)                              # comcup.f:174-189 FINDAG → ABIRTH where ABIRTH ≤ 0
         compute_density!(s)                                 # comcup.f:139 DENSE
         dbg_any(s) && dbg_dense!(s, _ev_dbh_order(s))
-        s.control.ev_x.api_dense = nothing; api_stale = false
+        s.control.ev_x.api_dense = s.control.ev_x.rd_dense = nothing; api_stale = false
     end
     cup && rpt(s, "(/' IN COMCUP (BOT): ITRN,NDEL=',2I6)", s.trees.n, ncomcup)
     _trim_crown_bypass!(s)
     (rem.tpa > 0f0 && !api_stale) && compute_density!(s)    # recompute post-thin density
-    s.control.ev_x.api_dense = nothing
+    s.control.ev_x.api_dense = s.control.ev_x.rd_dense = nothing
     if s.fire !== nothing && s.fire.active
         s.control.ev_x.fmmain_cycle = s.control.cycle
         ev_opeval!(s, :fmmain)                             # PARMS FFE activities: their OPGETs in FMMAIN (after EVMON phase 2)
@@ -2429,18 +2430,7 @@ function grow_establish!(s::StandState, gc::GrowCycle)
     es_ov = (s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates ||
              s.variant isa OregonCoast || s.variant isa Olympic || s.variant isa WestCascades || s.variant isa PacificNorthwest) ?   # WC/PN: ESSUBH's AVH
             (ba = stand_ba(s), avh = stand_top_height(s), qmd = stand_qmd(s)) : nothing
-    dbg_sec!(s, :esnutr)
-    # BM/EC REGENT(LESTB) reads RELDEN/AVH of that same DENSE: before ESUCKR's sprouts and the new regeneration (measured:
-    # FVSec_up, stand 248652369489998, THINBTA and TALLYONE in cycle 2: CCF 6.0315, with the cycle's sprouts it was 7.1633).
-    es_bm_relden_pre, es_bm_avh_pre = (s.variant isa BlueMountains || s.variant isa EastCascades) ?
-        (stand_ccf(s), stand_top_height(s)) : (0f0, 0f0)
-    dbg_sec!(s, :esnutr)
-    esn_trace_head!(s)
-    mr_sprouts!(s)
-    esuckr!(s; fint = fint)                 # ESNUTR — stump/root sprouts (LSPRUT; before ESTAB)
-    es_avh_pre = s.plot.avg_height           # #194: ci/regent.f ATAVH = PRE-regen avg height (0 on bare) for the
-                                             # CIVAR esgent RELHT; establish! recomputes avg_height WITH the new regen.
-    # Climate-FVS AutoEstb (clauestb.f) runs BEFORE ESNUTR (gradd.f:223 < :229): schedule NATURAL regen off the
+    # Climate-FVS AutoEstb (clauestb.f) runs BEFORE ESNUTR (gradd.f:223 < :229), so without this cycle's sprouts: schedule NATURAL regen off the
     # current (post-growth) density + species viability, for a year WITHIN this cycle (IY(ICYC+1)-1) so the
     # establish! immediately below picks it up SAME cycle. Inert unless a CLIMATE block parsed AutoEstb.
     # FVS_Climate rows are written INSIDE CLAUESTB (clauestb.f:196-216) — post-growth/mortality/aging, pre-ESTAB — so
@@ -2463,6 +2453,17 @@ function grow_establish!(s::StandState, gc::GrowCycle)
     end
     dbg_sec!(s, :clauestb)
     (s.climate !== nothing && s.climate.active) && tr_quiet(() -> clim_autoestb!(s, Int(s.control.cycle) + 1, fint), s)
+    dbg_sec!(s, :esnutr)
+    # BM/EC REGENT(LESTB) reads RELDEN/AVH of that same DENSE: before ESUCKR's sprouts and the new regeneration (measured:
+    # FVSec_up, stand 248652369489998, THINBTA and TALLYONE in cycle 2: CCF 6.0315, with the cycle's sprouts it was 7.1633).
+    es_bm_relden_pre, es_bm_avh_pre = (s.variant isa BlueMountains || s.variant isa EastCascades) ?
+        (stand_ccf(s), stand_top_height(s)) : (0f0, 0f0)
+    dbg_sec!(s, :esnutr)
+    esn_trace_head!(s)
+    mr_sprouts!(s)
+    esuckr!(s; fint = fint)                 # ESNUTR — stump/root sprouts (LSPRUT; before ESTAB)
+    es_avh_pre = s.plot.avg_height           # #194: ci/regent.f ATAVH = PRE-regen avg height (0 on bare) for the
+                                             # CIVAR esgent RELHT; establish! recomputes avg_height WITH the new regen.
     # The ESGENT context: the per-variant REGENT(LESTB) inputs snapshotted above (the gradd.f:192 DENSE, the grincr.f ATAVH/
     # ATBA/ATCCF). ESTAB calls ESGENT at its end (estab.f:1493) and also MID-CALL when the list fills (estab.f:1183-1189,
     # strp :562-568, ak :1968-1974, before ESCPRS) — so establish!/ie_autoes_establish!/the chain below share it.

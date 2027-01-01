@@ -14,6 +14,7 @@
 # - op_none/op_thin*/op_yard: a stand over MXSVOB = 15000 objects — SVESTB's RETURN at the full list (svestb.f:356-362)
 #   and SVRMOV storing the extra trees in slot MXSVOB (svrmov.f:472-482) at an inventory-year thin.
 # - ie_dead: the inventory's dead trees go over MXSVOB (svestb.f:694-700).
+# - sn_fixcw: FIXCW in the inventory year changes the crown width of the dead trees of the inventory as well (cwidth.f:159-181).
 using Test
 using FVSjl
 using SHA

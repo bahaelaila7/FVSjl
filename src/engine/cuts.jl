@@ -502,7 +502,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     autoes_pre_cuft = 0f0
     if s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai || s.variant isa CentralIdaho ||
        s.variant isa SoutheastAlaska   # estb/ak esnutr.f LAUTAL (see the stash below)
-        ind = Vector{Int32}(undef, s.trees.n); _rdpsrt!(view(s.trees.dbh, 1:s.trees.n), ind)
+        ind = _ontcur_ind(s)
         @inbounds for k in s.trees.n:-1:1                        # PCTILE sums from the smallest tree up (gradd.f:289, 315)
             i = Int(ind[k])
             autoes_pre_tpa  += s.trees.tpa[i]
@@ -1611,12 +1611,21 @@ end
                          1f0 / ((0.02483133f0 / tmpmax) * fpow(2f0, 1.605f0))
 end
 
-# ONTCUR(7) (cuts.f:460 TREES): the stand TPA as PCTILE (pctile.f) sums it — over IND (DBH descending, RDPSRT), from the
-# smallest tree up — at the last DENSE/GRADD (gradd.f:289; cratet at the inventory).
+# The IND over which PCTILE summed the totals that CUTS starts from (ONTCUR, OCVCUR): CRATET's in the first cycle (sn/cratet.f:603; its second sort is
+# skipped without dead trees, :192), also if CUTS deletes empty records first (cuts.f:302), since the totals stand by then; GRADD's sort after (gradd.f:186, 289).
+function _ontcur_ind(s::StandState)
+    t = s.trees; ind = Vector{Int32}(undef, t.n)
+    rd = s.root_disease; rdmn1 = rd isa RootDiseaseState && rd.skip_dense           # RDMN1 has compressed the inventory: a fresh sort, and ONTCUR over it (rdmn1.f:172, :202)
+    t.n == 0 || (s.control.cycle == Int32(0) && !rdmn1 ? bm_cratet_ind!(s, ind) : _rdpsrt!(view(t.dbh, 1:t.n), ind))
+    return ind
+end
+
+# ONTCUR(7) (cuts.f:460 TREES): the stand TPA as PCTILE (pctile.f) sums it, over IND from the smallest tree up. MEASURED FVSsn 12369930010661 THINAUTO
+# 20 1 in cycle 1, 14 records of 0.1 in: 7448.98926 in CRATET's order, 7448.98877 in that of a fresh sort ⇒ the last tree cut 28.29254 or 28.29205.
 function _ontcur_tpa(s::StandState)::Float32
     t = s.trees; n = t.n
     n == 0 && return 0f0
-    ind = Vector{Int32}(undef, n); _rdpsrt!(view(t.dbh, 1:n), ind)
+    ind = _ontcur_ind(s)
     a = 0f0
     @inbounds for k in n:-1:1; a += t.tpa[Int(ind[k])]; end
     return a
