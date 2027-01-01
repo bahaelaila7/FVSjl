@@ -539,11 +539,9 @@ function sum_part1!(run::SumRun)
         cover_cvcnop!(s.cover, s, inventory_fint(s)); dbg_stats_head!(s); put_stats!(s)
     end
     c == 0 && mr_inventory!(s, Int(r.year), inventory_ifint(s))
-    # DISPLY after the previous cycle's TREGRO (fvs.f:400): DBSSUMRY2's row of that cycle, with the classes FORTYP just
-    # computed for this row (ISZCL/ISTCL; the metric build also binds the current IFORTP) — before this cycle's EVMON.
+    # DISPLY after the previous cycle's TREGRO (fvs.f:400): DBSSUMRY2's row of that cycle — before this cycle's EVMON.
     if s2_on && s2pend !== nothing
-        append!(summary2_collect, summary2_rows(s2pend..., r.sizecls, r.stockcls, r.fortype; met = met,
-                                                east = s.variant isa Ontario, g = g))
+        append!(summary2_collect, summary2_rows(s2pend...; met = met, east = s.variant isa Ontario, g = g))
         s2pend = nothing
     end
     if c > 0 && !last                                           # evtstv.f:426-434
@@ -584,7 +582,7 @@ function sum_part1!(run::SumRun)
     dbg_any(s) && tr_late_release!(s, c == 0 ? (:tr_svstart,) : (:tr_rdpr, :tr_br))      # before FVSSTD: SVSTART (fvs.f:333-337), after a cycle RDPR and BRPR (:404-417)
     dbg_sdicls!(s)                                             # FVSSTD (fvsstd.f:80), fvs.f:344/:424
     if last                                                    # fvs.f:441-457
-        dbg_icyc!(s, c + 1); dbg_sdicls!(s)
+        dbg_icyc!(s, c + 1); dbg_sdical!(s); dbg_sdicls!(s)
     end
     s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))     # fvs.f:352, :356
     dbg_any(s) && tr_late_release!(s)
@@ -1034,13 +1032,11 @@ function sum_part7!(run::SumRun, wwpb_barrier)
     # a landscape's last STOPRT comes behind RESAGE (grcend.f:49, groend.f:49), its summary row was stored ahead of it
     last && (mr_final!(s, Int(ppe_link(s) === nothing ? r.age : stand_age_at(s, r.year))); dbg_late_out!(s, :sstage_last))
     mr_screen_row!(s, r)
-    # the final DISPLY (fvs.f:439-454): OLDTPA/OLDBA/ORMSQD/ODR016/SDIBC/SDIBC2 of the projected stand, BTSDIX the last
-    # GRINCR's, the volumes OCVCUR(7)…, no removals; the classes are this row's (its FORTYP ran at the previous DISPLY).
+    # the final DISPLY (fvs.f:439-454): OLDTPA/OLDBA/ORMSQD/ODR016/BTSDIX/SDIBC/SDIBC2 of the projected stand, the
+    # volumes OCVCUR(7)…, no removals.
     if s2_on && last && !s.control.fatal
-        fb = summary2_final(s, s2b)
-        append!(summary2_collect, summary2_rows(r, fb, nothing, s2acc[1], s2acc[2], copy(s2tr), true,
-                                                r.sizecls, r.stockcls, r.fortype; met = met,
-                                                east = s.variant isa Ontario, g = g))
+        fb = summary2_before(s, _ev_dense(s).tprob)
+        append!(summary2_collect, summary2_rows(r, fb, nothing, s2acc[1], s2acc[2], copy(s2tr), true; met = met, east = s.variant isa Ontario, g = g))
     end
     collect_rows === nothing || push!(collect_rows, rout)
     run.snaginit_pending = snaginit_pending
@@ -1133,22 +1129,14 @@ function summary2_after(s::StandState, rem, b)
      rem = rv, rtpa = rv[1] / g, rtcuft = rv[2] / g, rmcuft = rv[3] / g, rscuft = rv[4] / g, rbdft = rv[5] / g)
 end
 
-# fvs.f:439-452 before the final DISPLY: OLDTPA=TPROB, OLDBA=BA, ORMSQD=RMSQD, ODR016=DR016, SDICLS ⇒ SDIBC/SDIBC2; BTSDIX is
-# not recomputed (the last GRINCR's); the volumes are the final row's OCVCUR(7)… (ICYC > NCYC).
-function summary2_final(s::StandState, blast)
-    dn = _ev_dense(s)
-    fb = summary2_before(s, dn.tprob)
-    merge(fb, (sdimax = blast === nothing ? fb.sdimax : blast.sdimax,))
-end
-
 _s2nint(x::Float32) = Int(round(x, RoundNearestTiesAway))
 
 # The DBSSUMRY2 row(s) of summary row `r` (one; two — RmvCode 1 then 2 — when the cycle removed trees): `b`/`a` the before/
-# after-thin densities, `acc`/`mort` OACC(7)/OMORT(7)/GROSPC, `tr` the TRTPA… sums, `final` ICYC > NCYC; `szcl`/`stcl`
-# ISZCL/ISTCL and `ifortp` IFORTP at DISPLY (the metric build binds IFORTP, the imperial IOSUM(18,ICYC)). Each row is the
-# column tuple after CaseID, StandID.
-function summary2_rows(r::SummaryRow, b, a, acc::Float32, mort::Float32, tr::Vector{Float32}, final::Bool,
-                       szcl::Integer, stcl::Integer, ifortp::Integer; met::Bool, east::Bool, g::Float32)
+# after-thin densities, `acc`/`mort` OACC(7)/OMORT(7)/GROSPC, `tr` the TRTPA… sums, `final` ICYC > NCYC. Forest type, size and
+# stocking class are those of the row's year; FVS writes the two classes (in BC and ON also the type) as DISPLY has just computed
+# them for the next row, and in BC and ON the accretion and mortality of the last cycle into the last row
+# (summary2_size_stocking_class.patch, metric_summary2_last_row.patch). Each row is the column tuple after CaseID, StandID.
+function summary2_rows(r::SummaryRow, b, a, acc::Float32, mort::Float32, tr::Vector{Float32}, final::Bool; met::Bool, east::Bool, g::Float32)
     D = Float64
     iccf = r.ccf; itopht = r.topht; iosdi = r.sdi
     izsdi = _s2nint(b.sdi2); irsdi = _s2nint(b.sdi)
@@ -1160,15 +1148,13 @@ function summary2_rows(r::SummaryRow, b, a, acc::Float32, mort::Float32, tr::Vec
     iprdlen = r.period
     sdix = _s2nint(b.sdimax); btsdix = b.sdimax
     dprelden = D(Float32(iosdi) / btsdix)
-    # imperial: no accretion/mortality on the final row; metric: OACC(7)/OMORT(7) as left by the last cycle
-    dpacc = (final && !met) ? 0.0 : D(acc); dpmort = (final && !met) ? 0.0 : D(mort)
+    dpacc = final ? 0.0 : D(acc); dpmort = final ? 0.0 : D(mort)
     dpmai = D(Float32(r.mai))
     ihrvc = 0
     if !final
         dprtpa = D(a.rtpa); dprtcuft = D(a.rtcuft); dprmcuft = D(a.rmcuft); dprscuft = D(a.rscuft); dprbdft = D(a.rbdft)
         dprtpa > 0.0 && (ihrvc = 1)
     end
-    ifrtp = met ? Int(ifortp) : r.fortype
     rows = Tuple[]
     for _ in 1:2
         if ihrvc == 1
@@ -1180,11 +1166,11 @@ function summary2_rows(r::SummaryRow, b, a, acc::Float32, mort::Float32, tr::Vec
                    _s2nint(Float32(iosdi) / ACRE_TO_HA), iccf, _s2nint(Float32(itopht) * FT_TO_M), dpqmd * D(IN_TO_CM),
                    dptcuft * F3, dptptcuft * F3, dpmcuft * F3, dptpmcuft * F3, dpbdft * F3, dptpbdft * F3,
                    dprtpa / A, dprtcuft * F3, dprmcuft * F3, dprbdft * F3,
-                   iprdlen, dpacc * F3, dpmort * F3, dpmai * F3, ifrtp, Int(szcl), Int(stcl))
+                   iprdlen, dpacc * F3, dpmort * F3, dpmai * F3, r.fortype, Int(r.sizecls), Int(r.stockcls))
         else
             row = (r.year, ihrvc, r.age, dptpa, dptptpa, dpba, iosdi, izsdi, irsdi, sdix, dprelden, iccf, itopht,
                    dpqmd, dpdr, dptcuft, dptptcuft, dpmcuft, dptpmcuft, dpscuft, dptpscuft, dpbdft, dptpbdft,
-                   dprtpa, dprtcuft, dprmcuft, dprscuft, dprbdft, iprdlen, dpacc, dpmort, dpmai, ifrtp, Int(szcl), Int(stcl))
+                   dprtpa, dprtcuft, dprmcuft, dprscuft, dprbdft, iprdlen, dpacc, dpmort, dpmai, r.fortype, Int(r.sizecls), Int(r.stockcls))
         end
         push!(rows, row)
         ihrvc == 0 && break

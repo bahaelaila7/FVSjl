@@ -624,9 +624,9 @@ function _tr_fmmain(c::StandState, fint::Float32, ini::Bool)::String
     seam && apply_pileburn!(c)
     lfl = _tr_fmtret(c, iyr, fint)
     seam && (apply_fuelmove!(c); fmfmov_slchng!(c))
-    (seam || first) && (fs.fire_smlg = _small_large_fuel(fs))
+    smlg = _small_large_fuel(fs); (seam || first) && (fs.fire_smlg = smlg)               # SMALL, LARGE as FMFMOV leaves them (fmtret.f:372-389)
     dbg(c, "FMFMO") && trf(c, "(' ENTERING ',A,' CYCLE = ',I2)", "FMFMOV", ic)
-    _tr_fmburn(c, iyr, fint, lfl)
+    fired = _tr_fmburn(c, iyr, fint, lfl)                                 # also a fire that scorches too little for BURNYR (fmburn.f:483)
     c.control.fatal && return String(take!(io))
     ds = dbg(c, "FMSOUT"); vo = _tr_vol_on(c)
     ds && trf(c, "(' ENTERING FMSOUT CYCLE = ',I2,' IYR=',I5)", ic, iyr)
@@ -638,7 +638,7 @@ function _tr_fmmain(c::StandState, fint::Float32, ini::Bool)::String
     _tr_fmpocr(c, 2, iyr)
     burnt = Int(fs.burnyr) == iyr
     burnt && _tr_fmcfmd3(c, iyr)
-    _tr_fmpofl(c, iyr, per, burnt)
+    _tr_fmpofl(c, iyr, per, fired, smlg)
     c.control.fatal && return String(take!(io))
     _tr_fmdout(c, iyr)
     if dbg(c, "FMCHRVOUT")
@@ -686,23 +686,23 @@ function _tr_fmburn(c, iyr::Int, fint::Float32, lfl::Bool)
     d && trf(c, "(' FMBURN, ICOND=',I3,' COVTYP=',I4,' LFLBRN=',L2)", due ? 1 : 0, Int(c.fire.covtyp), lfl)
     if !due || c.fire.covtyp <= 0
         lfl || _tr_fmfout(c, iyr, 0f0, 0, -1, "  NONE  ")
-        return
+        return false
     end
     _tr_pofl_reselects(c) && (_mrep(c).e[:tr_fmd] = _tr_fmd(c, iyr; fire = true))         # FMD of the fire: FMCFMD3 leaves it (vbase/fmcfmd2.f:521-664)
     _maybe_burn!(c, fint; fmcba = false)
-    return
+    return true
 end
-function _tr_fmpofl(c, iyr::Int, per::Int, burnt::Bool)
+function _tr_fmpofl(c, iyr::Int, per::Int, fired::Bool, smlg::NTuple{2,Float32})
     d = dbgr(c, "FMPOFL")
-    d && trf(c, "(' ENTERING FMPOFL CYCLE = ',I2,' IYR=',I5,' FMD=',I4)", dbg_icyc(c), iyr, _tr_pofl_fmd(c, iyr, burnt))
-    r = fmpofl_report(c, iyr; cyclen = per, fire_basis = burnt)
+    d && trf(c, "(' ENTERING FMPOFL CYCLE = ',I2,' IYR=',I5,' FMD=',I4)", dbg_icyc(c), iyr, _tr_pofl_fmd(c, iyr, fired))
+    r = fmpofl_report(c, iyr; cyclen = per, fire_basis = fired)
     r === nothing && return
     dbo = mr_dbonly(c, "POTFIRDB")                                       # DBSKODE 0: the report goes to the database only
     if dbg(c, "FMMOIS") && dbg_icyc(c) == 1                              # the conditions: for the database (:282), then the report (:325)
         for _ in 1:(dbo ? 2 : 4); _tr_fmmois(c); end
     end
     if d && !dbo
-        fs = c.fire; sm, lg = (burnt && fs.fire_smlg[1] >= 0f0) ? fs.fire_smlg : _small_large_fuel(fs)
+        fs = c.fire; sm, lg = smlg
         trf(c, "(' FMPOFL SPEC: ',2I5,2F10.3,F6.1,F5.1,8(1X,I3))", iyr, Int(c.control.ev_x.hab_kodtyp), lg, sm, fs.percov, r.tot_sev,
             ((k <= 4 ? (r.fmod[k], Int(r.fwt[k])) : (0, 0)) for k in 1:r.nfmods)...)
     end
@@ -710,7 +710,7 @@ function _tr_fmpofl(c, iyr::Int, per::Int, burnt::Bool)
 end
 # FMMAIN's FMD where FMPOFL starts: in the variants whose FMCFMD waits for the fire (FMCFMD3 does not call it) it is still 0 without one
 _tr_pofl_reselects(c) = c.fire.user.iflogic == 0 && !c.fire.user.lusrfm && (_pofl_reselect(c.variant) || c.variant isa Ontario)
-_tr_pofl_fmd(c, iyr::Int, burnt::Bool) = _tr_pofl_reselects(c) ? (burnt ? get(_mrep(c).e, :tr_fmd, 0) : 0) : _tr_fmd(c, iyr)
+_tr_pofl_fmd(c, iyr::Int, fired::Bool) = _tr_pofl_reselects(c) ? (fired ? get(_mrep(c).e, :tr_fmd, 0) : 0) : _tr_fmd(c, iyr; fire = fired)
 _tr_fmd(c, iyr::Int; fire::Bool = Int(c.fire.burnyr) == iyr) = (m = tr_sub(x -> tr_mute(() -> select_fuel_models(x, fuel_moisture(1, x.variant); fire_basis = fire, year = iyr, shrub_phase = 1), x), c);
                         isempty(m) ? 0 : Int(m[1][1]))
 # fmdout.f:52-388 and fmcrbout.f:48-128 (its live boles with CARBCALC 0)

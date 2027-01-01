@@ -36,7 +36,7 @@ def unread(d, x):
     s = summary(d)
     if not s: return "no projection"
     if x.get("year") and not re.search(r"(?im)^INVYEAR", x["key"]) and int(s[0][0]) != int(x["year"]): return f"starts in {s[0][0]}, not in {x['year']}"
-    if x.get("trees") and not any(float(r[2]) or float(r[3]) for r in s[:1]): return f"no trees, the stand has {x['trees']}"
+    if x.get("trees") and not any(v.strip("0. ") for r in s[:1] for v in r[2:]): return f"no trees, the stand has {x['trees']}"
     return None
 
 
@@ -88,7 +88,7 @@ def inside(d, rc):
     S = T.get("summary", [])
     for r in S: total.setdefault((r["caseid"], r["year"]), r)
     if len(S) == len(s):
-        n = sum(int(r["year"]) != int(y[0]) or abs(float(r["tpa"]) - float(y[2])) > 1 for r, y in zip(S, s))
+        n = sum(int(r["year"]) != int(y[0]) or "*" not in y[2] and abs(float(r["tpa"]) - float(y[2])) > 1 for r, y in zip(S, s))
         if n: say("sum", f"summary: {n} rows are not those of s.sum")
     for t, pairs in LISTS:
         by = {}

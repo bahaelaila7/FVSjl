@@ -85,8 +85,7 @@ function dbg_sstage!(s, iba::Int; after_cuts::Bool = false, ffe::Bool = false, t
         if !(ns == 0 && tprob < tpamin)
             kept = ffe && s.density.sdi_cycle == s.control.cycle; xsdi = 0f0
             (ns <= 1 && ssd <= Float32(r.strdbh) < saw) && (xsdi = kept ? s.density.sdiac : stand_sdi_reineke(s))
-            fin = !ffe && !after_cuts && s.control.cycle >= s.control.ncycle_eff && s.density.btsdix > 0f0     # as in structure_class
-            xb = kept ? s.density.atsdix : fin ? s.density.btsdix : sdical_xmax(s)
+            xb = kept ? s.density.atsdix : sdical_xmax(s)
             rpt(s, "(' IN SSTAGE. TMPSSD,TMPSAW,TMPPCT,XSDI,XBAMAX= ',F9.1,F9.1,F9.1,F9.1,F9.1)", ssd, saw, pct, xsdi, xb)
             rpt(s, "(' IN SSTAGE. TMPTPA,TMPCCM,TMPGAP= ',F9.1,F9.1,F9.1)", tpamin, ccmin, gap)
         end

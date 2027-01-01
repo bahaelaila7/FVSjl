@@ -457,16 +457,16 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
     end
     n = t.n
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
-    # morts.f `IF(T.LT.1.0) GO TO 45` (every variant): a (near-)empty stand skips the base mortality and the TPAMRT
-    # update but still reaches label 45 on — CLMORTS (the Climate-FVS report terms), FIXMORT, the DM combine.
-    tt < 1f0 && @goto morts45
     # Reset the persisted self-thinning line when the stand TPA changed materially
     # since last cycle — i.e. after a thin or ingrowth (morts.f:160, |t−TPAMRT|>1).
     # For a closed stand t≈TPAMRT so the line persists (snt01 unaffected); after a
     # from-below thin it is recomputed for the new (large-tree) QMD.
-    if s.density.tpa_mort > 0f0 && abs(tt - s.density.tpa_mort) > 1f0
+    if Int(s.control.cycle) + 1 > 1 && abs(tt - s.density.tpa_mort) > 1f0
         s.density.mort_slope = 0f0; s.density.mort_intercept = 0f0
     end
+    # morts.f `IF(T.LT.1.0) GO TO 45` (every variant): a (near-)empty stand skips the base mortality and the TPAMRT
+    # update but still reaches label 45 on — CLMORTS (the Climate-FVS report terms), FIXMORT, the DM combine.
+    tt < 1f0 && @goto morts45
     # DQ0/DQ10/DR0/DR10 divide by the TRUE stand TPA (morts.f:249-258); the `IF(T.GT.35000.) T=35000.` clamp comes only
     # AFTER the DIA0<0.3 reset (morts.f:328) and feeds the SDI-target logic. MEASURED live FVSls_new FIA 176140322010661
     # (35,894 TPA seedlings): D10 0.5651 (true T) vs 0.5693 (clamped) ⇒ TN10 29334.9 vs 28988.3 ⇒ −346 TPA at cycle 1.

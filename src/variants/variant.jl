@@ -79,6 +79,7 @@ htg_period(::AbstractVariant) = 5f0       # /CONTRL/ YR (blkdat.f)
 # ITRN.LE.MAXTRE/3), the cycle-0 dead-record TreeIndex (IREC2 counts down from MAXTRE) and the COMPRESS default.
 # 3000 in most variants; ON 6000, BC 4000, OC/OP 2000 override it (each build's PRGPRM.F77).
 variant_maxtre(::AbstractVariant) = MAXTRE
+variant_maxplt(v::AbstractVariant) = v isa Union{BritishColumbia,Ontario,Teton} ? 200 : MAXPLT      # PRGPRM.F77
 # grinit.f FINT — the DG MEASUREMENT period, which grincr.f uses as cycle 1's OLDFNT (the "previous period" in
 # AUTCOR's serial correlation). Equal to YR in every variant except NC (YR=5, FINT=10).
 dg_measure_period(v::AbstractVariant) = htg_period(v)

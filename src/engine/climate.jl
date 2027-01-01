@@ -567,9 +567,10 @@ function clim_sdical_xmax(s::StandState, xmax::Real, fint::Real; icyc::Integer =
     c = s.climate
     (c === nothing || !c.active) && return Float32(xmax)
     dbg_any(s) && _tr_clmaxden_head(s, Int(icyc), Float32(xmax))
-    clim_acts!(s, 2804)                                               # before the ICYC test (clmaxden.f:36-49)
+    after = 0 < s.control.ncycle_eff < icyc                           # the last row: no cycle follows, docs/patches/fvs_last_row_sdimax.patch
+    after || clim_acts!(s, 2804)                                      # before the ICYC test (clmaxden.f:36-49)
     icyc <= 1 && return Float32(xmax)
-    cy = Float32(round(Int, cyear) + div(round(Int, fint), 2))
+    cy = Float32(round(Int, cyear) + (after ? 0 : div(round(Int, fint), 2)))
     x = Float32(xmax) * clim_maxden_mult(s, cy, c.mxdenmult)
     dbg_any(s) && haskey(_mrep(s).e, :tr_cmd) && _tr_clmaxden_end(s, pop!(_mrep(s).e, :tr_cmd), x)
     return x

@@ -676,6 +676,7 @@ function inventory_stats(s::StandState)
         sums[1][j] += fipt * pr;  sums[2][j] += fipt * tba; sums[4][j] += fipt * tbf
         sums[3][j] += fipt * tcf; sums[5][j] += fipt * tbio; sums[6][j] += fipt * tcarb
     end
+    dbg_any(s) && dbg_wk4_stats!(s, sums[3], sums[4])
     species = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]
     for sp in 1:nsp                                              # stats.f DO 35 (÷GROSPC) + DO 40 (IFLG rows)
         iflg[sp] || continue

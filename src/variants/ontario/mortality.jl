@@ -207,7 +207,7 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
     end
     # trajectory change since last cycle -> reset (morts.f:300-305)
     # on/morts.f:300 `ICYC.GT.1` — control.cycle is 0-based (ICYC = cycle+1)
-    if Int(ctl.cycle) + 1 > 1 && dens.tpa_mort > 0f0 && abs(tt - dens.tpa_mort) > 1f0
+    if Int(ctl.cycle) + 1 > 1 && abs(tt - dens.tpa_mort) > 1f0
         dens.mort_intercept = 0f0; dens.mort_slope = 0f0
         D && rptl(s, " RESETTING SLOPE,INTERCEPT T,TPAMRT= ", tt, dens.tpa_mort)
     end

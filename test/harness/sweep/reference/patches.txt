@@ -184,3 +184,6 @@ rdarea_loops_end_at_grid
 addtrees_blister_rust
 wpbr_changed_species
 treeattr_species_sort
+fvs_last_row_sdimax
+summary2_size_stocking_class
+metric_summary2_last_row

@@ -64,7 +64,7 @@ _api_int(x::Real) = Base.unsafe_trunc(Int32, x)                          # INT(a
 function fvsDimSizes(x)
     v = api_view(x); s = v.s
     return (ntrees = _api_n(v), ncycles = s === nothing ? 0 : _api_ncyc(s), nplots = s === nothing ? 0 : Int(s.plot.points_inv),
-            maxtrees = variant_maxtre(v.variant), maxspecies = nspecies(v.variant), maxplots = v.variant isa Union{BritishColumbia,Ontario,Teton} ? 200 : MAXPLT, maxcycles = MAXCYC)
+            maxtrees = variant_maxtre(v.variant), maxspecies = nspecies(v.variant), maxplots = variant_maxplt(v.variant), maxcycles = MAXCYC)
 end
 _api_ncyc(s::StandState) = Int(s.control.ncycle_eff) > 0 ? Int(s.control.ncycle_eff) : Int(s.control.ncycle)      # NCYC
 

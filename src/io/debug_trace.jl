@@ -332,7 +332,9 @@ end
 # text before it. In FVS's order of the calls of OPFIND, each with its cards.
 const _DBG_REGENT = r"(ENTERING (SUBROUTINE )?REGENT|TEMBA,TEMCCF|REGENT: LSTART)[^\n]*(\n[^\n]*(TEMBA,TEMCCF|REGENT: LSTART)[^\n]*)*"
 const _DBG_PARMS = (
-    (("SALVAGE", "SALVSP"), :cuts, r"ENTERING FMSALV", true), ((), :cuts, r"FOLLOWING FMSALV CALL", true),          # (): the cards CUTS itself fetches
+    (("PRMFROST",), :grincr, r"IN GRINCR PROCESSED PERMFRST", false),
+    (("SALVAGE", "SALVSP"), :cuts, r"ENTERING FMSALV", true), (("MINHARV",), :cuts, r"FOLLOWING FMSALV CALL", true),
+    ((), :cuts, r"FOLLOWING FMSALV CALL", true),                                   # (): the other cards CUTS itself fetches
     (("PRUNE",), :cuts, r"CUTS: PRUNE, NTODO=", true),
     (("BAIMULT",), :dgdriv, r"\z", true), (("HTGMULT",), :htgf, r"(ENTERING (SUBROUTINE )?HTGF|HTGF AT BEGINNING)[^\n]*(\n[^\n]*HTGF AT BEGINNING[^\n]*)?", true),
     (("REGHMULT",), :regent, _DBG_REGENT, true), (("REGDMULT",), :regent, _DBG_REGENT, true),
@@ -346,12 +348,13 @@ const _DBG_PARMS = (
     (("SPECMULT", "STOCKADJ", "HTADJ"), :esnutr, r"IN ESNUTR: OPTS NTODO=", true), (("SPROUT",), :esnutr, r"IN ESUCKR: OPTS NTODO", true),
     (("PLANT", "NATURAL"), :esnutr, r"# OF PLANT & NATURAL=", true), (("CRNMULT",), :crown, r"[^\n]*\n[^\n]*IN CROWN 9024", false),
     (("FIXCW",), :cwidth, r"PROCESSING FIXCW", true))
+const _DBG_PARMS_CUT = findfirst(x -> isempty(x[1]), _DBG_PARMS)::Int
 "The place of a `kw` card in `_DBG_PARMS`; 0: its list is evaluated where FVS does it."
-_dbg_parms_rank(kw::String)::Int = something(findfirst(x -> kw in x[1], _DBG_PARMS), _parms_spec(kw)[1] === :cut ? 2 : 0)
+_parms_rank(kw::String)::Int = something(findfirst(x -> kw in x[1], _DBG_PARMS), _parms_spec(kw)[1] === :cut ? _DBG_PARMS_CUT : 0)
 "`f()`, the evaluation of the list of a `kw` card; its text is kept for the place where FVS writes it."
 function dbg_parms_keep(f, s, kw::String)
     dbg_any(s) || return f()
-    m = _mrep(s); d = m.sec; k = _dbg_parms_rank(kw)
+    m = _mrep(s); d = m.sec; k = _parms_rank(kw)
     (k > 0 && d isa DbgSections && d.steps === _DBG_STEPS) || return f()
     q = m.out; b = m.out = IOBuffer(); n = 0
     try r = f(); n = length(r[1]); return r
@@ -360,7 +363,7 @@ function dbg_parms_keep(f, s, kw::String)
     end
 end
 "How many values of PARMS( ) lists are stored already that FVS stores only when it comes to the card `kw`."
-dbg_parms_ahead(s, kw::String)::Int = sum(x.n for x in get(dbg_saved(s), :parms, ()) if x.rank >= _dbg_parms_rank(kw); init = 0)
+dbg_parms_ahead(s, kw::String)::Int = sum(x.n for x in get(dbg_saved(s), :parms, ()) if x.rank >= _parms_rank(kw); init = 0)
 "The kept text of the next activity of step `k` (with the code `iactk`), which FVS fetches now."
 function dbg_parms_at!(s, k::Symbol, iactk::Int = 0)
     v = get(dbg_saved(s), :parms, nothing); v === nothing && return
@@ -371,7 +374,7 @@ end
 "The text `b` of step `k` with what was kept for it."
 function _dbg_parms_text(s, k::Symbol, b::Vector{UInt8})
     v = get(dbg_saved(s), :parms, nothing); v === nothing && return b
-    q = sort!(filter(x -> x.step === k, v); by = x -> (x.rank, x.code)); isempty(q) && return b
+    q = sort!(filter(x -> x.step === k, v); by = x -> x.rank, alg = MergeSort); isempty(q) && return b
     filter!(x -> x.step !== k, v); t = String(b); o = IOBuffer(); lo = 0                 # written up to byte `lo`
     for x in q
         r = match(_DBG_PARMS[x.rank][3], t, lo + 1)

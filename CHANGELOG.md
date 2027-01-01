@@ -171,6 +171,8 @@ height, which is the height of the break for a broken tree, from one tree only. 
 - **Fire (0.4.2 and 0.4.3):** a fuel with a heat content of 0 (`FIRECALC`) burns with a flame of 0 and consumes fuel, as in FVS; FVSjl reported no fire.
 - **Expressions (0.4.2 and 0.4.3):** a card with `PARMS( )` keeps its place among the cards of the same date, as in FVS. FVSjl applied it after the plain cards of `FIXMORT`, the growth and mortality
   multipliers, `FIXDG`, `FIXHTG`, `HTGSTOP`, `TOPKILL`, `FERTILIZ`, the defect keywords, `FIXCW`, `PRMFROST`, `SEVSTART` and the fire keywords.
+- **Expressions:** if several cards with `PARMS( )` act in one cycle, their lists are computed in the order in which FVS reads the cards. This matters for lists with random numbers (`RANN`, `NORMAL`). The text of `DEBUG` has
+  them in the same places as FVS.
 - **Fire (0.4.2 and 0.4.3):** a fuel model below 0 (`FUELMODL`, or `FUEL_MODEL` of the stand table) gives model 8 and return code 20, as in FVS.
 - **Fire (0.4.2 and 0.4.3):** the snags of the trees that a `PILEBURN` with `PARMS( )` kills are in the reports of the same year and fall and decay from then on, as in FVS. FVSjl added them after the
   reports and the fuel changes of that cycle, so that the snag list, the fuels and the carbon differed from that year on. A `PILEBURN` with plain values was right.

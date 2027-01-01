@@ -2400,19 +2400,19 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
     s.control.cycle = Int32(cyc)
     try
         ctx = phase === :grincr || phase === :cratet ? ev_stale_ctx(s) : EventCtx(Int(cyc) + 1, Int(current_cycle_year(s)), s)
-        k = 0
-        while k < length(pa)
-            k += 1
-            a = pa[k]
-            sp = _parms_spec(a.kw)
-            here = phase === :cratet ? a.kw == "CRNMULT" : sp[1] === phase && phase !== :resage ||
+        due = filter(pa) do a
+            here = phase === :cratet ? a.kw == "CRNMULT" : _parms_spec(a.kw)[1] === phase && phase !== :resage ||
                    phase === :grincr && a.kw == "CLMXDENMLT"          # SDICAL ahead of EVMON (grincr.f:243); :mult is for what an event adds in this cycle
-            here && act_due(s, a.idt) || continue
+            return here && act_due(s, a.idt)
+        end
+        # in the order in which FVS comes to them: OPFIND lists the cards of one call by date, the copies that OPEXPN makes in every cycle last (opsort.f)
+        for a in sort!(due; by = a -> (_parms_rank(a.kw), act_year(s, a.idt), a.idt <= 0), alg = MergeSort)
+            sp = _parms_spec(a.kw)
             (a.kw == "MOISTURE" || a.kw == "FLAMEADJ") && _due_fire_index(s) == 0 && continue       # fmburn.f:309-385: without a fire no OPGET
             a.kw == "SPROUT" && !(s.control.lsprut && !isempty(s.control.cut_log)) && continue        # esnutr.f:112-119: no ESUCKR in this cycle, no OPGET
             rep = a.idt <= 0
             rep && !every && continue
-            rep || (deleteat!(pa, k); k -= 1)
+            rep || deleteat!(pa, findfirst(x -> x === a, pa))
             vals, bad = dbg_parms_keep(() -> _ev_parms(s, a.args, ctx), s, a.kw)
             if bad                                        # opeval.f:72-77 FVS21, the activity deleted
                 errgro!(s, 21); op_parms!(s, a.args, nothing)

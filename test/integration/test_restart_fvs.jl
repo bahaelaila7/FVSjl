@@ -61,6 +61,17 @@ end
     @test r[1] == r[2] && !isempty(r[1][2])
 end
 
+# The dub flag (field 7) of a CRNMULT confines it to the crowns of the first cycle that have no value. The file does not say that this has happened.
+@testset "CRNMULT with a dub flag: a run with a stop = the run without one" begin
+    function sums(args...)
+        e = _rf_case("bm", "restart_fvs/bm_crn", "crnmult"); k = joinpath(e, "s.key")
+        write(k, replace(read(k, String), r"^CRNMULT .*$"m => "CRNMULT            0       ALL       0.7       0.0      20.0       1.0"))
+        foreach(a -> cd(() -> _rf_run("bm", a), e), args); return _rf_file(joinpath(e, "s.sum"))
+    end
+    whole = sums(["--keywordfile=s.key"]); @test !isempty(whole)
+    for code in (2, 6); @test sums(["--keywordfile=s.key", "--stopformat=fvs", "--stoppoint=$code,2038,st.fvs"], ["--restart=st.fvs"]) == whole; end
+end
+
 # FVS keeps the stumps of a cycle in memory only (ISHAG and the like are not in putstd.f): FVSjl says so when there are some. The stand is thinned in 1984.
 @testset "stumps of the cycle of the stop" begin
     function says(code, year)

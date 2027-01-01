@@ -53,7 +53,7 @@ const _RST_MAP = let m = Tuple{Symbol,Char,Symbol}[]
         'k' => "AA ht_dbh_aa  IABFLG ht_dbh_iabflg  ATTEN atten  DGCON dg_const  SIGMA sigma  VARDG vardg  VMLT vmlt  WCI dg_cor_goal
                 COR dg_cor  HCOR htg_cor_small   SMCON sm_const  ISTAGF istagf",
         'd' => "SLPMRT mort_slope  CEPMRT mort_intercept  TPAMRT tpa_mort  PTBAA point_ba  PTBALT point_bal  PCCF point_ccf  PTPA point_tpa
-                SDIAC sdiac  ATSDIX atsdix  BTSDIX btsdix  TPROB tprob",
+                SDIAC sdiac  ATSDIX atsdix  TPROB tprob",
         'e' => "IDSDAT idsdat  NTALLY ntally  LAUTAL lautal  LINGRW lingrw  THRES1 thres1  THRES2 thres2  STOADJ stoadj  MINREP minrep
                 KDTOLD kdtold  INADV inadv  NSTORE es_nstore  PNN es_pnn  CONFID pasmax  ZMECH zmech  ZBURN zburn  XSTORE es_xstore  ESDRAW es_seed",
         'h' => "IPINFO ipinfo  NPTIDS nptids  IPTIDS iptids  PSLO pslo  PASP pasp  IPHAB iphab  IPHYS iphys  IPPREP ipprep",
