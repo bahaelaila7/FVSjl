@@ -299,8 +299,8 @@ SETPTHIN        2020        3.        1.
 **Parameters:**
 
 - `year`(1) — date the automatic rule becomes active.
-- `autmin`(2) — lower stocking bound, percent of full stocking (the residual). Default 45.
-- `autmax`(3) — upper stocking bound, percent — the trigger. Default 60.
+- `autmin`(2) — lower stocking bound, percent of full stocking (the residual). Default 45; 20 in TT and UT.
+- `autmax`(3) — upper stocking bound, percent — the trigger. Default 60; 35 in TT and UT.
 - `cut_efficiency`(4) — fraction 0–1 removed per selected tree; blank ⇒ CUTEFF (1.0).
 
 **Example:**

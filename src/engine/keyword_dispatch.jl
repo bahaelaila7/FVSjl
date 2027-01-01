@@ -1588,7 +1588,7 @@ function _thin_params(s::StandState, rec::KeywordRecord, icflag::Int32)
     f(k, d) = pr[k] ? Float32(v[k]) : Float32(d)
     eff = s.control.cut_eff
     if icflag == Int32(1)
-        return (f(2, 45f0), f(3, 60f0), f(4, eff), 0f0, 0f0, 0f0)   # AUTMIN, AUTMAX ({v}/grinit.f), EFF
+        return (f(2, s.control.auto_min), f(3, s.control.auto_max), f(4, eff), 0f0, 0f0, 0f0)   # AUTMIN, AUTMAX ({v}/grinit.f), EFF
     elseif Int32(3) <= icflag <= Int32(6)
         pr[2] || (kerr!(s, 4); return nothing)                      # initre.f label 4091: residual (field 2) missing ⇒ ERRGRO 4
         return (Float32(v[2]), f(3, eff), f(4, 0f0), f(5, 999f0), f(6, 0f0), f(7, 999f0))
