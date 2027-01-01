@@ -4,7 +4,7 @@
     python3 compose.py <V> <folder> --blocks 1 2 ...      the cases of these blocks: cases.jsonl and stands.db, for sweep.py
     python3 compose.py <V> <folder> --blocks 1 --first 42     the first 42 of them (rehearsal)
     python3 compose.py <V> <folder> --each                one case for each plan, option and recipe, on ordinary stands (before the sweep: are the cards accepted, do the recipes act)
-    python3 compose.py sequence <folder of order_<V>.tsv and bare_<V>.tsv>     writes sequence.tsv.gz and design.json (once for a design version)
+    python3 compose.py sequence <folder> [step]          ten blocks more in sequence.tsv.gz: step 1 blocks 1 to 10 (and design.json), step 2 blocks 11 to 20. <folder> has the files of order/features.py and order/select.jl
 
 Order. sequence.tsv.gz has the stands of each variant in a fixed order, the most different ones first; one in 20 is a stand without trees. Ten cases in a row go to ten different blocks. So each block is a small sweep with the
 whole mixture, 1 % of the inventory's 2.1 million stands over all variants; blocks 1 to 10 are the sweep of 10 %. More blocks (11 to 20, ...) take the stands that follow, and nothing in the first ones changes.
@@ -89,26 +89,56 @@ def sequence():
     return out
 
 
-def write_sequence(D):
-    """From the orders of select.jl. The shares of the variants: 6,000 cases each, the other 66,000 one by one where the next stand is farthest from those already taken (alloc.tsv)."""
-    sys.path.insert(0, D); import alloc_src
-    n = {r["variant"]: int(r["cases"]) for r in csv.DictReader(open(D + "/alloc.tsv"), delimiter="\t")}; f = sqlite3.connect(f"file:{D}/features.db?mode=ro", uri=True); hosts = {}; rows = []
+def pattern(q): return q // 10 % 2 and q % 10 == q // 20 % 10                              # the places of stands without trees: one of 20, in each block as often
+
+
+def extend(s, n, first, bare):
+    """n more cases for a variant that has s: [(stand, how-manieth use)]. Stands it has not had (first), then all again, those with the fewest uses before the others."""
+    b = min(len(bare), sum(1 for q in range(len(s)) if pattern(q))); had = dict(s); none = set(bare); l = [c for c in had if c not in none] + first; uses = {**dict.fromkeys(first, 0), **{c: had[c] for c in l if c in had}}
+    def queue():
+        for k in range(1000):
+            for c in l:
+                if uses[c] == k: uses[c] += 1; yield c, uses[c]
+    trees = queue()
+    for q in range(len(s), len(s) + n):
+        if pattern(q) and b < len(bare): s.append((bare[b], 1)); b += 1
+        else: s.append(next(trees))
+
+
+def write_sequence(D, step=1):
+    """Ten blocks more. Step 1 makes blocks 1 to 10, step 2 blocks 11 to 20, ...: nothing that is there changes. The numbers of cases are those of order/alloc.py, in every step the same.
+    First the variants with stands of their own, in the order of order/select.jl; from step 2 on, those that another variant has had already come after all others. Then KT, BC, OC, OP and ON (order/neighbours.py)."""
+    sys.path.insert(0, HERE + "/order"); import neighbours as N
+    A = {r["variant"]: r for r in csv.DictReader(open(HERE + "/order/alloc.tsv"), delimiter="\t")}; n = {v: int(r["cases"]) for v, r in A.items()}; seq = sequence() if step > 1 else collections.defaultdict(list)
+    if any(len(seq[v]) != (step - 1) * n[v] for v in n): raise SystemExit(f"sequence.tsv.gz does not end with step {step - 1}")
+    users = collections.Counter(c for v in n for c in {c for c, _ in seq[v]})                # by how many variants a stand is used
+    def grow(v, first, bare): old = {c for c, _ in seq[v]}; extend(seq[v], n[v], first, bare); users.update({c for c, _ in seq[v]} - old)
+    for v in sorted(set(n) - set(N.POOL)):
+        r = [x[1] for x in csv.reader(open(f"{D}/order_{v}.tsv"), delimiter="\t")]; had = {c for c, _ in seq[v]}; first = sorted((c for c in r if c not in had), key=lambda c: users[c] > 0)
+        if len(first) < n[v] and len(r) < .9 * int(A[v]["stands_with_trees"]): raise SystemExit(f"order_{v}.tsv has {len(r)} of {A[v]['stands_with_trees']} stands: make it longer with select.jl")
+        grow(v, first, [x[0] for x in csv.reader(open(f"{D}/bare_{v}.tsv"), delimiter="\t")])
+    for g in N.GROUPS:
+        bare = {v: N.bare(D, v, users) for v in g}; free = {v: n[v] - min(max(0, len(bare[v]) - sum(1 for q in range(len(seq[v])) if pattern(q))), sum(1 for q in range(len(seq[v]), len(seq[v]) + n[v]) if pattern(q))) for v in g}
+        new = N.run(D, {v: N.POOL[v] for v in g}, free, users, {v: [c for c, _ in seq[v]] for v in g})
+        for v in g:
+            grow(v, [x[0] for x in new[v]], bare[v]); c = collections.Counter((x[1] != "far", x[3] > 0) for x in new[v])
+            print(f"{v}: {len(new[v])} new stands with trees; cover part {c[1, 0] + c[1, 1]}, {c[1, 1]} of them shared; then {c[0, 0]} that no other variant has and {c[0, 1]} shared", flush=True)
+    with open(HERE + "/sequence.tsv.gz", "wb") as h:
+        with gzip.GzipFile(fileobj=h, mode="wb", mtime=0, filename="") as z: z.write("".join(f"{v}\t{c}\t{u}\n" for v in sorted(n) for c, u in seq[v]).encode())
+    print("step", step, sum(map(len, seq.values())), "cases", sum(len({c for c, _ in s}) for s in seq.values()), "pairs of variant and stand", len(users), "different stands", sum(x - 1 for x in users.values()), "uses by a second or third variant")
+    if step == 1: write_design(D, seq, n)
+
+
+def write_design(D, seq, n):
+    """design.json: for each variant the share of its stands with living trees in which an extension can act. The plans of all blocks depend on it, so it stays as step 1 made it."""
+    f = sqlite3.connect(f"file:{D}/features.db?mode=ro", uri=True); hosts = {}
     for v in sorted(n):
-        trees, bare = alloc_src.lists(v); s = []; i = b = 0
-        while len(s) < n[v]:
-            q = len(s)
-            if q // 10 % 2 and q % 10 == q // 20 % 10 and b < len(bare): s.append((bare[b], 1)); b += 1      # one of 20, in each block as often
-            else: s.append((trees[i % len(trees)], i // len(trees) + 1)); i += 1
-        rows += [(v, *x) for x in s]; mix = {}
-        cns = [c for c, _ in s]
+        mix = {}; cns = [c for c, _ in seq[v]]
         for j in range(0, len(cns), 500): mix.update({r[0]: r[1:] for r in f.execute(f"select STAND_CN, mix, live, ba from S where STAND_CN in ({','.join('?' * len(cns[j:j + 500]))})", cns[j:j + 500])})
-        al = P.alpha(v)
         ok = lambda e, m, live, ba: possible(v, e, {int(p.split(":")[0]): float(p.split(":")[1]) for p in (m or "").split() if p.split(":")[0].isdigit()}, live, ba or 0)
         have = [mix[c] for c in cns if c in mix and mix[c][1]]; hosts[v] = {e: round(sum(ok(e, *x) for x in have) / len(have), 4) for e in extensions(v)}
-        print(v, len(s), "cases", b, "without trees", {e: x for e, x in hosts[v].items() if x < .9}, flush=True)
-    with open(HERE + "/sequence.tsv.gz", "wb") as h:
-        with gzip.GzipFile(fileobj=h, mode="wb", mtime=0, filename="") as g: g.write("".join("\t".join(map(str, r)) + "\n" for r in rows).encode())
-    json.dump(dict(version=VERSION, cases=n, possible=hosts), open(HERE + "/design.json", "w"), indent=1); print(len(rows), "cases")
+        print(v, len(cns), "cases", {e: x for e, x in hosts[v].items() if x < .9}, flush=True)
+    json.dump(dict(version=VERSION, cases=n, possible=hosts), open(HERE + "/design.json", "w"), indent=1)
 
 
 # ---------------------------------------------------------------- the plan of a case
@@ -148,7 +178,7 @@ def context(v, st, r, host=()):
 def library(v):
     if v not in library.made:
         acc = json.load(open(HERE + "/accepts.json"))
-        library.made[v] = [b for b in json.load(open(HERE + "/blocks.json")) if v in acc[b["cards"]]["accepts"] and not C.INSECT.search(b["cards"]) and not b["source"].startswith("kw_numeric") and not re.search(r"(?m)^(STOP|PROCESS)\b", b["cards"])]
+        library.made[v] = [{**b, "source": b["source"] + " !" * (v in acc[b["cards"]].get("refused", ()))} for b in json.load(open(HERE + "/blocks.json")) if v in acc[b["cards"]]["accepts"] and not C.INSECT.search(b["cards"]) and not b["source"].startswith("kw_numeric") and not re.search(r"(?m)^(STOP|PROCESS)\b", b["cards"])]
     return library.made[v]
 library.made = {}
 OPENER = re.compile(r"^(RDIN|ECON|COVER|CLIMATE|MISTOE|SVS|FIAVBC)\b", re.M)
@@ -274,6 +304,7 @@ def compose(v, folder, positions, seq, design, each=False, export=True):
         if form == "stopped": x["stop"] = [r.randint(1, 7), st.year + r.choice([0, 5, 10, 10, 20, 20, 30])]
         if ins: x["insects"] = True
         if more: x["files"] = more
+        if any(z.endswith(" !") for z in x["what"]): x["refused"] = [z for z in x["what"] if z.endswith(" !")]      # blocks with a card that FVS ignores with an error; not counted as the use of an extension
         if cn in columns: x["data"] = columns[cn]
         x["key"] = "\n".join(key + ["STOP", ""]); x["key"] = E.with_evidence(x["key"], v) if wants and level != "sum" else x["key"]; cases.append(x)
     path = folder + "/stands.db"
@@ -302,7 +333,7 @@ def compose(v, folder, positions, seq, design, each=False, export=True):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "sequence": write_sequence(os.path.abspath(sys.argv[2])); raise SystemExit
+    if sys.argv[1] == "sequence": write_sequence(os.path.abspath(sys.argv[2]), int((sys.argv[3:] or [1])[0])); raise SystemExit
     a = argparse.ArgumentParser(); a.add_argument("variant"); a.add_argument("folder"); a.add_argument("--blocks", type=int, nargs="+", default=[1]); a.add_argument("--first", type=int); a.add_argument("--each", action="store_true"); a.add_argument("--no-files", action="store_true", help="read the stands of the form 'files' from the database instead (the .key and .tre files are made with Julia)"); a = a.parse_args()
     design = json.load(open(HERE + "/design.json")); v = a.variant.upper(); SIZE = design["cases"][v] // BLOCKS; seq = sequence()[v]
     L = [p for p in range(len(seq)) if block(p) in a.blocks][:a.first]; x = compose(v, a.folder, L, seq, design, a.each, not a.no_files); n = lambda f: dict(collections.Counter(f(y) for y in x))

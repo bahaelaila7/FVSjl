@@ -37,10 +37,10 @@ def state(folder):
     for v in VARIANTS:
         n = collections.Counter(); blocks = sorted((int(b) for b in os.listdir(f"{folder}/{v}") if b.isdigit())) if os.path.isdir(f"{folder}/{v}") else []
         for b in blocks:
-            for r in results(f"{folder}/{v}/{b}").values(): n[classes.classify(r)] += 1; n["corrected only"] += r["state"] == "equal" and r.get("by") not in ("live", "insects"); wants.update((v, w) for w in r.get("wants", ())); acts.update((v, w) for w in r.get("acts", ()))
+            for r in results(f"{folder}/{v}/{b}").values(): n[classes.classify(r)] += 1; n["refused card"] += bool(r.get("refused")); n["corrected only"] += r["state"] == "equal" and r.get("by") not in ("live", "insects"); wants.update((v, w) for w in r.get("wants", ())); acts.update((v, w) for w in r.get("acts", ()))
         all_ += n; hold = f"{folder}/{v}/HOLD"
         out.append(f"{v}: {sum(n[k] for k in classes.CLASSES)} of {sum(cases(f'{folder}/{v}/{b}') for b in blocks)} in {len(blocks)} blocks; " + ", ".join(f"{n[k]} {k}" for k in classes.CLASSES if n[k]) + f" ({n['corrected only']} equal to the corrected FVS only)" + ("   HELD " + open(hold).read().strip()[:200] if os.path.exists(hold) else ""))
-    out.append("all: " + ", ".join(f"{all_[k]} {k}" for k in classes.CLASSES)); kinds = sorted({w for _, w in wants})
+    out.append("all: " + ", ".join(f"{all_[k]} {k}" for k in classes.CLASSES) + f"; {all_['refused card']} with a card that FVS ignores with an error (library)"); kinds = sorted({w for _, w in wants})
     out += [f"acting, {w}: " + " ".join(f"{v} {acts[v, w]}" for v in VARIANTS if wants[v, w]) for w in kinds]
     return "\n".join(out) + "\n"
 

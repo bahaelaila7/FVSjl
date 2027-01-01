@@ -189,7 +189,7 @@ def one(x, w, folder, k, limit, keep):
     t = time.time(); rc, why = fvs(live, fresh("live"), x, limit); tl = time.time() - t; by = "insects" if ins else "live"
     r2, why2 = (rc, why) if ins else fvs(second, fresh("repaired"), x, limit)
     rj, tj = w.run(v, fresh("jl"), x, limit); jl = isinstance(rj, int) and rj != 99
-    r = dict(id=x["id"], stand=x["stand"], form=x["form"], level=x["level"], live=rc, ref=r2, jl=rj, tl=round(tl, 2), tj=round(tj, 2), new=w.new())
+    r = dict(id=x["id"], stand=x["stand"], form=x["form"], level=x["level"], live=rc, ref=r2, jl=rj, tl=round(tl, 2), tj=round(tj, 2), new=w.new()); r.update({"refused": x["refused"]} if x.get("refused") else {})
     diff = against("live", rc) if jl and rc is not None else None
     if r2 is not None and jl and not ins:                                                # the reference is FVS with the repairs that FVSjl has too; "first": what live FVS has instead
         d2 = against("repaired", r2)

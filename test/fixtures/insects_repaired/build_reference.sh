@@ -31,7 +31,7 @@ PC=; grep -q ' ppecyc_$' <(nm $T/work/$v/obj/exppe.o 2>/dev/null) && PC=1       
 grep -q dftm/ <<<"$L" && [ -z "$PC" ] && L="$L dftm/ppecyc.f"; L="$L base/fvs.f"
 for f in $L; do case $f in *.f) b=$(basename $f .f); case $b in bwepppt|bweppgt|bwepppr) continue;; esac; s=$(from $f); [ -f $s ] || continue
   case $s in $SRC/*|$W/new/*) ;; *) [ -e $T/work/$v/obj/$b.o ] && continue;; esac; rm -f $W/obj/$b.o; echo "$s $W/obj/$b.o";; esac; done |
-  xargs -P 3 -L 1 sh -c 'gfortran-16 '"$FL -I$W/inc"' $0 -o $1 || echo FAIL $0'
+  xargs -P ${JOBS:-3} -L 1 sh -c 'gfortran-16 '"$FL -I$W/inc"' $0 -o $1 || echo FAIL $0'
 if [ -z "$PC" ] && ! grep -q "dftm/" <<<"$L"; then
   printf '      SUBROUTINE PPECYC (I,L)\n      INTEGER I\n      LOGICAL L\n      L=.TRUE.\n      END\n' > $W/ppecyc.f; gfortran-16 -c -fPIC $W/ppecyc.f -o $W/obj/ppecyc.o; fi
 # TRAP=invalid,zero,overflow: a program that goes on after an underflow -> FVS<v>_U

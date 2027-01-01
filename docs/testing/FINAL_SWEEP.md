@@ -6,15 +6,47 @@ keywords of the library below and compares everything that both programs write. 
 
 ## Size and order
 
-The inventory has 2.1 million stands for 24 variants, 863,344 of them with trees. The sweep has **210,000 cases**, 10 % of that number: 6,000 for each variant, and 66,000 more for the variants whose stands differ most (SN 31,612,
-LS 21,091, CR 15,720, NE 14,665, OP 9,017, ON 8,018, CS 7,877). Every case runs in live FVS, in FVS with the corrections, and in FVSjl.
+The inventory has 2.1 million stands for 24 variants, 863,344 of them with trees. In numbers, blocks 1 to 10 of the sweep are
+
+| | |
+|---|---:|
+| cases (one stand with one plan in one variant) | **210,000** |
+| pairs of variant and stand | 200,221 |
+| different stands | **188,422** |
+
+So the cases are 10 % of the number of stands in the inventory, and the stands 9 %. A case is a stand in one variant; the same stand in another variant is computed with other equations, and a second use in the same variant has another plan. Each variant has 6,000 cases, and 66,000 more go to the variants
+whose stands differ most (SN 31,610, LS 21,090, CR 15,720, NE 14,660, OP 9,020, ON 8,020, CS 7,880). Every case runs in live FVS, in FVS with the corrections, and in FVSjl.
 
 - **The most different stands come first.** The order of the stands of a variant is fixed (`sequence.tsv.gz`). First every forest, habitat, ecoregion, leading species, site species, plot design, damage code and pattern of missing
   data that the inventory has, each at least twice; then always the stand that is farthest from all stands before it, in location, site, age, density, sizes and species. One case in 20 has a stand without trees.
 - **Blocks of 1 %.** Ten cases in a row go to ten different blocks. So each block is a small sweep with the whole mixture, and a sweep that stops early has seen everything in part. Blocks 1 to 10 are this sweep.
-- **It can be made larger.** Blocks 11 to 20 and so on take the stands that follow in the order. The plan of a case depends only on its stand, its variant and the version of the design, so nothing in the first blocks changes.
-- KT, BC, OC, OP and ON have no stands of their own in the inventory and take those of their neighbours. For BC and ON the stands and all cards are converted to metric units, and BC stands get a site unit of the province.
-  BC, CA, CI, NC, OC and TT have fewer stands with trees than cases and use some a second time, with another plan.
+- **It can be made larger.** See [More blocks](#more-blocks).
+
+### Variants without stands of their own
+
+KT, BC, OC, OP and ON have no stands in the inventory and take those of their neighbours: ON those of LS north of 46°, OP those of PN and WC, KT those of IE in Montana, BC those of IE north of 48°, OC those of CA and NC in Oregon. They come after the others and take a stand that
+no other variant has, as long as there is one (`order/neighbours.py`). For the forests, habitats, species and damage codes that only a few stands have, a stand of the neighbour is taken as well. What is left of the overlap:
+
+| Variant | Cases | Different stands | Also used by another variant | Why |
+|---|---:|---:|---:|---|
+| ON | 8,020 | 8,020 | 121 | rare habitats, species and damage codes that LS has already |
+| OP | 9,020 | 9,020 | 2,931 | PN and WC have 17,073 stands with trees and use 10,984 of them; the others are all taken |
+| KT | 6,000 | 6,000 | 3,858 | its part of Montana has 6,113 stands with trees, and KT needs 5,848 |
+| BC | 6,000 | 4,623 | 3,488 | 4,497 stands with trees: BC uses all, and 1,377 cases use one a second time |
+| OC | 6,000 | 2,772 | 2,719 | 2,638 stands with trees, all used by CA or NC as well, which have fewer stands than cases themselves |
+
+KT and BC share the stands of IE that IE does not use, and take all of them. BC, CA, CI, NC, OC and TT have fewer stands with trees than cases and use some again, with another plan. For BC and ON the stands and all cards are converted to metric units, and BC stands get a site unit of the province.
+
+### More blocks
+
+`compose.py sequence <folder> 2` adds blocks 11 to 20 to `sequence.tsv.gz`, `3` blocks 21 to 30, and so on. It only adds: the order of the blocks before, the numbers of cases for each variant and `design.json`, on which the plans depend, stay as they are. For each step
+
+1. the variants with stands of their own go on in their order. Stands that another variant has had already, such as those of LS used by ON or those of PN and WC used by OP, are put behind all others: LS, PN or WC takes them only when it has no other left;
+2. then KT, BC, OC, OP and ON choose, with the same rule as in the first step, among what is left;
+3. a variant that has used all its stands begins again with those it has used least, with other plans.
+
+Tried once for blocks 11 to 20: blocks 1 to 10 stay the same in all 24 variants, and the 420,000 cases then have 307,796 different stands. LS and ON share none in the new blocks. PN and WC have hardly any stands left that OP has not used, and OP none that they have not: from there on their stands are shared, in
+different variants and with different plans. The programs that make the order are in `test/harness/sweep/order`; what they write (`features.db`, `order_<V>.tsv`, 540 MB) is not in the repository and can be made again from the inventory database. For a second step SN, CR and NE need longer orders from `select.jl`; `compose.py` stops and says so.
 
 ## What a case consists of
 
@@ -29,6 +61,9 @@ LS 21,091, CR 15,720, NE 14,665, OP 9,017, ON 8,018, CS 7,877). Every case runs 
 
 The values of the cards are usual ones, chosen at random from a short list; there are no values at an edge. In one case of ten a species group takes the place of a species, and in one of ten the stand has data that the inventory
 leaves empty, such as fuel loads or a maximum density. Besides, each case has its own number of cycles (5 to 20), cycle lengths, random seed and amount of reports.
+
+**Blocks with a card that FVS refuses.** 83 of the 1,137 library blocks in use have a card that FVS ignores with an error, 27 of them in the variant they were written for: they test that FVSjl ignores the card too and writes the same message. The other 56 name a species number or a volume equation that
+some other variants do not have. `accepts.py refused` has run each block once in each of its variants (1,173 of 23,770 pairs). Such blocks are in the sweep, about 3,100 cases, but have a mark in `cases.jsonl` (`refused`), and are counted on a line of their own; the block itself never counts as the use of an extension.
 
 **An extension has to act.** A disease or an insect is only put into a stand with its hosts, by the host list of the variant. The result of each case says whether the extension has changed something in FVS (`evidence.py`), and only then
 the case counts for it. The evidence is a number and not a heading: trees killed by root disease, by the beetles or by climate, infected trees, a year with defoliation, a cost or a revenue, trees from a tally or from planting. The counts
@@ -127,22 +162,22 @@ Each card left out is in the keyword file of at least one test.
 | Variant | Cases | Fire | Root disease | Mistletoe | Climate | Regeneration | Economics | Cover | DF beetle | Pine beetle | Tussock moth | Budworm | Blister rust | Fertilizer | Compression | Pictures |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | AK | 6,000 | 1,391 |  | 688 |  | 699 | 479 | 840 |  | 27* |  | 120 |  | 204 | 330 | 105 |
-| BC | 6,000 | 1,048 | 941 | 552 | 652 | 744 |  |  | 69 | 53 | 93 | 280 | 62 |  | 204 | 99 |
+| BC | 6,000 | 1,062 | 910 | 550 | 667 | 783 |  |  | 74 | 51 | 91 | 270 | 60 |  | 198 | 98 |
 | BM | 6,000 | 964 | 645 | 389 | 416 | 853 | 412 | 502 | 61 | 56 | 116 | 163 | 1* | 78 | 164 | 61 |
 | CA | 6,000 | 1,038 |  | 390 | 518 | 810 | 508 | 603 | 81 | 13* | 106 | 120 | 63 | 144 | 243 | 71 |
 | CI | 6,000 | 891 | 531 | 365 | 402 | 1,057 | 315 | 548 | 56 | 35* | 93 | 119 | 61 | 128 | 180 | 70 |
 | CR | 15,720 | 2,637 | 1,313 | 971 | 1,454 | 2,137 | 777 | 1,609 | 40 | 117 | 131 | 394 | 216 | 364 | 519 | 198 |
-| CS | 7,870 | 2,351 |  |  |  | 1,620 | 900 |  |  |  |  |  | 46 | 481 | 622 | 272 |
+| CS | 7,880 | 2,356 |  |  |  | 1,623 | 901 |  |  |  |  |  | 47 | 482 | 622 | 272 |
 | EC | 6,000 | 883 | 607 | 366 | 431 | 888 | 382 | 536 | 94 | 44 | 98 | 130 | 24* | 119 | 164 | 60 |
 | EM | 6,000 | 913 | 621 | 349 | 471 | 738 | 322 | 578 | 46 | 49 | 99 | 141 | 34* | 122 | 203 | 80 |
 | IE | 6,000 | 875 | 651 | 372 | 482 | 715 | 305 | 487 | 53 | 115 | 94 | 193 | 79 | 122 | 188 | 53 |
-| KT | 6,000 | 821 | 692 | 404 | 498 | 608 | 324 | 498 | 41 | 40 | 107 | 180 | 11* | 107 | 208 | 61 |
+| KT | 6,000 | 838 | 680 | 400 | 497 | 660 | 329 | 492 | 45 | 40 | 104 | 185 | 11* | 107 | 209 | 64 |
 | LS | 21,090 | 6,269 |  |  |  | 4,147 | 2,137 |  |  |  |  | 127 | 425 | 1,154 | 1,584 | 793 |
 | NC | 6,000 | 902 | 550 | 367 | 413 | 707 | 539 | 526 | 64 |  | 67 | 80 | 74 | 104 | 271 | 60 |
 | NE | 14,660 | 4,435 |  |  |  | 2,841 | 1,573 |  |  |  |  | 24* | 344 | 849 | 1,126 | 550 |
-| OC | 6,000 | 1,059 |  | 418 | 523 | 728 | 532 | 544 | 124 | 15* | 131 | 130 | 51 | 115 | 256 | 58 |
-| ON | 8,010 | 2,831 |  |  |  | 1,886 |  |  |  |  |  | 56 | 153 |  | 789 | 397 |
-| OP | 9,010 | 1,461 |  | 664 | 851 | 1,239 | 785 | 694 | 183 | 52 | 178 | 219 | 40 | 187 | 341 | 107 |
+| OC | 6,000 | 1,072 |  | 416 | 530 | 743 | 525 | 544 | 121 | 17* | 131 | 126 | 55 | 121 | 247 | 58 |
+| ON | 8,020 | 2,788 |  |  |  | 2,047 |  |  |  |  |  | 89 | 129 |  | 793 | 443 |
+| OP | 9,020 | 1,413 |  | 608 | 887 | 1,245 | 800 | 740 | 184 | 44 | 192 | 214 | 42 | 200 | 347 | 92 |
 | PN | 6,000 | 870 | 600 | 382 | 463 | 800 | 459 | 449 | 109 | 17* | 124 | 135 | 2* | 112 | 188 | 50 |
 | SN | 31,610 | 9,731 |  |  |  | 6,534 | 3,341 |  |  |  |  |  | 161 | 1,855 | 2,439 | 1,148 |
 | SO | 6,000 | 970 | 570 | 369 | 423 | 909 | 396 | 546 | 25* | 147 | 54 | 149 | 92 | 111 | 142 | 72 |

@@ -104,15 +104,17 @@ def inside(d, rc):
 
 
 def report(folders):
-    total = collections.Counter(); look = []; wants = collections.Counter(); acts = collections.Counter()
+    total = collections.Counter(); look = []; wants = collections.Counter(); acts = collections.Counter(); ignored = collections.Counter()
     for f in folders:
         n = collections.Counter(); by = collections.Counter()
         for r in {r["id"]: r for r in map(json.loads, open(f + "/results.jsonl"))}.values():                     # the last result of each case
             wants.update(set(r.get("wants", ()))); acts.update(r.get("acts", ())); k = classify(r); n[k] += 1; by[r.get("by")] += k == "equal"
+            if r.get("refused"): ignored[k] += 1
             if k in ("different", "not read"): look.append((k, r["id"], r.get("unread") or r.get("error") or str(r.get("diff", ""))[:200]))
             elif r.get("inside"): look.append((k + ", but one run alone", r["id"], "; ".join(r["inside"])[:200]))
         total += n; print(f"{f}: {sum(n.values())} cases; " + ", ".join(f"{n[k]} {k}" for k in CLASSES if n[k]) + f"; equal to live FVS {by['live'] + by['insects']}, to the corrected FVS only {n['equal'] - by['live'] - by['insects'] - by['no traps']}, to FVS without its stop at invalid numbers {by['no traps']}")
     print("extensions, acting of planned: " + ", ".join(f"{k} {acts[k]} of {n}" for k, n in sorted(wants.items())))
+    print(f"cases with a card that FVS ignores with an error (a block of the keyword library, which counts for no extension): {sum(ignored.values())}; " + ", ".join(f"{n} {k}" for k, n in ignored.items()))
     print(f"all: {sum(total.values())} cases; " + ", ".join(f"{total[k]} {k}" for k in CLASSES))
     for k, i, t in sorted(look): print(f"  {k}: {i}  {t}")
 
