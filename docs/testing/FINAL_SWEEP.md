@@ -4,25 +4,52 @@ One comparison of FVSjl with live FVS over the stands of the national forest inv
 [roadmap](../status/ROADMAP.md)), which compared ten columns of the summary under about ten treatments. This one draws from all
 keywords of the library below and compares everything that both programs write. What it reaches, by variant, and what it does not reach is counted under [Coverage](#coverage).
 
-## What a run consists of
+## Size and order
 
-A **case** is a stand, a variant and a keyword file. The file is put together by a random generator whose seed is the case number, so any case can be made again:
+The inventory has 2.1 million stands for 24 variants, 863,344 of them with trees. The sweep has **210,000 cases**, 10 % of that number: 6,000 for each variant, and 66,000 more for the variants whose stands differ most (SN 31,612,
+LS 21,091, CR 15,720, NE 14,665, OP 9,017, ON 8,018, CS 7,877). Every case runs in live FVS, in FVS with the corrections, and in FVSjl.
 
-1. **The stand**, from the FIA database: mostly read by both programs from the database itself, for a share of the cases exported to `.key` and `.tre` files first, because the two ways in
-   use different code. The variants without FIA stands of their own (KT, OC, OP, ON, BC) take stands of a neighbour with the same species, and the inventory stands of the test fixtures.
-2. **The frame**: 1 to 40 cycles, cycle lengths of 1, 5, 10 and mixed years (`TIMEINT`, `CYCLEAT`), with or without `NOTRIPLE`, `NOAUTOES`, a random seed, the starting year.
-3. **None to five keyword blocks** from the library, below.
-4. **The output**: the plain summary only, or the main report, or everything (all database tables, the text files, stand pictures).
+- **The most different stands come first.** The order of the stands of a variant is fixed (`sequence.tsv.gz`). First every forest, habitat, ecoregion, leading species, site species, plot design, damage code and pattern of missing
+  data that the inventory has, each at least twice; then always the stand that is farthest from all stands before it, in location, site, age, density, sizes and species. One case in 20 has a stand without trees.
+- **Blocks of 1 %.** Ten cases in a row go to ten different blocks. So each block is a small sweep with the whole mixture, and a sweep that stops early has seen everything in part. Blocks 1 to 10 are this sweep.
+- **It can be made larger.** Blocks 11 to 20 and so on take the stands that follow in the order. The plan of a case depends only on its stand, its variant and the version of the design, so nothing in the first blocks changes.
+- KT, BC, OC, OP and ON have no stands of their own in the inventory and take those of their neighbours. For BC and ON the stands and all cards are converted to metric units, and BC stands get a site unit of the province.
+  BC, CA, CI, NC, OC and TT have fewer stands with trees than cases and use some a second time, with another plan.
 
-**The library of blocks** is taken from the keyword files of the test fixtures (`test/fixtures`): 1,378 different blocks that live FVS is known to accept, each with the variants it belongs to.
-Years are moved to the inventory year of the stand. To these come the blocks of [KEYWORDS.md](../guide/KEYWORDS.md) that no fixture has, `IF` … `THEN` around treatments, and fires, cuts and plantings with random
-dates and sizes. The generator prefers the keywords that it has used least.
+## What a case consists of
 
-**Varied data** (`cases.py`, `varied_data`): in three stands of ten the inventory data are changed as well: dead, damaged, topkilled or missing trees, mistletoe, missing heights and crowns, defects, tree values, site
-species and index, maximum density, fuel models and loads, missing stand columns.
+`compose.py` makes the cases, `plans.py` has their contents. Of the cases with trees
 
-**Values at the edge** (`edges.py`): an explicit 0, an empty field, a low and a high value. Each field of each keyword, each column of the two tables and each field of a tree file was tried once at each of these values before
-the sweep, 16,286 cases over the 24 variants. They were also part of the trial. The rehearsal and the sweep do not have them: they test ordinary use (`cases.py --edges` adds them).
+| Share | Content |
+|---|---|
+| 30 % | an ordinary management plan: 32 plans with few cards, such as thinnings, clearcut and planting, shelterwood, prescribed fire, storm and salvage; a quarter of them with one of 64 lists of less common options |
+| 30 % | one extension: fire, root disease, mistletoe, climate, economics, shrub cover, fertilizer, the insects, blister rust, pictures, compression |
+| 25 % | two or more of these together; four of five such cases take one of the [pairs](#pairs-of-extensions) below, and a quarter of those a third extension |
+| 15 % | one to four blocks of the keyword library: 1,378 blocks from the tests of this project, each only in the variants whose FVS accepts it; a species that the variant does not have is replaced by one of the stand |
+
+The values of the cards are usual ones, chosen at random from a short list; there are no values at an edge. In one case of ten a species group takes the place of a species, and in one of ten the stand has data that the inventory
+leaves empty, such as fuel loads or a maximum density. Besides, each case has its own number of cycles (5 to 20), cycle lengths, random seed and amount of reports.
+
+**An extension has to act.** A disease or an insect is only put into a stand with its hosts, by the host list of the variant. The result of each case says whether the extension has changed something in FVS (`evidence.py`), and only then
+the case counts for it. The evidence is a number and not a heading: trees killed by root disease, by the beetles or by climate, infected trees, a year with defoliation, a cost or a revenue, trees from a tally or from planting. The counts
+therefore say "planned" and "acting".
+
+**The insects and blister rust** run in FVS with their models linked again (see [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md), "Insect models"). Each case has an outbreak on a date, by chance or already under way, and up to three further
+cards of the model, such as the length of the outbreak, windthrow, the population model of the pine beetle, a treatment against the tussock moth, or pruning and excision of cankers. In about four of ten budworm cases the model computes the defoliation itself from a weather file.
+
+**Rare hosts.** Where fewer than 150 stands of a variant's cases have the hosts of an insect or of blister rust, nine of ten of these stands get that extension. In some variants the inventory still has too few: lodgepole pine for the
+mountain pine beetle in CA, for instance, makes up 60 % of the basal area in about 11 of 6,000 stands. The number of cases is then the number of such stands, and the report of the sweep says so.
+
+### Pairs of extensions
+
+`compose.py` (`PAIRS`) has the combinations in which one extension reads what the other has changed: fire with root disease, mistletoe, climate, regeneration, thinning, economics, cover and compression; root disease with mistletoe,
+thinning, regeneration and climate; an insect with thinning, fire and root disease; and so on, 23 in all. A pair is chosen the more often the rarer its hosts are, and each should act at least 40 times in every variant that has both. In TT, UT, EM, KT,
+IE, CI, BM and EC only about a quarter of the stands have enough trees for a cut. There up to half of the cases in these stands have several extensions, and fewer of those in the open stands.
+
+**Forms.** 62 % of the cases read one stand from the database, 14 % have two to four stands in one run, 10 % stop at a stop point and go on from the restart file, 8 % read `.key` and `.tre` files, and in 6 % the cards come from
+a second file (`ADDFILE`).
+
+Before the sweep each option and each recipe runs once in every variant that has it. The trials and the pilot used another generator (`cases.py`), which also changed the inventory data at random and had values at the edge.
 
 ## What is compared
 
@@ -40,13 +67,91 @@ same source plus the patches in `docs/patches`, and nothing else that changes a 
 the DMBCA card is refused as in live FVS; the CHEAPO report keeps its unit. The two results are counted apart, "equal to live FVS" and "equal to the repaired FVS", and each case of the second kind has the name of the patch.
 The goldens of the test suite come from the same build wherever live FVS has a corrected fault; the generators (`make_goldens.py` in each folder of `test/fixtures`) take its folder in `FVS_REPAIRED`. A golden never comes from FVSjl.
 
-A case ends in one of these ways, and each case has a row, none is skipped: **equal** (to live or to the repaired FVS); **different**; **FVS stops** (both builds crash or do not end within the time limit); **FVSjl stops**;
-**both stop**. A file or line may be left out only by a rule in `sweep.py` (`excused`, `LOOSE`, `unset.tsv`): files that FVS leaves behind after a stop, and values that FVS prints from memory it never set. A rule works one way
+**Four classes.** Each case has a row in `results.jsonl`, none is skipped, and `classes.py` counts them:
+
+1. **Equal**: to live FVS, or to the corrected FVS. The two are counted apart.
+2. **FVS cannot run it**: both FVS programs stop, or the program does not contain the model of a card (error FVS11). FVSjl's result is then checked alone: exit status, finite and non-negative values, the same numbers of trees in
+   the summary, the database and the tree list.
+3. **Both stop.**
+4. **Different**: FVSjl differs from the corrected FVS, or only FVSjl stops. Each of these gets a cause.
+
+A case whose stand was not read, in which the first year or the trees are missing, is no test. The tool lists it, and it is made again.
+
+A file or line may be left out only by a rule in `sweep.py` (`excused`, `LOOSE`, `unset.tsv`): files that FVS leaves behind after a stop, and values that FVS prints from memory it never set. A rule works one way
 only, for something FVS has and FVSjl has not, and `results.jsonl` names it for each case, so that the report can count the cases of each rule. A tree list that two units share is compared in a second run with one unit.
+
+### Checks inside one run
+
+`classes.py` (`inside`) looks at one run alone, without a second program. This is all there is for a case that FVS cannot run, and it is done for every other case too.
+
+| Check | Rule |
+|---|---|
+| Exit status | 0, 10 or 20 |
+| Numbers | no `NaN` or `Inf` in the summary, the report or a table; no negative trees, diameters, heights, basal areas, volumes, biomass or carbon |
+| Totals | the total is the sum of its parts: stand carbon, snags, down wood by volume and cover, fuels |
+| Order | total ≥ merchantable ≥ sawtimber volume; height ≥ height of a broken top; trees before the cut ≥ trees removed; all snags ≥ snags of the first size class ≥ those of the next (a class has all snags from its lower limit up) |
+| Tree lists | trees, basal area and volumes, summed over the trees of a year, are the values of the summary; the cut list is compared with the removals, where the summary may have less merchantable volume (`YARDLOSS` leaves some in the stand) |
+| Summary | the rows of `FVS_Summary` are those of the `.sum` file |
+
+The tolerances cover the rounding of the printed values. Each rule was tried on the output of FVS first: a rule that FVS itself breaks in an ordinary run is not used.
+
+### Two ways to write the same cards
+
+`test/harness/sweep/pairs.py` runs a case as it is and again with the same cards written in another way, in one program. The summary, the tree lists and all tables have to be equal:
+
+| Way | What changes |
+|---|---|
+| `parms` | the values of an activity card stand in `PARMS( )` |
+| `cycle` | the date of an activity is the number of the cycle that starts in that year |
+| `number` | a species is given by its number in the variant instead of its two letters |
+| `group` | a species is given by a group with one member (`SPGROUP`) |
+| `neutral` | cards without an effect are put in front: multipliers of 1, `FIXMORT` that adds 0, a thinning with a target above every stock |
+| `twice` | the stand is run a second time in the same file |
+
+A way counts for FVSjl only if the corrected FVS gives equal stands for it too (`--with fvs`); where FVS treats the two differently, FVSjl does the same.
 
 ## Coverage
 
-To be filled in before the rehearsal: keywords and output tables reached by variant, and the functions of `src/` that no case runs, each with a case or the reason why no case can reach it.
+**Keywords.** The tables in FVS's readers hold 491 entries: those of FVS itself and of fire, regeneration, root disease, mistletoe, climate, economics, shrub cover, the database, the four insect models and blister rust. The generator writes 425 of them, among them every card for fire, mistletoe, climate and economics. The cases with an inventory file also have the cards that describe the stand and its tree records. The sweep leaves out:
+
+- switches for messages and `DEBUG` text (`ECHO`, `NOSCREEN`, `DFBECHO`, `PUNCH`, …),
+- calibration values read from a file (`READCORD`, `REUSCORD`, …),
+- the cards of the landscape model (`PPBMMAIN`, …), which has tests of its own,
+- starting values and measured data for single insect outbreaks (`STARTYR`, `INITMORT`, `CANKDATA`, …),
+- cards without an effect in FVS (`RRIN`, `ANIN`, `DRIVERS`, `RECOVERY`), and entries that are no cards (`xSALVAGE`, `--RDv3--`).
+
+Each card left out is in the keyword file of at least one test.
+
+**Planned cases.** The first ten blocks (210,000 cases) plan the following numbers. The aim for each variant is 300 cases each for fire, root disease, mistletoe, climate and regeneration, 200 for economics, 150 for cover and 40 for each insect and for blister rust. An asterisk marks a number below the aim: there the inventory has too few stands with the hosts.
+
+| Variant | Cases | Fire | Root disease | Mistletoe | Climate | Regeneration | Economics | Cover | DF beetle | Pine beetle | Tussock moth | Budworm | Blister rust | Fertilizer | Compression | Pictures |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| AK | 6,000 | 1,391 |  | 688 |  | 699 | 479 | 840 |  | 27* |  | 120 |  | 204 | 330 | 105 |
+| BC | 6,000 | 1,048 | 941 | 552 | 652 | 744 |  |  | 69 | 53 | 93 | 280 | 62 |  | 204 | 99 |
+| BM | 6,000 | 964 | 645 | 389 | 416 | 853 | 412 | 502 | 61 | 56 | 116 | 163 | 1* | 78 | 164 | 61 |
+| CA | 6,000 | 1,038 |  | 390 | 518 | 810 | 508 | 603 | 81 | 13* | 106 | 120 | 63 | 144 | 243 | 71 |
+| CI | 6,000 | 891 | 531 | 365 | 402 | 1,057 | 315 | 548 | 56 | 35* | 93 | 119 | 61 | 128 | 180 | 70 |
+| CR | 15,720 | 2,637 | 1,313 | 971 | 1,454 | 2,137 | 777 | 1,609 | 40 | 117 | 131 | 394 | 216 | 364 | 519 | 198 |
+| CS | 7,870 | 2,351 |  |  |  | 1,620 | 900 |  |  |  |  |  | 46 | 481 | 622 | 272 |
+| EC | 6,000 | 883 | 607 | 366 | 431 | 888 | 382 | 536 | 94 | 44 | 98 | 130 | 24* | 119 | 164 | 60 |
+| EM | 6,000 | 913 | 621 | 349 | 471 | 738 | 322 | 578 | 46 | 49 | 99 | 141 | 34* | 122 | 203 | 80 |
+| IE | 6,000 | 875 | 651 | 372 | 482 | 715 | 305 | 487 | 53 | 115 | 94 | 193 | 79 | 122 | 188 | 53 |
+| KT | 6,000 | 821 | 692 | 404 | 498 | 608 | 324 | 498 | 41 | 40 | 107 | 180 | 11* | 107 | 208 | 61 |
+| LS | 21,090 | 6,269 |  |  |  | 4,147 | 2,137 |  |  |  |  | 127 | 425 | 1,154 | 1,584 | 793 |
+| NC | 6,000 | 902 | 550 | 367 | 413 | 707 | 539 | 526 | 64 |  | 67 | 80 | 74 | 104 | 271 | 60 |
+| NE | 14,660 | 4,435 |  |  |  | 2,841 | 1,573 |  |  |  |  | 24* | 344 | 849 | 1,126 | 550 |
+| OC | 6,000 | 1,059 |  | 418 | 523 | 728 | 532 | 544 | 124 | 15* | 131 | 130 | 51 | 115 | 256 | 58 |
+| ON | 8,010 | 2,831 |  |  |  | 1,886 |  |  |  |  |  | 56 | 153 |  | 789 | 397 |
+| OP | 9,010 | 1,461 |  | 664 | 851 | 1,239 | 785 | 694 | 183 | 52 | 178 | 219 | 40 | 187 | 341 | 107 |
+| PN | 6,000 | 870 | 600 | 382 | 463 | 800 | 459 | 449 | 109 | 17* | 124 | 135 | 2* | 112 | 188 | 50 |
+| SN | 31,610 | 9,731 |  |  |  | 6,534 | 3,341 |  |  |  |  |  | 161 | 1,855 | 2,439 | 1,148 |
+| SO | 6,000 | 970 | 570 | 369 | 423 | 909 | 396 | 546 | 25* | 147 | 54 | 149 | 92 | 111 | 142 | 72 |
+| TT | 6,000 | 902 | 596 | 381 | 521 | 840 | 286 | 595 | 30* | 41 | 98 | 166 | 50 | 133 | 207 | 61 |
+| UT | 6,000 | 934 | 398 | 405 | 667 | 810 | 318 | 564 | 104 | 34* | 48 | 116 | 79 | 125 | 193 | 72 |
+| WC | 6,000 | 776 | 617 | 420 | 455 | 806 | 441 | 419 | 105 | 38* | 118 | 150 | 40 | 102 | 167 | 50 |
+| WS | 6,000 | 992 | 427 | 395 | 433 | 919 | 435 | 587 | 119 | 62 | 70 | 59 | 54 | 125 | 204 | 61 |
+
+**Output tables and functions.** To be filled in after the rehearsal: the output tables reached by variant, and the functions of `src/` that no case runs, each with a case or the reason why no case can reach it.
 
 A case that differs is repeated with fewer blocks until only those are left that are needed for the difference, and then sorted by table and column. This says which cases have the same cause.
 
@@ -93,6 +198,6 @@ Found with scripts of calls to the library interface (stop points, changed and a
 ## Order of work
 
 1. **Pilot**: about 100 cases in each variant. It tests the harness. Faults of FVSjl found here are repaired (0.4.2 and 0.4.4).
-2. **Rehearsal**: about 1,000 new cases on the frozen version, without any change of the code. It has to show no new fault of FVSjl.
-3. **The sweep**: one run on the frozen version. It stops at 100 cases that need a look.
+2. **Rehearsal**: 42 cases of block 1 in each variant on the frozen version, without any change of the code. It has to show no new fault of FVSjl.
+3. **The sweep**: one run on the frozen version, block by block. A difference stops its variant after the block, not the sweep.
 4. Repairs, then the cases that touch the repaired code again, and the certification.
