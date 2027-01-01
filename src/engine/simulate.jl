@@ -1614,7 +1614,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # ATCCF 0.31797519 (the 517-record list) vs jl 4.3966694 / 0.3178981 (the 461 records left after COMCUP dropped 56 PROB<=1E-5 stubs).
     api_stale = s.control.ev_x.api_dense !== nothing        # the API has changed the trees after the last DENSE: it stays the last one
     dbg_sec!(s, :dense_cut)
-    (rem.tpa > 0f0 && !api_stale) && compute_density!(s)
+    (rem.tpa > 0f0 && !api_stale) && (compute_density!(s); s.control.ev_x.rd_dense = nothing)
     es_at_avh = s.plot.avg_height; es_at_ba = s.plot.basal_area; es_at_relden = s.plot.relative_density
     s.plot.at_avg_ht = es_at_avh; s.plot.at_ba = es_at_ba
     isempty(s.estab.addtrees) || (s.plot.sdi_after_cut = stand_sdi_reineke(s))          # grincr.f:333 SDIAC
@@ -1652,12 +1652,12 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
         findag_dub_missing!(s)                              # comcup.f:174-189 FINDAG → ABIRTH where ABIRTH ≤ 0
         compute_density!(s)                                 # comcup.f:139 DENSE
         dbg_any(s) && dbg_dense!(s, _ev_dbh_order(s))
-        s.control.ev_x.api_dense = nothing; api_stale = false
+        s.control.ev_x.api_dense = s.control.ev_x.rd_dense = nothing; api_stale = false
     end
     cup && rpt(s, "(/' IN COMCUP (BOT): ITRN,NDEL=',2I6)", s.trees.n, ncomcup)
     _trim_crown_bypass!(s)
     (rem.tpa > 0f0 && !api_stale) && compute_density!(s)    # recompute post-thin density
-    s.control.ev_x.api_dense = nothing
+    s.control.ev_x.api_dense = s.control.ev_x.rd_dense = nothing
     if s.fire !== nothing && s.fire.active
         s.control.ev_x.fmmain_cycle = s.control.cycle
         ev_opeval!(s, :fmmain)                             # PARMS FFE activities: their OPGETs in FMMAIN (after EVMON phase 2)

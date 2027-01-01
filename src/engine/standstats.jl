@@ -188,8 +188,10 @@ function stand_tprob(s::StandState)
     @inbounds for i in _dense_order(s); tprob += s.trees.tpa[i]; end
     return tprob
 end
-"OLDTPA (grincr.f:291): the TPROB that the last DENSE left. A caller of the API may have changed the trees since."
-stand_oldtpa(s::StandState)::Float32 = (x = s.control.ev_x.api_dense) isa NamedTuple ? x.tprob : stand_tprob(s)
+"TPROB, BA, RELDEN, RMSQD, AVH and DR016 of the last DENSE, if the trees have changed since: by a caller of the API, or by the compression of RDMN1 (rd/rdmn1.f). Else nothing."
+last_dense(s::StandState) = (x = s.control.ev_x; x.api_dense === nothing ? x.rd_dense : x.api_dense)
+"OLDTPA (grincr.f:291): the TPROB that the last DENSE left."
+stand_oldtpa(s::StandState)::Float32 = (x = last_dense(s)) isa NamedTuple ? x.tprob : stand_tprob(s)
 
 "`stand_qmd(state)`: quadratic mean diameter, inches."
 function stand_qmd(s::StandState)
