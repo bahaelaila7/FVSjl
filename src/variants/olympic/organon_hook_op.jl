@@ -159,6 +159,7 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
     # WK4 = CLGMULT (op/dgdriv.f:463) — Climate-FVS scales the ORGANON-folded DDS too; 1 without CLIMATE.
     sizcap = s.control.sp_size_cap
     cur_year = current_cycle_year(s)
+    dbg_any(s) && dbg_parms_at!(s, :dgdriv)                 # MULTS(1, …)
     s.climate === nothing || clim_acts!(s, 2803)            # CLGMULT's GROWMULT cards (clgmult.f:36-49), before growth
     cw = climate_growth_wk4!(s, Float32(cur_year) + sfint / 2f0)
     dbg_any(s) && _tr_clgmult(s, Float32(cur_year) + Float32(sfint) / 2f0, cw)

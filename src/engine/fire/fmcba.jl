@@ -176,7 +176,7 @@ function _so_snag_params!(s::StandState)
     return
 end
 
-function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
+function fmcba!(s::StandState; vtrip::Bool = false)
     fs = s.fire
     (fs === nothing || !fs.active) && return s
     t = s.trees; coef = s.coef
@@ -422,7 +422,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
     # (fmcba.f:375-393). The "hard" (J=2) column comes from ffe_dead_fuel_loading; the "soft" (J=1) column
     # is 0 by default. FUELINIT (hard) / FUELSOFT (soft) override per-size-class values (STFUEL, fmcba.f:320-371).
     # IDC = each species' decay-rate class (DKRCLS).
-    if load_dead && !fs.fuels_init
+    if !fs.fuels_init
         deffuel = s.variant isa Northeast ? ne_dead_fuel_loading(s) :
                   s.variant isa CentralStates ? cs_dead_fuel_loading(coef, Int(s.plot.forest_type)) :
                   _ls_ffe(s.variant) ? ls_dead_fuel_loading(s) :

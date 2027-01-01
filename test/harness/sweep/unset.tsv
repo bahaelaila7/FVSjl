@@ -22,3 +22,5 @@ FIXMORT PROCESSING, ITODO=	(FIXMORT PROCESSING, ITODO= *) *-?\d+ *$	{v}/morts.f:
 SNAG LIST AND FALL PROBABILITIES	^( +\d+ +\d+ +[\d.]+ +\d+\. +-?\d+ +-?\d+ +\d+\. +\d+\. 0\.000 \d\.\d{3}) +\S+(?= +\d+\.0 *$)	svsnage.f:434: FALRATE is a local that only the fall loop sets; a snag on the ground whose expected number is 0 does not reach it
 ROOT DISEASE IS	^( ?PLREAD +ROOT DISEASE IS) *[\x00-\x08].*$	rdin.f, PLREAD: the name of a disease type outside 1-4 is read outside DISTYP
 OPEVAL ICYC, IREFN, IRC=	(OPEVAL ICYC, IREFN, IRC= +\d+ +\d+) +-?\d+ *$	opfind.f:84, opeval.f:41: IRC is a local of OPFIND that OPEVAL prints before it sets it
+HTCALC B1,B2,B3,B4,B5,SI,H,HTG1,AGET=	(HTCALC B1,B2,B3,B4,B5,SI,H,HTG1,AGET=(?: +\S+){7}) +\S+ +(?=\S+ *$)	{v}/htcalc.f: in mode 0 (age of a height) HTG1 is not set; the height growth of the other modes stands in the line before
+ITODO,WK2=	^( ?ITODO,WK2= ) +\d+(?= )	ak/morts.f:732: ITODO is the counter of the FIXMORT loop, a local that is not set in a cycle without the card

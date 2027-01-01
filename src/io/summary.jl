@@ -687,7 +687,7 @@ function _sum_ffe_reports(run::SumRun, fire_this_cycle::Bool)
     if potfire_collect !== nothing && s.fire !== nothing && s.fire.active && !last && !fire_this_cycle
         seam || _density_report!(s)
         _vtp = !seam && _fm_will_triple(s)     # FMMAIN's FMCBA/FMPOCR run on the TRIPLEd list in a tripling cycle (fmcba.f:189-203)
-        fmcba!(s; load_dead = (s.variant isa CentralRockies) ? s.fire.fuels_init : true, vtrip = _vtp)
+        fmcba!(s; vtrip = _vtp)
         pfr = fmpofl_report(s, Int(r.year); cyclen = per, seam = false, vtrip = _vtp)   # FMEFF/FMPTRH at the FMMAIN seam below
         # FMPOFL's fatal FMGFMV (fmmain.f:196-198): FMSOUT/FMSSUM (and FMPOCR's profile, below) already wrote this year
         s.control.fatal && s.control.fatal_year == 0 && (s.control.fatal_year = Int32(r.year); s.control.fatal_snags = true)

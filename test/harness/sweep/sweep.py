@@ -241,8 +241,10 @@ def run(folder, a, workers):
         while n["different"] < a.stop_at and shutil.disk_usage(folder).free > a.free * 1e9:
             try: x = q.get_nowait()
             except queue.Empty: break
-            try: r = one(x, w, folder, k, a.limit, a.keep)
-            except Exception: r = {"id": x["id"], "stand": x["stand"], "form": x["form"], "level": x["level"], "live": None, "jl": None, "tl": 0, "tj": 0, "new": 0, "state": "harness", "error": traceback.format_exc()[-800:], "class": "different"}
+            for last in (False, True):                                                                  # once again after an error of this program (a folder that the system had not made yet)
+                try: r = one(x, w, folder, k, a.limit, a.keep); break
+                except Exception:
+                    if last: r = {"id": x["id"], "stand": x["stand"], "form": x["form"], "level": x["level"], "live": None, "jl": None, "tl": 0, "tj": 0, "new": 0, "state": "harness", "error": traceback.format_exc()[-800:], "class": "different"}
             with lock:
                 n[r["class"]] += 1
                 with open(path, "a") as h: h.write(json.dumps(r) + "\n")

@@ -301,7 +301,7 @@ function ut_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
             if h + htg > cap; htg = cap - h; htg < 0.1f0 && (htg = 0.1f0); end
         end
         t.ht_growth[i] = htg
-        tr && ut_rg_tree!(s, i, i, sp, d, h, true, lskiph, pctred, con, xrhgro, 1f0, scale, t.htimlt[i], zzran, 0f0, ut_bratio(sd, sp, d), htg)
+        tr && ut_rg_tree!(s, i, i, sp, d, h, true, lskiph, pctred, con, xrhgro, active_multiplier(s.control, :regd, sp, current_cycle_year(s)), scale, t.htimlt[i], zzran, 0f0, ut_bratio(sd, sp, d), htg)
         d >= UT_RG_BREAK[sp] && (tr && rw_end!(s, i); continue)   # regent.f:381 GO TO 23
         hk = h + htg
         diam = UT_RG_DIAM[sp]

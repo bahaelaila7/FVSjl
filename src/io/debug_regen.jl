@@ -174,6 +174,7 @@ _esn_xtpa(s) = get(_mrep(s).e, :esn_xtpa, 0f0)::Float32                 # XTPA =
 "OPADD of the next tally (esnutr.f:281, :304): OPNEW's text comes ahead of the call of ESTAB, the engine's `esn_op_add!` behind it writes none."
 function _esn_opnew!(s, kdt::Int, prms)
     o = _opcom(s); (o === nothing || !dbg(s, "OPNEW")) && return
+    k = dbg_parms_ahead(s, (:esnutr, :crown, :cwidth)); o.impl -= k        # ESTAB, CROWN and CWIDTH come behind it
     n = length(prms); ipend = o.impl + n - 1; dbg_opnew!(s, o, kdt, 427, n, ipend, 0, true)
     if o.imgl <= o.iept + 1 && ipend <= o.itoprm
         o.impl += n; o.imgl += 1                                          # as they are when OPNEW leaves
@@ -182,6 +183,7 @@ function _esn_opnew!(s, kdt::Int, prms)
     else
         dbg_opnew!(s, o, kdt, 427, n, ipend, 0, false)
     end
+    o.impl += k
     _mrep(s).e[:esn_opnew] = true
     return
 end

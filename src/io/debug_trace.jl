@@ -136,7 +136,7 @@ function _ld_real8(x::Float64)::String
     isfinite(x) || return lpad(isnan(x) ? "NaN" : x > 0 ? "Infinity" : "-Infinity", 25)
     x == 0 && return lpad(signbit(x) ? "-0.0000000000000000" : "0.0000000000000000", 20) * "     "
     e = parse(Int, split(@sprintf("%.16e", abs(x)), 'e')[2])
-    -1 <= e < 17 && return lpad(Printf.format(Printf.Format("%." * string(16 - e) * "f"), x), 20) * "     "
+    -1 <= e < 17 && return lpad(Printf.format(Printf.Format("%#." * string(16 - e) * "f"), x), 20) * "     "
     m, p = split(@sprintf("%.16E", x), 'E'); q = parse(Int, p)
     return lpad(string(m, 'E', q < 0 ? '-' : '+', lpad(abs(q), 3, '0')), 25)
 end
@@ -335,7 +335,7 @@ const _DBG_PARMS = Dict{String,Tuple{Symbol,Regex,Bool}}(
     "REGHMULT" => (:regent, _DBG_REGENT, true), "REGDMULT" => (:regent, _DBG_REGENT, true),
     "FIXDG" => (:fixdg, r"^", false), "FIXHTG" => (:fixdg, r"^", false), "MORTMULT" => (:morts, r"ENTERING SUBROUTINE MORTS", true),
     "FIXMORT" => (:morts, r"FIXMORT PROCESSING", true), "FERTILIZ" => (:ffert, r"^", false), "HTGSTOP" => (:htgstp, r"^", false),
-    "TOPKILL" => (:htgstp, r"^", false), "CRNMULT" => (:crown, r"(ENTERING SUBROUTINE CROWN|SITEAS,RMAIAS|IN CROWN, BA=)[^\n]*(\n[^\n]*(SITEAS,RMAIAS|IN CROWN, BA=)[^\n]*)*", true), "FIXCW" => (:cwidth, r"PROCESSING FIXCW", true),
+    "TOPKILL" => (:htgstp, r"^", false), "CRNMULT" => (:crown, r"[^\n]*\n[^\n]*IN CROWN 9024", false), "FIXCW" => (:cwidth, r"PROCESSING FIXCW", true),
     "PLANT" => (:esnutr, r"# OF PLANT & NATURAL=", true), "NATURAL" => (:esnutr, r"# OF PLANT & NATURAL=", true))
 "`f()`, the evaluation of the list of a `kw` card; its text is kept for the place where FVS writes it."
 function dbg_parms_keep(f, s, kw::String)
@@ -343,12 +343,14 @@ function dbg_parms_keep(f, s, kw::String)
     m = _mrep(s); d = m.sec
     (d isa DbgSections && d.steps === _DBG_STEPS) || return f()
     k = haskey(_DBG_PARMS, kw) ? _DBG_PARMS[kw] : _parms_spec(kw)[1] === :cut ? (:cuts, kw in ("SALVAGE", "SALVSP") ? r"ENTERING FMSALV" : r"FOLLOWING FMSALV CALL", true) : return f()
-    q = m.out; b = m.out = IOBuffer()
-    try return f()
+    q = m.out; b = m.out = IOBuffer(); n = 0
+    try r = f(); n = length(r[1]); return r
     finally
-        m.out = q; push!(get!(() -> Any[], dbg_saved(s), :parms), (k[1], (k[2], k[3]), Int(_parms_code(kw)), take!(b)))
+        m.out = q; push!(get!(() -> Any[], dbg_saved(s), :parms), (k[1], (k[2], k[3]), Int(_parms_code(kw)), take!(b), n))
     end
 end
+"How many values of PARMS( ) lists are stored already that FVS stores only in one of the `steps`."
+dbg_parms_ahead(s, steps)::Int = sum(x[5] for x in get(dbg_saved(s), :parms, ()) if x[1] in steps; init = 0)
 "The kept text of the next activity of step `k` (with the code `iactk`), which FVS fetches now."
 function dbg_parms_at!(s, k::Symbol, iactk::Int = 0)
     v = get(dbg_saved(s), :parms, nothing); v === nothing && return

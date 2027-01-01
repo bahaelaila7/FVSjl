@@ -1357,8 +1357,8 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             # V3 (ICH/IDF/SBS/SBPS) small-tree HEIGHT calibration (regent.f:1775-1925): the same sums with the V3 EDH —
             # the log-linear ST_COEF model (:1836-1841) or, in an SBS zone, the logistic one over the SBSCC partition of the
             # CURRENT records (:1748-1772, :1828-1834; no MAX(CCFL,36) floor here). A species without an ST_COEF fit leaves
-            # at :1779 (GO TO 90) before N is counted ⇒ no NUMCAL/CORTEM. HCOR is computed but only the V2 growth reads it
-            # (regent.f:1301), so for V3 it reaches only the FVS27 trap and the FVS_CalibStats 'SM' rows.
+            # at :1779 (GO TO 90) before N is counted ⇒ no NUMCAL/CORTEM. Only the V2 growth reads HCOR (regent.f:1301);
+            # for V3 it reaches the FVS27 trap, the FVS_CalibStats 'SM' rows and the DEBUG line of DGDRIV.
             ba_c = _bc_bd_ba; relden_c = _bc_bd_relden; _bc_pct = _bc_bd_pct
             scale3 = s.control.growth_finth > 0f0 ? 5f0 / s.control.growth_finth : 1f0
             ipst, rhcon = bc_regcons!(s)
@@ -1403,7 +1403,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 sm_cal_skip!(s, sp, nh) && continue
                 cornew = (sny / snp) / (snx / snp)
                 cornew <= 0f0 && (cornew = 1f-4)
-                sm_cal_trap!(s, sp, nh, cornew)
+                c.htg_cor_init[sp] = flog(sm_cal_trap!(s, sp, nh, cornew))
             end
         end
     end
