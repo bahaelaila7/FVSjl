@@ -104,7 +104,7 @@ function _dbg_cuts_loop!(s, x::DbgCuts, todo, trees::Float32, D::Bool)
     ctc = zeros(Float32, n); wk2 = zeros(Float32, n); lno = fill(false, n)
     for (iactk, kdt, p0) in todo
         prms = zeros(Float32, 7); for j in 1:min(7, length(p0)); prms[j] = p0[j]; end
-        q.nps = min(7, length(p0))
+        q.nps = min(7, length(p0)); dbg_parms_at!(s, :cuts, Int(iactk))
         D && rpt(s, "(' IN CUTS:  KDT=',I5,'; IACTK=',I4,'; NPS=',I2,'; PRMS=',10F8.2)", kdt, iactk, q.nps, prms[1:q.nps]...)
         _dbg_cuts_act!(s, x, q, iactk, prms, trees, ctc, wk2, lno, D)
     end
@@ -611,12 +611,16 @@ function dbg_cuts_fmscut!(s, after::Bool)
     after ? rpt(s, "(/' IN CUTS, TOTALLY CUT TREES=',I5,'; TOT TREES=',I5)", x.ivac, length(x.wk4)) : rpt(s, "(' CUTS: CALLING FMSCUT.')")
     return
 end
-"cuts.f:1860-1874: from the salvage test to PRUNE."
-function dbg_cuts_close!(s, ntodo::Int)
+"cuts.f:1860-1867: the salvage test, ahead of the picture after a salvage."
+function dbg_cuts_test!(s)
     x = _dbg_cuts(s); x === nothing && return
     dbg_cuts_salv!(s, 0f0); dbg_cuts_trial!(s)
-    dbg(s, "CUTS") || return
-    rpt(s, "(' ','CUTS: TESTING FOR SALVAGE W/O CUT: SALVTPA=',F7.2,', TCUT=',F7.2)", dbg_saved(s)[:salvtpa], x.tcut)
+    dbg(s, "CUTS") && rpt(s, "(' ','CUTS: TESTING FOR SALVAGE W/O CUT: SALVTPA=',F7.2,', TCUT=',F7.2)", dbg_saved(s)[:salvtpa], x.tcut)
+    return
+end
+"cuts.f:1874: PRUNE."
+function dbg_cuts_close!(s, ntodo::Int)
+    (_dbg_cuts(s) !== nothing && dbg(s, "CUTS")) || return
     rpt(s, "(' CUTS: PRUNE, NTODO=',I4,' ITRN=',I4)", ntodo, count(i -> s.trees.tpa[i] > 1f-10, 1:s.trees.n))       # after TREDEL (cuts.f:255-275)
     return
 end

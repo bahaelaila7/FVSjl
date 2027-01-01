@@ -389,6 +389,7 @@ function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
         push!(e.rows, r); e.cur = _ev_iosum_cur(r); _ev_scan_uses!(s); (x.ev_tstv[" TPROB"], x.ev_tstv[" BA"]) = (tpa, ba)
     end
     x.ev_x.fmmain_cycle = Int32(code >= 5 ? ic - 1 : ic - 2)                             # FIRE is that of the last FMMAIN
+    crn_lstart_species!(s)                                                                # the file does not say that the dub flag of a CRNMULT has done its work
     # PARMS( ) of an activity FVS takes later in the cycle (opget.f): FVSjl has their values earlier.
     code >= 2 && (x.acts.grincr_cycle = ic - 1; ev_opeval!(s, :grincr); x.acts.grincr_cycle = ic; ev_opeval!(s, :cut))
     code >= 4 && ev_opeval!(s, :mult); code >= 5 && (ev_opeval!(s, :fmmain); ev_opeval!(s, :gradd))

@@ -278,6 +278,7 @@ mutable struct EstabTrace
     itodo::Int; itpp::Int; time::Float32; ihab::Int; slo::Float32; emsqr::Float32
     rows::Vector{Tuple{Int,Float32,Int,Float32,Float32}}      # ICODE HEIGHT IASEP ESPROB HTIMLT
     estab::Bool; essubh::Bool
+    nnew::Int                                                 # records of this plot: their MISPUTZ comes behind the table
 end
 _ld(T, x::String) = x
 _et(T::EstabTrace, f::String) = T.p == "" ? f : replace(f, r"^\((/?,?(?:72\('='\),/,)?)'" => SubstitutionString("(\\1' "))
@@ -289,7 +290,7 @@ function estab_trace_open!(s, ntally::Int, per::Int, yr::Int, nptids::Int, idup:
     dbg_any(s) || return nothing
     tr = dbg(s, "ESTAB"); ts = dbg(s, "ESSUBH"); e = s.estab; p = _metric_estab(s.variant) ? " " : ""
     T = EstabTrace(p, ntally, yr + per - 1, Int(e.prep_idsdat), _estab_ifo(s), Float32[], zeros(Float32, 0, 0), 0f0, 0f0, _mrep(s).e[:estab_ba], Float32(nptids * idup),
-                   mydo > 0 ? 1 : 0, mydo, 0, Float32(per), max(Float32(per) - 5f0, 0f0), fill(0.1f0, MAXSP), 0, 0, 0f0, 0, 0f0, 0f0, [], tr, ts)
+                   mydo > 0 ? 1 : 0, mydo, 0, Float32(per), max(Float32(per) - 5f0, 0f0), fill(0.1f0, MAXSP), 0, 0, 0f0, 0, 0f0, 0f0, [], tr, ts, 0)
     zh = Float32(T.idsdat); z = _et_z(s)
     tr && rpt(s, _et(T, _ET_7000), T.kdt, T.idsdat, ntally)
     if ntally == 1
@@ -353,13 +354,15 @@ function estab_trace_card!(s, T::EstabTrace, nn::Int, a, sp::Int, pt0::Float32, 
     return
 end
 
-"The end of a plot's trace (strp/estab.f:519-553)."
+"The end of a plot's trace (strp/estab.f:519-553, :657)."
 function estab_trace_end!(s, T::EstabTrace, nn::Int, iprep::Int, ncount::Int, esave::Float32)
-    T.estab || return
-    rpt(s, _et(T, _ET_7014), _oddseed(esave))
-    asp = s.estab.eshap.pasp[Int(s.estab.eshap.iptids[nn])]
-    rpt(s, _et(T, _ET_6002), nn, T.ihab, unsafe_trunc(Int, asp * 57.2958f0 + 0.5f0), T.slo, iprep, T.itpp, 0, ncount)
-    T.mode == 1 && rpt(s, _ET_6006, ((T.itpp + i, r...) for (i, r) in enumerate(T.rows))...)
+    if T.estab
+        rpt(s, _et(T, _ET_7014), _oddseed(esave))
+        asp = s.estab.eshap.pasp[Int(s.estab.eshap.iptids[nn])]
+        rpt(s, _et(T, _ET_6002), nn, T.ihab, unsafe_trunc(Int, asp * 57.2958f0 + 0.5f0), T.slo, iprep, T.itpp, 0, ncount)
+        T.mode == 1 && rpt(s, _ET_6006, ((T.itpp + i, r...) for (i, r) in enumerate(T.rows))...)
+    end
+    for _ in 1:T.nnew; _tr_misput(s, true); end; T.nnew = 0
     return
 end
 

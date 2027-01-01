@@ -129,14 +129,14 @@ function dbg_vols!(s, wk5 = nothing)
     t = s.trees; c = s.control; v = s.variant; m = dbg_statics(s)
     D = dbg(s, "VOLS"); on = v isa Ontario; bc = v isa BritishColumbia; org = _lorgvols(s)
     ac = zeros(Float32, nspecies(v), 3); cc = zeros(Float32, nspecies(v), 3)
-    vn = on ? get(_mrep(s).e, :onvn, t.cuft_vol) : t.cuft_vol
+    vn = on ? get(_mrep(s).e, :onvn, t.cuft_vol) : t.cuft_vol; vd = on ? get(_mrep(s).e, :onvd, t.dbh)::Vector{Float32} : t.dbh
     for k in 1:(t.n + t.ndead)
         live = k <= t.n
         i = live ? k : t.n + t.ndead + 1 - (k - t.n)                       # pass 2: IREC2..MAXTRE
         it = live ? i : _dbg_maxtp1(v) - (i - t.n)
         p = t.tpa[i]; sp = Int(t.species[i])
         (sp < 1 || (live && p <= 0f0)) && continue
-        d = t.dbh[i]; h = t.height[i]
+        d = on && i <= length(vd) ? vd[i] : t.dbh[i]; h = t.height[i]
         tkill = h >= 4.5f0 && t.trunc[i] > 0
         tkill && (h = Float32(t.norm_ht[i]) / 100f0)
         bark = live && wk5 !== nothing && t.vol_bark[i] > 0f0 ? t.vol_bark[i] : variant_bratio(s, sp, d, h)

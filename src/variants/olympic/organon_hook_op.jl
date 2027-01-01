@@ -86,7 +86,7 @@ function op_organon_prepare!(s::StandState)
     dbg_prepare_trees!(s, count(==(1), iorg), species, dbh1, ht1or, cr1, expan1, stage, bhage)
     res = op_prepare_nwo(species, dbh1, ht1or, cr1, expan1, n, npts, stage, bhage, si_1, si_2; radgro = radgro,
                          ieven = ieven, ver = op_organon_version(s), msdi = _op_organon_msdi(s))
-    dbg_prepare_out!(s, count(==(1), iorg), iorg, dbh1, res.ht, res.cr, res.acalib)
+    dbg_prepare_out!(s, count(==(1), iorg), iorg, dbh1, res.ht, res.cr, res.tmpcal)
     # --- write ORGANON-dubbed HT/CR back into the valid-ORGANON records that were MISSING them
     #     (op/cratet.f:338-354: only IORG=1 trees reloaded) ---
     @inbounds for i in 1:n

@@ -559,7 +559,7 @@ dbg_mdg_hold!(s) = (_mrep(s).e[:mdg_hold] = Dict{Int,Vector{Float32}}(); nothing
 function dbg_organon_dgdriv_end!(s, dbh, ht, wk2::Vector{Float32}, dg::Vector{Float32}, cw, sfint::Float32, stash = nothing, frm = nothing, frv = nothing)
     t = s.trees; k = s.control; c = s.calib; y = current_cycle_year(s); xm(sp) = active_multiplier(k, :bai, sp, y)
     mis = pop!(_mrep(s).e, :mdg_hold, nothing)                             # MISDGF is called tree by tree, behind the head of the species (op/dgdriv.f:550)
-    _dbg_dgdriv_head!(s, xm, sfint); species_sort!(s); tab = k.sp_count_tab
+    dbg_parms_at!(s, :dgdriv); _dbg_dgdriv_head!(s, xm, sfint); species_sort!(s); tab = k.sp_count_tab
     for sp in 1:nspecies(s.variant)
         tab[sp, 1] == 0 && continue
         k.dg_calib_sp[sp] && rpt(s, _F_DGD_ATT, sp, c.dg_cor_goal[sp] + fexp(-0.02773f0 * (Float32(y - Int(k.cycle_year[1])) + sfint)) * c.dg_cor_goal[sp],

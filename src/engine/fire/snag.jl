@@ -1127,6 +1127,7 @@ function _fmsalv!(s::StandState)::Bool
     end
     cutvol = 0f0
     for a in todo
+        dbg_any(s) && dbg_parms_at!(s, :cuts, Int(a.icflag))
         if a.icflag == Int32(2501)
             isalvs = trunc(Int, a.params[1]); isalvc = trunc(Int, a.params[2])
             fs.salv_isalvs = Int32(isalvs); fs.salv_isalvc = Int32(isalvc)

@@ -259,7 +259,7 @@ function _tr_fmfint(s, models, mois, fwind::Float32, dpmod::Float32, ftyp::Int, 
         end
     end
     d || return
-    load === nothing ? (load = get(_mrep(s).e, :tr_fwg, zeros(Float32, 2, 4))) : (_mrep(s).e[:tr_fwg] = load)   # FWG stays without a model
+    load === nothing ? (load = get(_mrep(s).e, :tr_fwg, zeros(Float32, 2, 4))) : one || (_mrep(s).e[:tr_fwg] = load)   # FWG stays without a model; FMCFIR puts it back behind its FM10
     trl(s, "FWG1 = ", ntuple(j -> load[1, j], 4), 0f0, 0f0, 0f0); trl(s, "FWG2 = ", load[2, 1], load[2, 2])
     trl(s, "SXIR=", sxir); trl(s, "SSIGMA=", ssig)
     trf(s, "(' EXIT FMFINT CYCLE = ',I2,' FLAME,BYRAM,HPA=',3E14.7)", dbg_icyc(s), 0.45f0 * fpow(byram / 60f0, 0.46f0), byram, ssig != 0f0 ? sxir * 384f0 / ssig : 0f0)
