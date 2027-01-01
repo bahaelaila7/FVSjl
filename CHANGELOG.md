@@ -159,6 +159,8 @@ was mostly much too high: of our 228 test runs with such a cut, 112 had revenue,
   per acre before the cut, which `COVER` (foliage biomass and crown shape) and the dwarf mistletoe model of BC use, are those of the last density calculation, as in FVS.
 - **Reports (AK):** stump volume and inventory forest type in the `DEBUG` text.
 - **Reports:** order and content of several `DEBUG` lines, `CALIBRATION STATISTICS`, `COVER` and `FVS_Compute` columns.
+- **Guide:** the card that protects a species from cuts is [`SPLEAVE`](docs/guide/keywords/thinning.md#spleave). The guide also named `LEAVESP`, which is not a keyword: FVS and FVSjl refuse it, and the species was not
+  protected. New is a section on [`PARMS( )`](docs/guide/keywords/events.md#expressions-as-field-values-parms-).
 
 ### Known limitations
 

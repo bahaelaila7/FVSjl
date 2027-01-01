@@ -647,7 +647,7 @@ END
 *In 2017 salvages 80 % of hard snags ≥ 10″ and ≤ 3 yr old, leaving 10 % of the removed wood on site.*
 
 #### SALVSP
-**What it does:** Defines a species cut/leave list that scopes which species a co-scheduled FFE `SALVAGE` acts on — a cut-list (salvage only these species) or a leave-list (salvage all *except* these). This mirrors the `LEAVESP`/`SPECPREF` species filtering for live-tree thinning, but for the snag salvage.
+**What it does:** Defines a species cut/leave list that scopes which species a co-scheduled FFE `SALVAGE` acts on — a cut-list (salvage only these species) or a leave-list (salvage all *except* these). This mirrors the `SPLEAVE`/`SPECPREF` species filtering for live-tree thinning, but for the snag salvage.
 
 **Parameters:**
 
