@@ -10,7 +10,8 @@ include(joinpath(@__DIR__, "..", "helpers", "restart_names.jl"))
 
 const _RF_DIR = joinpath(@__DIR__, "..", "fixtures", "restart_fvs")
 _rf_gz(f) = read(`gzip -dc $(joinpath(_RF_DIR, f * ".gz"))`)
-_rf_mask(t) = rg_mask(replace(t, r"RV:\S+" => "RV:#", r" \d{8}(?= +\d+ *$)"m => "#"))
+# FMD of FMPOFL: a local of FMMAIN without a value (test/harness/sweep/unset.tsv)
+_rf_mask(t) = rg_mask(replace(t, r"RV:\S+" => "RV:#", r" \d{8}(?= +\d+ *$)"m => "#", r"(?<=ENTERING FMPOFL CYCLE = {2}\d IYR= \d{4} FMD=)[* \d]{4} *$"m => "#"))
 _rf_file(f) = isfile(f) ? _rf_mask(read(f, String)) : ""
 _rf_run(v, args) = redirect_stdio(() -> fvs_main(args; variant = variant_from_code(uppercase(v))); stdout = devnull, stderr = devnull)
 

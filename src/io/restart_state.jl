@@ -424,6 +424,9 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
             b = 0.005454154f0 * (q * (q * dt.tpa[i])); a[ip] += b * pi / gr; o[dt.species[i], ip] += b * pi / gr
         end
     end
+    if code in (3, 4) && Int(s.control.cycle) > 0                                   # the last DENSE: after the cuts, or that of before them
+        for (f, z) in zip((:RMSQD, :TPROB, :BA, :AVH, :RELDEN), m.ontrem > 0f0 ? m.after : m.before); setval!(c, f, z); end
+    end
     now = (val(c, :RMSQD), val(c, :TPROB), val(c, :BA), val(c, :AVH), val(c, :RELDEN))
     bef = m.before; aft = code in (3, 4) ? now : m.ontrem > 0f0 ? m.after : m.before
     for (f, y) in zip((:ORMSQD, :OLDTPA, :OLDBA, :OLDAVH, :RELDM1), bef); setval!(c, f, y); end
