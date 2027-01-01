@@ -2469,7 +2469,9 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
             k += 1
             a = pa[k]
             sp = _parms_spec(a.kw)
-            (phase === :cratet ? a.kw == "CRNMULT" : sp[1] === phase && phase !== :resage) && act_due(s, a.idt) || continue
+            here = phase === :cratet ? a.kw == "CRNMULT" : sp[1] === phase && phase !== :resage ||
+                   phase === :grincr && a.kw == "CLMXDENMLT"          # SDICAL ahead of EVMON (grincr.f:243); :mult is for what an event adds in this cycle
+            here && act_due(s, a.idt) || continue
             a.kw == "SPROUT" && !(s.control.lsprut && !isempty(s.control.cut_log)) && continue        # esnutr.f:112-119: no ESUCKR in this cycle, no OPGET
             rep = a.idt <= 0
             rep && !every && continue

@@ -5285,7 +5285,8 @@ const _ESTAB_PARMS = Dict("PLANT" => (:gradd, Int32(430)), "NATURAL" => (:gradd,
                           "STOCKADJ" => (:gradd, Int32(440)), "RESETAGE" => (:resage, :resage),
                           "SPECMULT" => (:gradd, Int32(95)), "HTADJ" => (:gradd, Int32(442)),
                           "SPROUT" => (:gradd, Int32(450)))
-# PARMS inside the CLIMATE block (clin.f): 2801/2803 are fetched in GRADD's MORTS and DGDRIV, 2802/2804 later — all after EVMON.
+# PARMS inside the CLIMATE block (clin.f): 2801/2803 are fetched in GRADD's MORTS and DGDRIV, 2802 later — all after EVMON; 2804 by the first SDICAL of
+# the cycle, before it (`ev_opeval!`).
 const _CLIM_PARMS = Dict("CLMORTMULT" => (:mult, (:clim, Int32(2801))), "CLAUTOESTB" => (:gradd, (:clim, Int32(2802))),
                          "CLGROWMULT" => (:mult, (:clim, Int32(2803))), "CLMXDENMLT" => (:mult, (:clim, Int32(2804))))
 # PARMS inside the ECON block (ecin.f loadParms): PRETEND is fetched in ECSTATUS (before and after CUTS), the others in ECCALC.

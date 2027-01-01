@@ -68,6 +68,7 @@ was mostly much too high: of our 228 test runs with such a cut, 112 had revenue,
 - **Thinning (TT, UT):** a `THINAUTO` without its two stocking limits uses 20 and 35 percent, as in FVS. FVSjl used 45 and 60 percent, the values of the other variants, and left more trees: 3,913 per acre where FVS leaves 1,754 in a test stand of TT.
 - **Thinning:** `THINRDSL` with `PARMS( )` is ignored with a message in all variants but NE, as the plain card is, and as in FVS. FVSjl cut trees.
 - **Expressions:** a `CRNMULT` with `PARMS( )` in the first cycle also applies to the crown ratios that are missing in the tree data, as in FVS and as with the plain card.
+- **Climate model:** the expressions of `MXDENMLT` with `PARMS( )` are computed before the Event Monitor runs, so that `YEAR`, `BBA` and so on have the values of the cycle before, as in FVS.
 - **CI:** the fuel conditions of 43 habitat types are assigned as in FVS.
 - **NC (0.4.2 and 0.4.3):** the crown ratio of a redwood could differ from FVS by 1 percentage point, if its value was close to the limit of rounding.
 - **OC (0.4.2 and 0.4.3):** after a fire that kills every tree, in a cycle that does not triple the tree records, the tree lists have the crown ratios and crown widths of before the cycle, as in FVS. The summary is the same.
