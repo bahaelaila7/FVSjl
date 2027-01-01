@@ -72,7 +72,7 @@ for case, td, v, code in cases:
     if case == WHOLE:
         w = f'{td}/whole'; shutil.rmtree(w, ignore_errors=True); os.mkdir(w)
         for f in ('s.key', 's.db', 's.tre'): os.path.exists(f'{td}/{f}') and shutil.copy(f'{td}/{f}', w)
-        assert run(w, v, '--keywordfile=s.key') in (0, 10); a = (a[0], None, rd(f'{w}/s.sum'), {t: h for t, h in tables(f'{w}/out.db').items() if t.startswith('FVS_Summary')})
+        assert run(w, v, '--keywordfile=s.key') in (0, 10); a = (a[0], None, rd(f'{w}/s.sum'), {})      # its tables also have the cycles before the stop
         assert a[2] != b[2], 'the stop does not show'
     else: gz(case + '.out', a[1].encode())
     gz(case + '.sum', a[2].encode())
