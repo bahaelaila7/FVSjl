@@ -6,7 +6,7 @@ runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.4 and so on.
 ## 0.4.4
 
 FVSjl 0.4.4 corrects the differences from FVS that a large trial found: 4,291 runs with random combinations of stands, keywords, reports and extensions in all 24 variants, each compared with FVS in every table, report,
-tree list and picture. Of the 4,188 runs that both programs completed, 4,180 are equal. The update is recommended for all users. Results can change; please read the next two sections before you compare them with earlier runs.
+tree list and picture. Of the 4,188 runs that both programs completed, 4,180 are equal. The update is recommended for all users. Results can change; please read the next four sections before you compare them with earlier runs.
 
 **Not certified yet.** This version comes before the final certification sweep, which tests all functions of FVS on a frozen version. Faults that the sweep finds will be corrected in the next versions.
 [CERTIFICATION_STATUS.md](docs/status/CERTIFICATION_STATUS.md) has the numbers.
@@ -25,6 +25,44 @@ numbers are from FVS with and without the correction: for ON and BC in projectio
 - **CS, LS, PN and WC: small differences in a minority of the stands.** The basal area changed in 10 of 175 stands in CS, 6 of 178 in LS, 17 of 162 in PN and 16 of 151 in WC, mostly by less than 5 percent; the
   largest changes are 4, 14, 13 and 10 percent. In OP no basal area or volume changed.
 
+### Eight cards of BC and ON give other results
+
+FVS converts the metric values of these cards wrongly or not at all; FVSjl did the same until 0.4.3. **Runs of BC and ON with one of these cards give other results from this version on, and other results than FVS.**
+Remove any factor that you put on these cards to make up for the fault.
+
+- `THINHT`: the height limits are heights. Limits of 10 and 20 m acted as 1.2 and 2.4 m, so that usually nothing was cut.
+- `THINPT` with a target in trees or basal area: the target is per hectare. 300 trees left 741.
+- `SETSITE`: the maximum basal area (m2 per hectare), the site index (m) and the maximum SDI (per hectare) act like those of `BAMAX`, `SITECODE` and `SDIMAX`. A maximum of 25 m2 acted as 5.7.
+- `FIRECALC`: the three surface to volume ratios are per metre. They were about 11 times too high, which gave much too high flames.
+- `FMORTMLT`: the multiplier and the diameter limits of the card are used. The fire killed the same trees as without the card.
+- `AUTOESTB` (climate model, BC): the number of trees is per hectare. About 6 times too many trees were added.
+- `WINDTHR` (root disease, BC): the smallest number of stems is per hectare. It was read per acre, so that some windthrows did not take place.
+- `DNSCALC` (root disease, BC): the exponent in field 4 is used as it is. It was multiplied by 1.028.
+- `PARMS( )`: the values have the units of the card. This changes `PARMS( )` of the cards above and of `THINSDI`, `THINCC`, `THINRDEN`, `THINRDSL`, `THINQFA`, `THINMIST`, `SIMFIRE` (temperature), `DEFULMOD` and `MCDEFECT`. The list of
+  activities in the main report shows the values of these cards in the same units.
+
+The tables `FVS_Summary_East_Metric` (ON) and `FVS_Climate_Metric` (BC), which were always empty, have their rows, and the number of established trees in the climate report of BC is per hectare.
+
+### Merchantable volume, MAI and MINHARV in BC and ON
+
+Since August 2025 FVS has no merchantable volume of the stand in BC and ON: a change of its volume arrays left out the files of the two variants. FVSjl did the same until 0.4.3. The values are back, and equal to those of FVS before that change in all of 403 cases.
+**In these places, runs of BC and ON therefore differ from FVS of today.** Trees and total volumes do not change, except where a `MINHARV` card or a condition of the Event Monitor decides on a cut.
+
+- **Merchantable volume:** `MCuM` and `RMCuM` in the summary, which were 0, the merchantable line of the stand composition in the main report, the files of `CHEAPO`, the library, and `BMCUFT`, `AMCUFT`, `RMCUFT` in `IF` and `COMPUTE`. The tree lists had the volume already.
+- **MAI:** in BC from the merchantable volume, in ON from the total volume in every row (FVS has 0 in all rows but the last).
+- **`MINHARV`:** the four minimum values are compared with what they name. A minimum basal area cancelled every cut, a minimum merchantable volume was compared with the basal area, and a minimum total volume had no effect. Please check runs with this card.
+
+### Revenue per 100 cubic feet in the US variants
+
+**Economic results with a price or a cost per 100 cubic feet are wrong after a cut in all versions of FVSjl up to 0.4.3, and in FVS since August 2025. Please calculate them again.** FVS prices each cut tree with the cubic volume of another tree, and FVSjl did the same. After a thinning from below the revenue
+was mostly much too high: of our 228 test runs with such a cut, 112 had revenue, and in half of these it was more than 7 times the right amount or should have been 0.
+
+- Affected are prices and costs per 100 cubic feet (`HRVRVN` with unit 3 or 5, `HRVVRCST` and `PCTVRCST` with unit 3) and what follows from them: net present value, benefit/cost ratio, rates of return and the value of harvested trees. The merchantable cubic volume of the economic summary is affected in every run with ECON.
+- With a `PCTSPEC` card in cubic feet (unit 3), a cut can also change between a sale and a pre-commercial cut, and with it all its costs and revenue, including prices per tree. In CS, LS, NE and SN this card counts sawtimber only: a cut without sawtimber is not a sale. Without the card every cut is a sale.
+  The economics tutorial used the card and is corrected.
+- Otherwise, prices and costs per tree, per acre and per 1,000 board feet are not affected, nor is the growth of the stand.
+- The volume of the economic summary is now the removed volume of the stand summary.
+
 ### Changes that can affect results
 
 - **CI:** the fuel conditions of 43 habitat types are assigned as in FVS.
@@ -35,8 +73,7 @@ numbers are from FVS with and without the correction: for ON and BC in projectio
   date before the disturbance (CI, EM, IE, KT).
 - **Growth and mortality:** calibration with `READCORR` in SN, the eastern variants and OC; the site index of small aspen in BM, CI, EM, TT and UT after another stand; mortality limits of `SDIMAX` in WS, BC
   and OP; sprouts after a stand without trees; percentiles after a cut in SO; last digits of root disease sums and of some volume equations.
-- **Thinning:** `THINRDEN`, `THINRDSL`, `THINSDI` and `THINCC` together with `SETPTHIN`, if the stand as a whole has nothing to remove; `THINCC` by points with `CCADJ`; a `MINHARV` minimum for merchantable or sawlog
-  volume in BC and ON, where FVS keeps no such volume and cancels the cut.
+- **Thinning:** `THINRDEN`, `THINRDSL`, `THINSDI` and `THINCC` together with `SETPTHIN`, if the stand as a whole has nothing to remove; `THINCC` by points with `CCADJ`.
 - **Thinning:** a `THINPT` after a `SETPTHIN` whose point does not exist is cancelled, and one after a `SETPTHIN` for all points starts at the first point, as in FVS.
 - **Thinning (0.4.2 and 0.4.3):** a proportion of 0 on `THINDBH` or `THINHT`, without a residual, removes nothing and cancels the cut, as in FVS. FVSjl treated the 0 as an empty field and cut with the
   default efficiency of 1.
@@ -120,7 +157,7 @@ numbers are from FVS with and without the correction: for ON and BC in projectio
 The 16 cases in which FVSjl still differed from FVS at the end of the trials are settled: the [table](docs/testing/FINAL_SWEEP.md#the-16-open-cases-of-the-trials) names the program that had the fault.
 
 - **`PARMS` with fewer values than the keyword has fields:** FVS takes the missing values from what an earlier activity left in memory, so that its result depends on the other keywords. FVSjl takes 0. Give all
-  values.
+  values. In BC and ON this includes the seventh value of `THINQFA`, which says what the target is.
 - **Logs wider than 120 inches (CS, LS, NE, SN):** FVS reads behind the end of its Scribner table and stops or prints arbitrary board feet. FVSjl uses the last entry of the table.
 - **`TALLYONE` and `TALLYTWO` with a disturbance year far outside the projection:** the activity summary of FVS shows a value from outside its table of years.
 - **Known differences:** FVSjl does not copy the limits of FVS where the input can be used:
@@ -130,18 +167,19 @@ The 16 cases in which FVSjl still differed from FVS at the end of the trials are
     lists more dead trees than the record had, and has more snags and carbon from them. In a cycle without a fire FVSjl still has the snags and the carbon of FVS.
   - An FIA species code without its leading zero in a tree file ("19" for 019) is read as the species. FVS reads it as other species; its database readers add the zero (dbstreesin.f:123, dbsstandin.f:736).
 
-- **Cards of BC and ON whose metric values FVS converts wrongly.** FVSjl still does the same as FVS; the corrections are planned for the next version. Until then these cards do something other than what they say:
-  - `THINHT`: the height limits are converted like diameters. Limits of 10 and 20 m become 1.2 and 2.4 m, so that usually nothing is cut (canada/bc/initre.f and metric/vbase/initre.f, option 35).
-  - `FMORTMLT`: the multiplier on the card is not used; the fire kills the same trees as without the card (metric/fire/base/fmin.f, option 54).
-  - `FIRECALC`: the three surface-to-volume ratios are converted the wrong way round and are about 11 times too high, which gives much too high flames (same file, option 49). Leave these fields empty to use the defaults.
-  - `SETSITE`: the maximum basal area, the site index and the maximum SDI are not converted. A maximum of 25 m2/ha acts like 5.7 and can remove most of a stand. `BAMAX`, `SITECODE` and `SDIMAX` are converted rightly.
-  - `WINDTHR` and field 4 of `DNSCALC` (root disease, BC): the smallest number of stems is taken per acre, and the exponent is multiplied by 1.028.
-  - The same fields inside `PARMS( )`, and some fields of other thinning and fire cards there, are not converted either.
-  - `THINPT`: the target is not converted. It is taken in the units inside FVS: trees or square feet per acre.
-  - `AUTOESTB` (climate model, BC): the number of trees per hectare is converted the wrong way round, so that about 6 times too many trees are added (metric/clim/clin.f:404, 429). Leave the field empty to use the default.
-- **`FVS_Summary_East_Metric` in ON is always empty,** as in FVS, whose command names columns that the table does not have. Use the `.sum` file or the summary of the web app.
-- **SDI as a target in ON and BC:** `THINSDI`, `SDIMAX` and `THINQFA` do not take an SDI in the unit of the reports (per hectare). FVSjl does the same as FVS.
-- **Runs with several stands:** some values of a later stand can come from the stand before it, as in FVS: the merchantable volume in the first row of `FVS_RD_Sum`, the age (`TreeAge`) and the point number (`ActPt`) of some new trees in the tree tables, and the fuel model
+- **SDI and relative density as a target in ON and BC:** `THINSDI`, `THINPT` and `THINQFA` do not take an SDI in the unit of the reports (per hectare), and `THINPT` does not take a relative density in the unit of `THINRDEN`. FVSjl does the
+  same as FVS, because it is not clear which unit is meant. The [guide](docs/guide/VARIANTS.md#units-of-the-keyword-cards-in-bc-and-on) says how the numbers are read.
+- **Event Monitor in BC and ON:** some values for `IF` and `COMPUTE` still have the wrong unit, as in FVS. To be corrected in 0.4.5. Until then a condition must use the number in the unit of this list:
+  - heights in feet: `CRBASEHT`, `AHTWTBA`, `BMAXHS`, `AMAXHS`, `BMINHS` and `AMINHS`; `BHTWTBA` is the height in feet times 2.47
+  - diameters in inches: `BDBHWTBA`, `ADBHWTBA`, `BGMD` and `AGMD`
+  - stand density index per acre: `ASDI`, `ASDIMAX`, `BSDI2` and `ASDI2`
+  - `MAI` in cubic feet per acre and year, while `PAI` is in m3 per hectare: write `PAI LT MAI*0.06997`
+  - wind speed: `TORCHIDX` in miles per hour, `CROWNIDX` in miles per hour times 0.3048
+  - `BCCF` and `LAT` are 2.47 times too high; `SNAGS` (number and basal area) and, in ON, the number of `ACORNS` have a wrong factor as well
+- **Root disease in the US variants:** the merchantable volume of the living trees in the disease areas (`Live_Merch_CuFt` in `FVS_RD_Sum`, and the same column of the text report) is wrong, as in FVS since August 2025, and mostly much too low. This fault
+  does not affect growth or the other columns. To be corrected in 0.4.5.
+- **Net merchantable volume in ON:** the columns `NCuM` and `RNCuM` of `FVS_Summary2_East_Metric`, and with them the net volume in the results of the web app, are always 0, as in FVS. The summary file and `CCuM` of `FVS_Summary_East_Metric` have the value.
+- **Runs with several stands:** some values of a later stand can come from the stand before it, as in FVS: the age (`TreeAge`) and the point number (`ActPt`) of some new trees in the tree tables, and the fuel model
   of a stand without trees, on which its fuels and potential fire depend. Growth and summary are not affected. Run the stand alone to get values that do not depend on other stands.
 - **Sprouts close to the maximum height of their species:** the diameter that belongs to the height becomes impossibly large, as in FVS, because the height curve ends there. It needs a very high site index.
 
@@ -170,8 +208,11 @@ intention is not clear is still the same as in FVS.
 - **Event Monitor:** `SPMCDBH` with option 1, the trees that died, in a `COMPUTE` or `IF` that is evaluated after a thinning. FVS gives thinning priorities (negative numbers) or the removed volume of the cut trees there, and FVSjl gave the removed volume; it
   is now the trees that died in the last cycle.
 - **Event Monitor (BC, ON):** expressions that contain a number, in `COMPUTE` and `IF`, have a value.
-- **Economics:** harvests count without a `PCTSPEC` card; the costs of `PCTVRCST`; a price for all species in the stands after the first; prices and weights for a species group, which FVS gives to other species; runs of several hundred years no longer stop
+- **Economics:** the cubic volume of the cut tree; harvests count without a `PCTSPEC` card; the costs of `PCTVRCST`; a price for all species in the stands after the first; prices and weights for a species group, which FVS gives to other species; runs of several hundred years no longer stop
   in the search for the rate of return.
+- **Cards of BC and ON:** the units of `THINHT`, `THINPT`, `SETSITE`, `FIRECALC`, `FMORTMLT`, `AUTOESTB`, `WINDTHR` and `DNSCALC`, and of the values in `PARMS( )`; the tables `FVS_Summary_East_Metric` and `FVS_Climate_Metric`
+  (see [above](#eight-cards-of-bc-and-on-give-other-results)).
+- **Volume of BC and ON:** the merchantable volume of the stand, the mean annual increment of ON, and the order of the values of `MINHARV` (see [above](#merchantable-volume-mai-and-minharv-in-bc-and-on)).
 - **Thinning:** `THINCC` in ON cuts to its target (FVS cuts nothing); a `THINQFA` target in trees or basal area in BC is per hectare, as in ON; `THINQFA` on a stand that is at its target already cuts nothing;
   `THINQFA` with an SDI target after another thinning of the same cycle takes an equal share of each class and counts the trees that are left; `THINAUTO` in NE with paper birch.
 - **Crown ratio (ON):** `CRNMULT` applies to the species of the card; in FVS the species is never set, and the card is ignored, acts on another species or stops the run.
@@ -203,6 +244,9 @@ intention is not clear is still the same as in FVS.
 
 - **British Columbia and Ontario:** treatments that are carried out only under a condition, and thinnings by a share of the stand, now have an effect (known limitation of 0.4.3). For the thinnings, the app also converted
   the target to other units although FVS does this itself.
+- **BC and ON:** the form "Smallest cut worth doing" writes its values in the order of the `MINHARV` card of these variants; until 0.4.3 they came in the order of the US card, so that a cut was compared with the wrong minimum. The conditions "growth has passed its
+  peak", "stocking is above or below normal" and the density index after Zeide compare values of the same unit. Please check plans in BC and ON that use one of these four.
+- **ON:** the merchantable volume of the results is the gross merchantable volume (GMV); the app showed the total volume in its place, and no net volume in the tables by species and size. Results of a run without a database are shown in BC and ON as well.
 
 ### Updating
 

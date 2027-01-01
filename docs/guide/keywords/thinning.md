@@ -1,6 +1,6 @@
 # Thinning and harvest
 
-[All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry)
+[All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry) · [Metric units in BC and ON](../VARIANTS.md#units-of-the-keyword-cards-in-bc-and-on)
 
 Thinning keywords schedule a **cut** on a given cycle. FVSjl processes them in two passes in each cutting cycle, as in FVS `cuts.f`: first the **modifiers** (`SPECPREF`, `SPLEAVE`/`LEAVESP`, `MINHARV`, `SETPTHIN`, `TCONDMLT`) set the parameters used by the methods, then the **methods** (`THIN*`) remove trees. Same-cycle activities apply in input order.
 
@@ -411,6 +411,9 @@ CUTEFF           0.9
 - `cf_min`(4) — minimum removed merchantable cubic volume, ft³/acre.
 - `scf_min`(5) — minimum removed sawlog cubic volume, ft³/acre.
 - `bf_min`(6) — minimum removed board-foot volume, bd ft/acre.
+
+**BC and ON:** the card has four values in another order: field 2 minimum merchantable volume (m³/ha), 3 net merchantable volume in ft³/acre (ON only; BC computes no board feet), 4 basal area (m²/ha), 5 total volume (m³/ha). The names above
+stand for the fields of the US card; in a YAML file of these variants, please write the card with its fields: `- { keyword: MINHARV, params: [2030, 0, 0, 8] }` is a minimum basal area of 8 m²/ha from 2030 on.
 
 **Example:**
 ```text

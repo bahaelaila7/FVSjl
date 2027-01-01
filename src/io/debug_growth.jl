@@ -108,7 +108,7 @@ dbg_statics(s)::Dict{Symbol,Float32} = get!(() -> Dict{Symbol,Float32}(), _mrep(
 function dbg_statics_carry!(s, prev)
     a = _mrep(s); b = _mrep(prev); (a === nothing || b === nothing) && return
     haskey(b.e, :dbg_static) && (a.e[:dbg_static] = b.e[:dbg_static])
-    s.variant isa Union{BritishColumbia,Ontario} && dbg_any(s) && !dbg(prev, "VOLS") && (dbg_statics(s)[:obfcur7] = _obfcur7(prev))
+    s.variant isa Union{BritishColumbia,Ontario} && dbg_any(s) && !dbg(prev, "VOLS") && _dbg_cur7!(s, prev)
     return
 end
 

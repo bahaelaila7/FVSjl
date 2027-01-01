@@ -178,18 +178,15 @@ CREATE TABLE IF NOT EXISTS FVS_Summary_East_Metric(CaseID text not null,StandID 
 
 DBSSUMRY of the metric builds (metric/dbsqlite dbssumry.f): `rows` are the per-ha `metric_sumout` rows. West (BC):
 FVS_Summary_Metric (dbssumry.f:137-167) gets one row per `.sum` row — TCuM/MCuM/BdNA and RTph/RTCuM/RMCuM/RBdNA are
-IOSUM 4-6 / 7-10; the sawlog cubic columns the imperial table carries are dropped. East (ON): dbssumry.f:103-133
-CREATEs FVS_Summary_East_Metric with TCuM,MCuM,CCuM,…,RCCuM, but the INSERT (dbssumry.f:185-191) names MCuM,SCuM,
-NCuM,…,RNCuM — columns that do not exist — so fsql3_prepare fails, ISUMARY=0 (dbssumry.f:201-204) and the table
-stays EMPTY (live FVSon_g16: 0 rows). Reproduced: the table is created, nothing is inserted.
+IOSUM 4-6 / 7-10; the sawlog cubic columns the imperial table carries are dropped. East (ON): FVS_Summary_East_Metric, the same values;
+FVS names columns in its INSERT that the table does not have and leaves it empty: docs/patches/metric_dbssumry_east_insert.patch.
 """
 function write_dbs_summary_metric!(dbpath::AbstractString, caseid::AbstractString,
                                    standid::AbstractString, rows::AbstractVector{SummaryRow}; east::Bool = false)
     db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, east ? _FVS_SUMMARY_EAST_METRIC_CREATE : _FVS_SUMMARY_METRIC_CREATE)
-        east && return dbpath                     # prepare fails on the SCuM/NCuM/RSCuM/RNCuM names ⇒ no rows
-        stmt = DBInterface.prepare(db, "INSERT INTO FVS_Summary_Metric VALUES (" * join(fill("?", 29), ",") * ")")
+        stmt = DBInterface.prepare(db, "INSERT INTO FVS_Summary_" * (east ? "East_" : "") * "Metric VALUES (" * join(fill("?", 29), ",") * ")")
         for r in rows
             DBInterface.execute(stmt, (caseid, standid, r.year, r.age, r.tpa, r.ba, r.sdi, r.ccf, r.topht,
                 Float64(r.qmd), r.cuft, r.mcuft, r.bdft, r.rem_tpa, r.rem_cuft, r.rem_mcuft, r.rem_bdft,
@@ -870,18 +867,11 @@ function write_dbs_climate!(dbpath::AbstractString, caseid::AbstractString,
                             standid::AbstractString, rows::AbstractVector, coef; metric::Bool = false)
     db = _dbs_out_db(dbpath)
     try
-        # metric/dbsqlite/dbsclsum.f (BC/ON): the first call CREATEs FVS_Climate_Metric (TPH, AutoEstbTPH) but then
-        # INSERTs INTO FVS_Climate (absent) with no ')' before VALUES ⇒ the exec fails ⇒ ICLIM=0 ⇒ an EMPTY
-        # FVS_Climate_Metric and no FVS_Climate (MEASURED FVSbc_dbfix tiered climate regime: header only).
-        if metric
-            any(r -> !isempty(r[2]), rows) && _ensure_table!(db,
-                replace(replace(replace(_FVS_CLIMATE_CREATE, "FVS_Climate(" => "FVS_Climate_Metric("),
-                                "TPA real" => "TPH real"), "AutoEstbTPA" => "AutoEstbTPH"))
-            return dbpath
-        end
-        _ensure_table!(db, _FVS_CLIMATE_CREATE)
-        ins = "INSERT INTO FVS_Climate VALUES (" * join(fill("?", 15), ",") * ")"
-        stmt = DBInterface.prepare(db, ins)
+        # BC and ON: the same rows per hectare (FVS writes none: docs/patches/dbsclsum_metric_insert.patch)
+        (metric && all(r -> isempty(r[2]), rows)) && return dbpath
+        _ensure_table!(db, metric ? replace(_FVS_CLIMATE_CREATE, "FVS_Climate(" => "FVS_Climate_Metric(", "TPA real" => "TPH real") : _FVS_CLIMATE_CREATE)
+        stmt = DBInterface.prepare(db, "INSERT INTO FVS_Climate" * (metric ? "_Metric" : "") * " VALUES (" * join(fill("?", 15), ",") * ")")
+        ba, ha = metric ? (FT2PACRE_TO_M2PHA, ACRE_TO_HA) : (1f0, 1f0)
         for (yr, rep) in rows
             for r in rep
                 sp = r.sp
@@ -892,8 +882,8 @@ function write_dbs_climate!(dbpath::AbstractString, caseid::AbstractString,
                     # SQLite as 9-significant-digit text (e.g. 0.775909066), not a bound double (jl stored the exact
                     # Float32, 0.7759090662002563 — every FVS_Climate real cell off). _r9 = that text through the
                     # oracle's SQLite 3.33 atof (the same path dbscuts/dbsatrtls take).
-                    _r9(r.viab), _r9(r.ba), _r9(r.tpa), _r9(r.mort1), _r9(r.mort2),
-                    _r9(r.gmult), _r9(r.sitgm), _r9(r.mxden), _r9(r.potestab)))
+                    _r9(r.viab), _r9(r.ba * ba), _r9(r.tpa / ha), _r9(r.mort1), _r9(r.mort2),
+                    _r9(r.gmult), _r9(r.sitgm), _r9(r.mxden), _r9(r.potestab / ha)))
             end
         end
     finally
@@ -1838,7 +1828,7 @@ function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64;
         _dm_report_variant(s.variant) ? Int(t.dmr[i]) : 0,     # MistCD = MISGET(I,IDMR) (dbstrls.f:179); 0 w/o MISTOE
         # PtBAL: IPTBAL = NINT(PTBALT(I)) (dbstrls.f:189, dbscuts.f) — an INTEGER column value
         Float64(t.crown_ratio[i]), round(Int, i <= length(pbal) ? pbal[i] : 0f0, RoundNearestTiesAway),
-        Float64(t.cuft_vol[i]), Float64(t.merch_cuft_vol[i]), Float64(t.saw_cuft_vol[i]),
+        Float64(t.cuft_vol[i]), Float64(list_merch(s)[i]), Float64(t.saw_cuft_vol[i]),
         Float64(t.bdft_vol[i]), mdef, bdef, div(Int(t.trunc[i]) + 5, 100),  # BdFt, MDefect, BDefect, TruncHt
         estht, actpt,                                          # EstHt, ActPt (dbstrls.f: (ITRUNC+5)/100)
         # TreeAge: ABIRTH only when the SLOT's LBIRTH is set (intree.f:190-195 / dbstreesin.f AGE / triple.f:82 —
@@ -1929,7 +1919,7 @@ function _treelist_dead_row(s::StandState, i::Integer; estimated::Bool = false)
         0.0, Int(t.crown_pct[i]), Float64(cw),     # HtG=0, PctCr, CrWidth
         _dm_report_variant(s.variant) ? Int(t.dmr[i]) : 0,  # MistCD = MISGET(I,IDMR) (dbstrls.f:326)
         Float64(dpct), Float64(dbal),              # BAPctile (PCT), PtBAL
-        Float64(t.cuft_vol[i]), Float64(t.merch_cuft_vol[i]), Float64(t.saw_cuft_vol[i]),
+        Float64(t.cuft_vol[i]), Float64(list_merch(s)[i]), Float64(t.saw_cuft_vol[i]),
         Float64(t.bdft_vol[i]), mdef, bdef, div(Int(t.trunc[i]) + 5, 100),  # TruncHt (ITRUNC+5)/100
         estht, actpt,
         Float64(t.merch_top_cf[i]), Float64(t.merch_top_bf[i]),

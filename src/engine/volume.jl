@@ -1226,21 +1226,23 @@ function compute_volumes!(s::StandState)
     @inbounds for i in 1:t.n
         t.tpa[i] > 0f0 || (k0 += 1)
     end
-    k0 == 0 && return _compute_volumes_all!(s)
+    k0 == 0 && (_compute_volumes_all!(s); return _vols_wk1!(s))
     idx = Int[i for i in 1:t.n if !(t.tpa[i] > 0f0)]
     keep = [(t.cuft_vol[i], t.merch_cuft_vol[i], t.saw_cuft_vol[i], t.bdft_vol[i], t.defect[i]) for i in idx]
     _compute_volumes_all!(s)
-    # ON/BC: merch_cuft_vol is VOLS's WK1, which the variant kernel already set to the stale DGDRIV DG for an emptied
-    # record (ontario/volume.jl, canada/on vols.f:125; britishcolumbia/volume.jl, canada/bc vols.f:49) — keep the
-    # kernel's value, not the pre-VOLS volume.
-    wk1 = s.variant isa Ontario || s.variant isa BritishColumbia
     @inbounds for (k, i) in enumerate(idx)
         cf, mcf, scf, bf, df = keep[k]
         t.defect[i] = df                                   # nor is its DEFECT repacked (vols.f:461 is past the skip)
-        t.cuft_vol[i] = cf; t.saw_cuft_vol[i] = scf; t.bdft_vol[i] = bf
-        wk1 || (t.merch_cuft_vol[i] = mcf)
+        t.cuft_vol[i] = cf; t.merch_cuft_vol[i] = mcf; t.saw_cuft_vol[i] = scf; t.bdft_vol[i] = bf
         t.merch_top_cf[i] = 0f0; t.merch_top_bf[i] = 0f0
     end
+    return _vols_wk1!(s)
+end
+"VOLS of BC and ON leaves the merchantable volume in WK1 too (canada/{bc,on}/vols.f), where the metric tree lists read it: per tree, never times PROB and back
+as MCFV is (gradd.f:303-351). An emptied record is skipped there and keeps the DG of dgdriv.f DO 5."
+function _vols_wk1!(s::StandState)
+    t = s.trees
+    _metric_variant(s.variant) && @inbounds for i in 1:(t.n + Int(t.ndead)); (i > t.n || t.tpa[i] > 0f0) && (t.wk1[i] = t.merch_cuft_vol[i]); end
     return s
 end
 

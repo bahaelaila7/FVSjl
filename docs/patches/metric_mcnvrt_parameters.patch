@@ -1,0 +1,22 @@
+--- a/metric/base/opfind.f
++++ b/metric/base/opfind.f
+@@ -102,7 +102,7 @@
+       IF (IACT(IREFN,2).LT.0) THEN
+         CALL OPEVAL (IREFN,IRC)
+         IF (IRC.NE.0) RETURN
+-        CALL MCNVRT (IACT(IREFN,1),1,PRMS,XMLT)
++        CALL MCNVRT (IACT(IREFN,1),1,PARMS(MAX(1,IACT(IREFN,2))),XMLT)
+       ENDIF
+ 
+       IF (IACT(IREFN,4).EQ.0) IACTK=1
+--- a/metric/base/oplist.f
++++ b/metric/base/oplist.f
+@@ -213,7 +213,7 @@
+ C     THEN: LOAD THE KEYWRD WITH '*UNKNOWN' AND BRANCH TO WRITE.
+ C
+       IF (KEY.LE.0) GOTO 36
+-      CALL MCNVRT(IACTK,2,PARMS,PRMMLT)
++      CALL MCNVRT(IACTK,2,PARMS(MAX(1,IACT(I,2))),PRMMLT)
+       KEY=ITRSL2(KEY)
+       GOTO 40
+    36 CONTINUE

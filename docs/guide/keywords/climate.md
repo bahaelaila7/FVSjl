@@ -1,6 +1,6 @@
 # Climate-FVS
 
-[All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry)
+[All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry) · [Metric units in BC and ON](../VARIANTS.md#units-of-the-keyword-cards-in-bc-and-on)
 
 **Climate-FVS** includes the projected climate of a stand in the growth simulation. From a table of
 per-year, per-attribute climate *scores* (a scenario such as `CGCM3_A2`, one row per

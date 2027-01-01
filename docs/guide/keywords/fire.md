@@ -1,6 +1,6 @@
 # Fire, fuels and snags
 
-[All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry)
+[All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry) · [Metric units in BC and ON](../VARIANTS.md#units-of-the-keyword-cards-in-bc-and-on)
 
 The **Fire and Fuels Extension (FFE)** adds a model of fire, fuels and carbon to the growth simulation. All of its keywords are placed **inside an `FMIN … END` block**: `FMIN` opens the extension and activates it for the stand, the keywords inside the block configure it, and `END` closes the block (as in the `ESTAB … END` regeneration packet). Once active, the FFE tracks, every cycle:
 

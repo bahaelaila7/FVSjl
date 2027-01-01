@@ -1,6 +1,6 @@
 # Western Root Disease
 
-[All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry)
+[All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry) · [Metric units in BC and ON](../VARIANTS.md#units-of-the-keyword-cards-in-bc-and-on)
 
 The Western Root Disease (WRD) extension models the soil-borne root pathogens —
 **annosus (P- and S-type), Armillaria, and Phellinus (laminated) root rot** —

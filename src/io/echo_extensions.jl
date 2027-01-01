@@ -722,9 +722,9 @@ const _XF = Dict{Symbol,Dict{Int,String}}(
     :clin_m => Dict{Int,String}(                                   # metric/clim/clin.f
         106 => "(/A8,'   CLIMATE EXTENSION MISSING REQUIRED DATA AND IS NOT ACTIVE. END OF OPTIONS.')",
         410 => "(/A8,'   TURN ON AUTOMATIC ESTABLISHMENT IN THE CLIMATE MODEL. STOCKING THRESHOLD= ',F6.2,' PERCENT; BASE NUMBER OF " *
-            "TREES/HA TO ADD ',F6.2/T12,'MAXIMUM NUMBER OF SPECIES TO ADD =',I3)",
+            "TREES/HA TO ADD ',F8.2/T12,'MAXIMUM NUMBER OF SPECIES TO ADD =',I3)",
         425 => "(/A8,'   DATE/CYCLE=',I5,' TURN ON AUTOMATIC ESTABLISHMENT IN THE CLIMATE MODEL. STOCKING THRESHOLD= ',F6.2,' " *
-            "PERCENT'/T12,'BASE NUMBER OF TREES/HA TO ADD ',F6.2'MAXIMUM NUMBER OF SPECIES TO ADD =',I3)",
+            "PERCENT'/T12,'BASE NUMBER OF TREES/HA TO ADD ',F8.2,'MAXIMUM NUMBER OF SPECIES TO ADD =',I3)",
     ),
     :orin => Dict{Int,String}(                                   # vorganon/orin.f
         105 => "(/A8,'   END OF ORGANON KEYWORDS')",

@@ -1,0 +1,47 @@
+--- a/metric/clim/clin.f
++++ b/metric/clim/clin.f
+@@ -401,14 +401,15 @@
+       IF (LNOTBK(1)) IDT=IFIX(ARRAY(1))
+       IF (.NOT.LNOTBK(1)) THEN
+         IF (LNOTBK(2)) AESTOCK=ARRAY(2)
+-        IF (LNOTBK(3)) AESNTREES=ARRAY(3)/ACRtoHA
++        IF (LNOTBK(3)) AESNTREES=ARRAY(3)/HAtoACR
+         IF (LNOTBK(4)) NESPECIES=IFIX(ARRAY(4))
+         IF (NESPECIES.GT.MAXSP) NESPECIES=MAXSP
+         LAESTB=.TRUE.
+-        IF(LKECHO)WRITE(JOSTND,410) KEYWRD,AESTOCK,AESNTREES,NESPECIES
++        IF(LKECHO)WRITE(JOSTND,410) KEYWRD,AESTOCK,
++     >             AESNTREES/ACRtoHA,NESPECIES
+   410   FORMAT (/A8,'   TURN ON AUTOMATIC',
+      >    ' ESTABLISHMENT IN THE CLIMATE MODEL. STOCKING THRESHOLD= ',
+-     >    F6.2,' PERCENT; BASE NUMBER OF TREES/HA TO ADD ',F6.2/T12,
++     >    F6.2,' PERCENT; BASE NUMBER OF TREES/HA TO ADD ',F8.2/T12,
+      >    'MAXIMUM NUMBER OF SPECIES TO ADD =',I3)
+       ELSE
+         IF (IPRMPT.GT.0) THEN
+@@ -426,12 +427,12 @@
+           PRMS(2) = AESNTREES
+           PRMS(3) = NESPECIES
+           IF (LNOTBK(2)) PRMS(1)=ARRAY(2)
+-          IF (LNOTBK(3)) PRMS(2)=ARRAY(3)/ACRtoHA
++          IF (LNOTBK(3)) PRMS(2)=ARRAY(3)/HAtoACR
+           IF (LNOTBK(4)) PRMS(3)=IFIX(ARRAY(4))
+           CALL OPNEW (KODE,IDT,2802,3,PRMS)
+           IF (KODE .GT. 0) GOTO 10
+           IF(LKECHO)WRITE(JOSTND,425) KEYWRD,IDT,PRMS(1),
+-     >              PRMS(2)*ACRtoHA,IFIX(PRMS(3))
++     >              PRMS(2)/ACRtoHA,IFIX(PRMS(3))
+   425       FORMAT (/A8,'   DATE/CYCLE=',I5,' TURN ON AUTOMATIC',
+      >      ' ESTABLISHMENT IN THE CLIMATE MODEL. STOCKING THRESHOLD= ',
+      >      F6.2,' PERCENT'/T12,'BASE NUMBER OF TREES/HA TO ADD ',F6.2
+--- a/metric/base/mcnvrt.f
++++ b/metric/base/mcnvrt.f
+@@ -251,7 +251,7 @@
+ c      CALL BWKEY(KEY,KEYWRD)
+       GO TO 61
+    48 CONTINUE
+-C  ** free spot **
++      IF (IKEY .EQ. 2802) X(2)=1.0/ACRtoHA ! AUTOESTB
+       GO TO 61
+    49 CONTINUE
+ c      CALL RRKEY(KEY,KEYWRD)

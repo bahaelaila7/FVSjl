@@ -4,12 +4,12 @@
 > current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md). Moved here unchanged from
 > those two files on 2026-12-27.
 
-## Version 0.4.4 of 2026-12-31 (`final-sweep`, `release-publish`)
+## Version 0.4.4 of 2027-01-01 (`final-sweep`, `merch-vol`, `release-publish`)
 
 The trials of the final sweep: 4,291 runs with random mixes of stands, keywords, reports and extensions, 4,180 of the 4,188 that both programs completed are equal. 2,357 of them were repeated with the later corrections: 2,280 equal and the same 8
 different. New cases in BC and ON: 114 of 118 equal. A search over the limits of every input field (16,286 runs) is closed and will not be repeated.
 
-From this version on, proven faults of FVS are corrected instead of reproduced: 82, each with a patch for FVS, a run with only that patch left out, and a section in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md). The reference for these cases is FVS
+From this version on, proven faults of FVS are corrected instead of reproduced: 101, each with a patch for FVS, a run with only that patch left out, and a section in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md). The reference for these cases is FVS
 with the patches. The expected results of the tests that these corrections change were made again with that reference and compared by a second program (704 cases, about 5,300 files, all equal).
 
 Tests on the frozen commit `decdf6b47`: full suite of 417 test files and tiered suite of 24 variants (2,488 cases, 12,484,547 values, 0 differences): 195,813 checks passed, none failed. Scripts for the library interface: 143 of 164 equal (131 before the last corrections), 18 different, 3 stops of FVS.
@@ -26,6 +26,19 @@ The last two were found by running every later stand of a run once more alone (2
 Found by comparing 696 ordinary runs with and without `DEBUG`. Checked with 1,200 inventory trees in each variant (library, command line, both with `DEBUG`: the same `.sum`; in BC equal to FVS) and 18 test files.
 Stump sprouts enter the root disease model (a fault of FVS; of 82 trial runs with root disease and sprouts, 39 change). The crown ratio of redwood in NC is rounded as in FVS. In a run with several stands, a stand with only dead trees no longer shows percentiles of the stand before
 (a fault of FVS that FVSjl had copied), and in CR a stand after one of the Black Hills has its own crown equations again. Found by running the later stands of 208 runs once more alone. The clean reference of the sweep, with all local variables at 0, now has the same patches as the corrected FVS; the scripts compare the two lists.
+
+**Cards of BC and ON:** all 223 fields of the keyword cards that have a unit were compared with the source of FVS. 16 fields on eight cards were converted wrongly or not at all, in FVS and in FVSjl, and so were the values in `PARMS( )`; the unit of 9 more is
+not clear and stays as in FVS. One table (`src/engine/metric_cards.jl`) now holds the units of all cards. 444 cases in BC and ON agree with the corrected FVS in every table and in the `.sum`. Two tables that FVS leaves empty, `FVS_Summary_East_Metric` and
+`FVS_Climate_Metric`, have their rows.
+
+**Merchantable volume in BC and ON:** a change in FVS of August 2025 (commit 08e833b2) moved the merchantable volume to another array and left out the files of BC and ON, so that the summary, the mean annual increment and the reports had 0. Corrected in FVSjl, with
+`MINHARV`, whose four values were compared with the wrong quantities. FVS with the patches agrees with FVS of before that change in 223 comparable cases, and FVSjl with FVS with the patches in 180 new ones.
+
+**Revenue in the US variants:** the same change made `ECON` price the cubic volume of another tree. In 228 saved runs with a thinning from below, the volume sold was the volume cut in 8 of 120 years with a cut; it was too high in 98, with a median of about 6 times,
+and not 0 in 13 years without any merchantable cut. FVSjl had copied the fault; both are corrected and equal.
+
+**Final test run of the release** on the frozen commit `ce8b7841a`: 197,662 checks in 445 test files. 439 files passed. The other six had 116 failures: 115 in goldens that dated from before the corrections of the merchantable volume and of `ECON`, and one in the economics tutorial,
+whose results had changed. The goldens were renewed from the corrected FVS and the tutorial was calculated again, without any change of the engine; the six files then passed with all 6,101 checks. Web app: 170 and 136 checks passed.
 
 ## Review of the web app, 2026-12-30 (`release-publish`)
 

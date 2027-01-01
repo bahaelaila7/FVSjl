@@ -4,8 +4,8 @@ _Last updated 2026-12-31. Method: [DOCTRINE.md](../design/DOCTRINE.md). What is 
 changed: [INTEGRATION_HISTORY.md](INTEGRATION_HISTORY.md)._
 
 **In short.** All 24 variants are ported and equal live FVS in every compared cell of the test fixtures. The main text report
-(`.out`) and the DEBUG trace are ported and compared as well. The full test suite passed on 2026-12-31 on the code of version 0.4.4 (commit `85cd68db9`:
-196,113 checks in 419 test files and the tiered suite of all variants, none failed). No variant is certified yet: one last sweep of the FIA (Forest Inventory and Analysis) stands comes first.
+(`.out`) and the DEBUG trace are ported and compared as well. The full test suite passed on 2027-01-01 on the code of version 0.4.4 (commit `ce8b7841a`, goldens of five files and one tutorial renewed afterwards, the engine unchanged:
+197,662 checks in 445 test files, with the tiered suite of all variants). No variant is certified yet: one last sweep of the FIA (Forest Inventory and Analysis) stands comes first.
 
 ## What "certified" means here
 
@@ -139,7 +139,7 @@ models. These are compared with private builds, not with a released program; eac
 ## Where FVSjl differs from stock FVS
 
 FVSjl gives the results of live FVS, with two exceptions. Where live crashes, never ends, or reads a variable that was never set, FVSjl completes the run. Where a fault of FVS is proven, FVSjl has the corrected
-result (since 0.4.4: 82 faults, each with a patch for FVS and a run with and without it). Each such place has a "Divergence from stock FVS" line in
+result (since 0.4.4: 101 faults, each with a patch for FVS and a run with and without it). Each such place has a "Divergence from stock FVS" line in
 [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md). Behavior whose intention is not clear is that of FVS.
 
 ## Oracles

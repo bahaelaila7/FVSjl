@@ -122,7 +122,6 @@ function cheapo_vols!(s, kind::Symbol)
     prob = kind === :cut ? c.ev_wk3 : t.tpa
     yr = Int(_op_iy(s)[cyc+1]); u = Int(e[:josume]); g = p.gross_space; nsp = nspecies(s.variant)
     age = stand_age_at(s, yr)
-    met = _metric_variant(s.variant)                                      # MCFV stays 0 in BC and ON
     a = zeros(Float32, 5, nsp); icl = 0
     id = (rpad(String(p.stand_id), 26), rpad(String(p.mgmt_id), 4))
     line(k, icl) = (r(x, m) = unsafe_trunc(Int32, (x / g) * m + 0.5f0);
@@ -139,7 +138,7 @@ function cheapo_vols!(s, kind::Symbol)
         end
         icl = k
         x <= 0f0 && continue
-        a[1, sp] += t.cuft_vol[i] * x; met || (a[2, sp] += t.merch_cuft_vol[i] * x); a[3, sp] += t.bdft_vol[i] * x
+        a[1, sp] += t.cuft_vol[i] * x; a[2, sp] += t.merch_cuft_vol[i] * x; a[3, sp] += t.bdft_vol[i] * x
         a[4, sp] += x; a[5, sp] += x * d * d * 0.005454f0
     end
     isempty(ind) || bug()

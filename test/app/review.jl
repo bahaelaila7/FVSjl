@@ -31,17 +31,18 @@ tree(id, n, d; kw...) = api("POST", "$P/table"; body = Dict("table" => "FVS_Tree
         p = plan(act(k, v)); @test all(l -> length(l) <= 80, split(text(p), '\n')); id = new(p); m = run_again(id)["plan"]["mean"]; @test any(r -> r["stage"] == 2, m)
     end
     id = new(plan(act("thin_even", Dict("measure" => "ba", "ba" => 20, "species" => ["DF"])))); run_again(id); z = [r for r in api("GET", "$P/plans/$id/sizes?width=2") if r["what"] == "cut"]; @test !isempty(z) && all(r -> r["species"] == "DF", z)
-    # the metric regions: PARMS and densities per acre
+    # the metric regions: diameters in centimetres in PARMS( ) too, densities per acre
     stand("M"; Variant = "BC"); tree("M", 500, 20); m(v, k = "thin_below") = text(plan(act(k, v); variant = "BC", stands = [Dict("id" => "M")]))
     @test occursin(r"THINSDI +2045 +200\b", m(Dict("measure" => "sdi", "sdi" => 494.2))) && occursin(r"THINRDEN +2045 +35(\.0+\d*)?\b|THINRDEN +2045 +34\.99", m(Dict("measure" => "rd", "rd" => 35 * A._RD_METRIC)))
     t = replace(m(Dict("measure" => "share", "share" => 30, "dmin" => 25.4, "dmax" => 50.8, "hmin" => 3.048)), "&\n" => " "); @test occursin("PARMS(SPMCDBH(2,ALL,0,25.4,50.8)*0.7, 1, 25.4, 50.8, 3.048, 999)", t)
-    @test occursin(r"THINRDEN +2045 +27\.7", m(Dict("measure" => "rd", "rd" => 4))) && occursin(r"THINPT +2045 +87\.108", text(plan(act("thin_points", Dict("metric" => "2", "leave" => 20)); variant = "BC", stands = [Dict("id" => "M")])))
+    @test occursin(r"PARMS\(BSDIMAX\*[\d.]+, 1, ALL, 25\.4, 50\.8, 1\)", replace(m(Dict("measure" => "maxsdi", "maxsdi" => 35, "dmin" => 25.4, "dmax" => 50.8)), "&\n" => " "))
+    @test occursin(r"THINRDEN +2045 +27\.7", m(Dict("measure" => "rd", "rd" => 4))) && occursin(r"THINPT +2045 +20\b", text(plan(act("thin_points", Dict("metric" => "2", "leave" => 20)); variant = "BC", stands = [Dict("id" => "M")])))
     @test occursin("BBA/SQRT(BADBH) GT 5", text(plan(act("clearcut"; when = Dict("type" => "condition", "condition" => "rd", "values" => Dict("rd" => 5))); variant = "BC", stands = [Dict("id" => "M")])))
     @test !("BC" in only(a for a in api("GET", "/catalog")["activities"] if a["id"] == "money")["variants"])
     # what the plan asks for is what is left, in the metric units of the results (a share had no effect up to 0.4.3)
     for v in ("BC", "ON")
-        sp = v == "BC" ? "FD" : "PR"; id = "C" * v; stand(id; Variant = v); for (n, d) in ((400, 12), (300, 20), (150, 30)); tree(id, n, d; Species = sp); end
-        cut(a) = (k = new(plan(a; variant = v, stands = [Dict("id" => id)])); [r for r in run_again(k)["plan"]["mean"] if r["stage"] in (1, 2)])
+        sp = v == "BC" ? "FD" : "PR"; id = "C" * v; stand(id; Variant = v); for (n, d) in ((400, 12), (300, 20), (150, 30)); tree(id, n, d; Species = sp); end; stand(id * "A"; Variant = v, Age = 10); tree(id * "A", 400, 20; Species = sp); stand(id * "B"; Variant = v); tree(id * "B", 200, 40; Species = sp); tree(id * "B", 100, 50; Species = sp)
+        cut(a, on = id) = (k = new(plan(a; variant = v, stands = [Dict("id" => on)])); [r for r in run_again(k)["plan"]["mean"] if r["stage"] in (1, 2)])
         left(k, v...) = (y = cut(act(k, Dict{String,Any}(v...))); length(y) == 2 ? (y[1], y[2]) : (error("$k $v: no cut"); nothing))
         for k in ("thin_below", "thin_above", "thin_even")
             b, a = left(k, "measure" => "share", "share" => 30); @test isapprox(a["ba"], 0.7b["ba"]; rtol = 0.01)
@@ -54,9 +55,28 @@ tree(id, n, d; kw...) = api("POST", "$P/table"; body = Dict("table" => "FVS_Tree
         b, a = left("thin_below", "measure" => "share", "share" => 50, "dmin" => 10, "dmax" => 25); @test 0.5b["ba"] < a["ba"] < 0.98b["ba"]
         clear(t) = cut(act("clearcut"; when = Dict("type" => "condition", "condition" => "formula", "values" => Dict("text" => t))))
         y = clear("BBA GT 1"); @test length(y) >= 2 && y[2]["tpa"] < 0.1 * y[1]["tpa"]; @test isempty(clear("BBA GT 9999"))
+        # the ready conditions, in the units of the results: the year of the first cut with a limit just below and just above the value of the stand
+        k = new(plan(; variant = v, stands = [Dict("id" => id)])); z = [r for r in run_again(k)["plan"]["mean"] if r["stage"] == 0]; r1 = z[1]
+        since(c, x...; on = id) = (y = cut(act("clearcut"; when = Dict("type" => "condition", "condition" => c, "values" => Dict{String,Any}(x...))), on); isempty(y) ? 0 : y[1]["year"])
+        normal = 100 * r1["tpa"] / (25000 * 2.471 * (r1["qmd"] / 2.54 + 1)^-1.588)
+        for (c, key, x, more) in (("crowded", "ba", r1["ba"], ()), ("sdi", "sdi", r1["sdi"], ("kind" => "BSDI",)), ("sdi", "sdi", r1["sdi"], ("kind" => "BSDI2",)), ("big", "d", r1["qmd"], ()), ("stocked", "share", normal, ("dir" => "GT",)), ("rd", "rd", r1["ba"] / sqrt(r1["qmd"]), ()))
+            @test since(c, key => 0.85x, more...) == r1["year"]; @test since(c, key => 1.15x, more...) != r1["year"]
+        end
+        # "growth has passed its peak": the growth of the period before is below this share of the mean annual increment
+        k = new(plan(; variant = v, stands = [Dict("id" => id * "A")])); z = [r for r in run_again(k)["plan"]["mean"] if r["stage"] == 0]; ratio = [(z[j-1]["growth"] - z[j-1]["mortality"]) / z[j]["mai"] for j in 2:length(z)-1]
+        for s in (50, 75, 100, 125, 150, 200); j = findfirst(<(s / 100), ratio); @test since("mai", "share" => s; on = id * "A") == (j === nothing ? 0 : z[j+1]["year"]); end; @test minimum(ratio) < 2
+        # a cut that brings less than the smallest worth doing is left out
+        few = act("thin_below", Dict{String,Any}("measure" => "share", "share" => 30)); z = cut(few, id * "B"); got = Dict("ba" => z[1]["ba"] - z[2]["ba"], "total" => z[1]["cut_volume"], "merch" => z[1]["cut_merch"])
+        worth(f, x) = (k = new(plan(act("cut_rules", Dict{String,Any}(f => x); when = Dict("type" => "year", "year" => 2025)), few; variant = v, stands = [Dict("id" => id * "B")])); any(r["stage"] == 1 for r in run_again(k)["plan"]["mean"]))
+        for (f, x) in got; @test x > 0 && worth(f, 0.9x) && !worth(f, 1.1x); end
+        @test occursin(r"MINHARV +2025 +7 +142\.9\d+ +5 +9\b", text(plan(act("cut_rules", Dict("ba" => 5, "total" => 9, "merch" => 7, "net" => 10); when = Dict("type" => "year", "year" => 2025)); variant = v, stands = [Dict("id" => id)])))      # net volume: cubic feet per acre
     end
     l = api("GET", "$P/stand?id=M")["look"]; @test l["ba"] ≈ 500 * 0.00007854 * 400 rtol = 0.001; @test l["step"] == 5 && l["classes"][1]["from"] == 20
     @test count("MISTPREF", text(plan(act("mistletoe_first", Dict("species" => ["DF", "WL"]))))) == 2 && count("SPROUT ", text(plan(act("sprouts", Dict("species" => ["AS", "PB"]))))) == 2
+end
+# the summary file of ON and BC, which has no sawlog columns, for runs without a database
+let f = tempname(); write(f, "-999  1 TEST                       NONE  0.1E+01\n" * "2053  30    42   1   32  11  15 21.9     9     8     3     4     3     2     1   0   32  11  15 21.9      10    5     1     0.3 999 55\n")
+    r = A.sum_file(f)[1]["rows"]; @test length(r) == 2 && [r[1][k] for k in ("volume", "merch", "saw", "board", "cut_tpa", "cut_volume", "cut_merch", "cut_board", "growth", "mortality", "mai")] == [9, 8, 0, 3, 4, 3, 2, 1, 5, 1, 0.3]
 end
 @testset "weights, data of a run" begin
     stand("W1"; Sam_Wt = 5); tree("W1", 20, 9); stand("W2"; Sam_Wt = 5); tree("W2", 200, 9)

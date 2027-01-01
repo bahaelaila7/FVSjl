@@ -1,0 +1,32 @@
+--- a/vbase/evtstv.f
++++ b/vbase/evtstv.f
+@@ -360,8 +360,8 @@
+       IF(ICYC.EQ.1) THEN
+         IF(TSTV1(2).GT.0.)THEN
+           SELECT CASE (VARACD)
+-C            CASE ('CS','LS','NE','SN','ON')
+-C              BCYMAI(ICYC)=IOSUM(4,ICYC)/TSTV1(2)
++            CASE ('ON')
++              BCYMAI(ICYC)=IOSUM(4,ICYC)/TSTV1(2)
+             CASE DEFAULT
+               BCYMAI(ICYC)=IOSUM(5,ICYC)/TSTV1(2)
+           END SELECT
+@@ -406,12 +406,12 @@
+ C  CYCLES REMOVALS IN THE MAI CALCULATION.
+ C
+         SELECT CASE (VARACD)
+-!           CASE ('CS','LS','NE','SN','ON')
+-!             CURVOL=IOSUM(4,ICYC)
+-!             IF(AGE .GT. AGELST)TOTREM=IOSUM(8,ICYC-1)+TOTREM
+-!             BCYMAI(ICYC)=(TOTREM + CURVOL )/AGE
+-!             IF(LDEB)WRITE(JOSTND,*)' CURVOL,TOTREM,AGE,BCYMAI= ',
+-!      &      CURVOL,TOTREM,AGE,BCYMAI(ICYC)
++          CASE ('ON')
++            CURVOL=IOSUM(4,ICYC)
++            IF(AGE .GT. AGELST)TOTREM=IOSUM(8,ICYC-1)+TOTREM
++            BCYMAI(ICYC)=(TOTREM + CURVOL )/AGE
++            IF(LDEB)WRITE(JOSTND,*)' CURVOL,TOTREM,AGE,BCYMAI= ',
++     &      CURVOL,TOTREM,AGE,BCYMAI(ICYC)
+           CASE DEFAULT
+             CURVOL=IOSUM(5,ICYC)
+             IF(AGE .GT. AGELST)TOTREM=IOSUM(9,ICYC-1)+TOTREM

@@ -172,22 +172,14 @@ function _vol_prob_roundtrip!(s::StandState, cycle0::Bool)
     t = s.trees
     rt(v::Float32, p::Float32) = (v * p) / p
     bio = cycle0 || s.control.fia_nvb
-    # ON: canada/on vols.f never loads MCFV/SCFV — its merch volume lives only in the WK1 scratch (the metric
-    # FVS_TreeList MCuM binds WK1·FT3toM3, dbstrls.f:346), which the gradd.f/fvs.f PROB round trip does not touch;
-    # jl's merch_cuft_vol carries that WK1. A PROB=0 record keeps CFV·0 = BFV·0 = 0 (the divide-back is PROB>0-only).
-    # BC likewise: canada/bc vols.f:167 loads only WK1(I)=VM (no MCFV), so the BC merch volume is not round-tripped
-    # (MEASURED FVSbc_dbfix YSM029-250 FVS_TreeList_Metric MCuM: jl 1 ULP off on 57 live rows from 2028).
     # A record whose PROB is 0 (killed outright this cycle): the multiply leaves V·0 = 0 and gradd.f:347-351 divides
     # back only `IF (PROB(I).GT.0.0)`, so CFV/BFV/MCFV/SCFV (and, under LFIANVB, the biomass/carbon arrays) are 0 for
     # every variant — the FVS_TreeList reports 0 volume for such rows (MEASURED live FVScs 66519757010661 2022: TPA 0 /
     # MortPA 0.71 PO record, TCuFt 0 live, 4.2 jl), and vols.f `IF(P.LE.0.0) GO TO 200` never refills them.
-    _on = s.variant isa Ontario
-    _wk1 = _on || s.variant isa BritishColumbia
     @inbounds for i in 1:t.n
         p = t.tpa[i]
         if !(p > 0f0)
-            t.cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0; t.saw_cuft_vol[i] = 0f0
-            _wk1 || (t.merch_cuft_vol[i] = 0f0)
+            t.cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0; t.saw_cuft_vol[i] = 0f0; t.merch_cuft_vol[i] = 0f0
             if bio
                 t.abvgrd_bio[i] = 0f0; t.merch_bio[i] = 0f0; t.cubsaw_bio[i] = 0f0; t.foliage_bio[i] = 0f0
                 t.abvgrd_carb[i] = 0f0; t.merch_carb[i] = 0f0; t.cubsaw_carb[i] = 0f0; t.foliage_carb[i] = 0f0
@@ -195,8 +187,7 @@ function _vol_prob_roundtrip!(s::StandState, cycle0::Bool)
             continue
         end
         t.cuft_vol[i] = rt(t.cuft_vol[i], p);         t.bdft_vol[i] = rt(t.bdft_vol[i], p)
-        _wk1 || (t.merch_cuft_vol[i] = rt(t.merch_cuft_vol[i], p))
-        t.saw_cuft_vol[i] = rt(t.saw_cuft_vol[i], p)
+        t.merch_cuft_vol[i] = rt(t.merch_cuft_vol[i], p); t.saw_cuft_vol[i] = rt(t.saw_cuft_vol[i], p)
         if bio
             t.abvgrd_bio[i] = rt(t.abvgrd_bio[i], p);   t.merch_bio[i] = rt(t.merch_bio[i], p)
             t.cubsaw_bio[i] = rt(t.cubsaw_bio[i], p);   t.foliage_bio[i] = rt(t.foliage_bio[i], p)
@@ -791,9 +782,6 @@ function sum_part3!(run::SumRun, wwpb_barrier)
             r.tpa = trunc(Int, oldtpa / g + 0.5f0)   # disply.f:318 (see OLDTPA above)
             r.rem_tpa  = di(rem.tpa / g);  r.rem_cuft  = di(rem.cuft / g)
             r.rem_mcuft = di(rem.mcuft / g); r.rem_scuft = di(rem.scuft / g)
-            # metric vols.f never loads MCFV (see summary_row), so cuts.f's CMCUT = Σ PREM·MCFV stays 0 and
-            # OMCREM(7)/OSCREM(7) are never accumulated (cuts.f:1779-1783): removed merch/sawlog cubic are 0.
-            met && (r.rem_mcuft = 0; r.rem_scuft = 0)
             r.rem_bdft = di(rem.bdft / g)
             r.at_ba = di(stand_ba(s) / g);  r.at_sdi = di(stand_sdi(s) / g)
             r.at_ccf = di(stand_ccf(s) / g); r.at_topht = di(s.plot.avg_height)      # ATAVH: DENSE's, on its IND
@@ -802,7 +790,7 @@ function sum_part3!(run::SumRun, wwpb_barrier)
             # the INTEGER IOSUM(9,ICYC-1)=INT(OMCREM(7)/GROSPC+0.5) (disply.f:341), and BCYMAI=(TOTREM+CURVOL)/AGE.
             # The per-acre float removal agreed at the .sum's F5.1 but not in FVS_Summary's REAL MAI (MEASURED
             # FVSem_g16 196378260020004 thinbba 2032: live 10.668750 = 1707/160, jl 10.670339 = 1707.25/160).
-            prev_increment = Float32(r.rem_mcuft)
+            prev_increment = Float32(mai_removed(s, r))
             # evtstv.f:506-529 TSTV2(5)=BA, (6)=RELDEN, (14)=SDI after treatment all 0 with trees removed
             cc_prev = stand_ba(s) == 0f0 && stand_ccf(s) == 0f0 && stand_sdi(s) == 0f0
         else
@@ -1115,24 +1103,28 @@ end
 # The two metric variants (canada BC / ON): FVS compiles metric/vbase/{disply,sumout}.f and the metric dbsqlite writers.
 _metric_variant(v) = v isa BritishColumbia || v isa Ontario
 
+"What the MAI adds up of a cut: the merchantable volume, in ON the total (evtstv.f:360-418)."
+mai_removed(s::StandState, r) = s.variant isa Ontario ? r.rem_cuft : r.rem_mcuft
+"The merchantable volume of the tree lists and SPMCDBH: MCFV; WK1 in BC and ON (metric/vbase/prtrls.f:387, metric/dbsqlite/dbstrls.f:346, metric/base/evldx.f:435)."
+list_merch(s::StandState) = _metric_variant(s.variant) ? s.trees.wk1 : s.trees.merch_cuft_vol
+
 # ── FVS_Summary2 (DBSSUMRY2: vdbsqlite/dbssumry.f:227-540; metric/vdbsqlite/dbssumry.f:297-670) ─────────────────────────
 # grincr.f:243-296, before CUTS: BTSDIX (SDICAL), SDIBC/SDIBC2 (SDICLS), OLDTPA=TPROB, OLDBA=BA, ORMSQD=RMSQD, ODR016=DR016;
-# EVTSTV's TSTV1(4/5/20/6) = OCVCUR/OMCCUR/OSCCUR/OBFCUR(7)/GROSPC of this row (the metric vols.f never load MCFV/SCFV).
+# EVTSTV's TSTV1(4/5/20/6) = OCVCUR/OMCCUR/OSCCUR/OBFCUR(7)/GROSPC of this row.
 function summary2_before(s::StandState, oldtpa::Float32)
-    g = s.plot.gross_space; sf = s.control.ev_sumf; met = _metric_variant(s.variant)
+    g = s.plot.gross_space; sf = s.control.ev_sumf
     v(k) = haskey(sf, k) ? sf[k] / g : 0f0
     x = s.control.ev_x.api_dense                                               # the API has changed the trees since DENSE, SDICAL and SDICLS (grincr.f:243-246)
     sdi = x === nothing ? (sdical_xmax(s), stand_sdi_reineke(s), stand_sdi_zeide(s)) : (s.control.ev_x.api::ApiCommon).sdi
     (tpa = oldtpa, ba = x === nothing ? stand_ba(s) : x.ba::Float32, rmsqd = x === nothing ? stand_qmd(s) : x.rmsqd::Float32, dr016 = _ev_dr016(s, oldtpa),
      sdi = sdi[2], sdi2 = sdi[3], sdimax = sdi[1],
-     tcuft = v(:cuft_vol), mcuft = met ? 0f0 : v(:merch_cuft_vol), scuft = met ? 0f0 : v(:saw_cuft_vol),
-     bdft = (s.variant isa BritishColumbia && !haskey(sf, :bdft_vol)) ? 0f0 : v(:bdft_vol))
+     tcuft = v(:cuft_vol), mcuft = v(:merch_cuft_vol), scuft = v(:saw_cuft_vol), bdft = v(:bdft_vol))
 end
 
 # grincr.f:318-333, after CUTS: DENSE again only when ONTREM(7) > 0 (else ATTPA… are the before-thin DENSE's), SDICAL/SDICLS
 # always; the CUTS PCTILE removals ONTREM/OCVREM/OMCREM/OSCREM/OBFREM(7) (raw, `rem`) and over GROSPC (`r…`).
 function summary2_after(s::StandState, rem, b)
-    g = s.plot.gross_space; sf = s.control.ev_sumf; met = _metric_variant(s.variant)
+    g = s.plot.gross_space; sf = s.control.ev_sumf
     cut = rem.tpa > 0f0
     if cut
         dn = _ev_dense(s)
@@ -1140,8 +1132,7 @@ function summary2_after(s::StandState, rem, b)
     else
         tpa = b.tpa; ba = b.ba; ccf = stand_ccf(s); avh = stand_top_height(s); rmsqd = b.rmsqd; dr016 = b.dr016
     end
-    rv = cut ? Float32[get(sf, :rem_tpa, 0f0), get(sf, :rem_cuft, 0f0), met ? 0f0 : get(sf, :rem_mcuft, 0f0),
-                       met ? 0f0 : get(sf, :rem_scuft, 0f0), get(sf, :rem_bdft, 0f0)] : zeros(Float32, 5)
+    rv = cut ? Float32[get(sf, :rem_tpa, 0f0), get(sf, :rem_cuft, 0f0), get(sf, :rem_mcuft, 0f0), get(sf, :rem_scuft, 0f0), get(sf, :rem_bdft, 0f0)] : zeros(Float32, 5)
     (tpa = tpa, ba = ba, ccf = ccf, avh = avh, rmsqd = rmsqd, dr016 = dr016,
      sdi = stand_sdi_reineke(s), sdi2 = stand_sdi_zeide(s), sdimax = sdical_xmax(s),
      rem = rv, rtpa = rv[1] / g, rtcuft = rv[2] / g, rmcuft = rv[3] / g, rscuft = rv[4] / g, rbdft = rv[5] / g)
@@ -1333,32 +1324,17 @@ function summary_row(s::StandState; period::Int = 0, total_removed_merch::Real =
     if s.control.fia_nvb
         for f in FIAVBC_BIO_FIELDS; vtot(f); end
     end
-    # BC (metric): vols.f computes merch into WK1 but NEVER loads the MCFV summary array (imperial vols.f
-    # does: MCFV=MCF), so live's OMCCUR(7)=PCTILE(MCFV)=0 ⇒ the .sum merch column (IOSUM 5) AND the
-    # merch-based MAI (BCYMAI) are structurally 0 every cycle. Mirror that: zero the summary merch (the
-    # per-tree merch_cuft_vol stays intact for other consumers). Board is 0 too ("not computed in this variant").
-    met && (mcuft = 0)
-    # MAI (BCYMAI, disply.f:383): (merch cuft + cumulative removed merch) / age.
-    # `total_removed_merch` carries cross-cycle removals (0 at the inventory).
-    # Computed in Float32 to match FVS REAL*4 (the %.1f rounding differs from Float64).
-    # Metric final row (disply.f:516-523): the EASTERN metric variant ON loads BCYMAI from IOSUM(4) (total
-    # cubic), BC from IOSUM(5) (merch, structurally 0); the per-cycle rows (evtstv.f:360-418 CASE DEFAULT)
-    # use IOSUM(5) for both. BCYMAI = (IOSUM+TOTREM)/AGE in REAL, left imperial here.
-    mvol = (met && final_row && s.variant isa Ontario) ? vtot(:cuft_vol) : mcuft
+    # MAI (BCYMAI, evtstv.f:360-418, disply.f:383): (merchantable volume + what was removed so far) / age in REAL*4; in ON the total volume
+    # (GTV, as the heading says; docs/patches/evtstv_on_mai.patch). `total_removed_merch` is 0 at the inventory.
+    cuft = vtot(:cuft_vol); mvol = s.variant isa Ontario ? cuft : mcuft
     # `mai_zero`: MAIFLG and NEWSTD of evtstv.f:356-400, also after a RESETAGE to 0 (none of them is set when the reset falls in the last cycle).
     # Only the first and the last row test AGE > 0 (`mai_zero`); evtstv.f:418 divides by a negative AGE too (after a clearcut).
     mai = mai_zero ? 0f0 :
-          (age != 0 ? (met ? (Float32(mvol) + Float32(total_removed_merch)) / Float32(age) :
-                            Float32(mcuft + total_removed_merch) / Float32(age)) : 0f0)
+          (age != 0 ? Float32(mvol + total_removed_merch) / Float32(age) : 0f0)
     SummaryRow(
         year = yr, age = age, tpa = tpa,
         ba = ba, sdi = sdi, ccf = ccf, topht = toph, qmd = qmd,
-        cuft = vtot(:cuft_vol), mcuft = mcuft,
-        # ON metric .sum reports NMV (Mowraski net merch, IOSUM 6) in the board column via
-        # bdft_vol; BC leaves board 0 ("not computed in this variant"). Both keep merch (IOSUM 5)
-        # 0 at inventory (metric vols.f never loads the MCFV summary array — the shared `met` quirk).
-        scuft = met ? 0 : vtot(:saw_cuft_vol),
-        bdft = (s.variant isa Ontario) ? vtot(:bdft_vol) : (met ? 0 : vtot(:bdft_vol)),
+        cuft = cuft, mcuft = mcuft, scuft = vtot(:saw_cuft_vol), bdft = vtot(:bdft_vol),      # ON: NMV in the board column; BC computes none
         at_ba = ba, at_sdi = sdi, at_ccf = ccf, at_topht = toph, at_qmd = qmd,
         period = period, mai = mai,
         accretion = trunc(Int, accretion + 0.5), mortality = trunc(Int, mortality + 0.5),

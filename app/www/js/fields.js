@@ -9,7 +9,8 @@ export function form(fields, values, onchange, ctx = {}) {
   const get = f => values[f.name] !== undefined ? values[f.name] : defaultOf(f, m); const shown = f => !f.when || f.when.is.includes(String(get(fields.find(g => g.name === f.when.field)))) && shown(fields.find(g => g.name === f.when.field));
   const set = (f, v) => { const d = defaultOf(f, m); if (JSON.stringify(v) === JSON.stringify(d) && !m) delete values[f.name]; else values[f.name] = v; update(); onchange?.(f.name); };
   const update = () => { let n = 0; for (const [f, row] of rows) { row.hidden = !shown(f); if (f.more && !row.hidden) n++; } extra.hidden = !n; };
-  for (const f of fields) { if (f.type === "hidden") continue; const row = field(f, get(f), v => set(f, v), ctx, m); rows.push([f, row]); (f.more ? extra : box).append(row); }
+  const v = ctx.variant ?? S.plan?.variant;
+  for (const f of fields) { if (f.type === "hidden" || f.not?.includes(v) || f.only && !f.only.includes(v)) continue; const row = field(f, get(f), v => set(f, v), ctx, m); rows.push([f, row]); (f.more ? extra : box).append(row); }
   if (rows.some(([f]) => f.more)) { extra.prepend(h("summary", {}, "More settings")); extra.open = fields.some(f => f.more && values[f.name] !== undefined && JSON.stringify(values[f.name]) !== JSON.stringify(f.default)); box.append(extra); } update(); return box;
 }
 export function field(f, value, set, ctx = {}, m = isMetric(ctx.variant)) {

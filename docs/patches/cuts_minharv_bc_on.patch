@@ -1,0 +1,19 @@
+--- a/vbase/cuts.f
++++ b/vbase/cuts.f
+@@ -405,6 +405,16 @@
+       CALL OPGET (NTODO,5,KDT,IACTK,NP,PRMS)
+       IF (IACTK.LT.0) GO TO 40
+       CALL OPDONE(NTODO,IY(ICYC))
++C----------
++C  THE MINHARV CARD OF BC AND ON HAS FOUR FIELDS IN THIS ORDER.
++C----------
++      IF(VARACD.EQ.'BC' .OR. VARACD.EQ.'ON') THEN
++        CFMIN  = PRMS(1)
++        BFMIN  = PRMS(2)
++        BAMIN  = PRMS(3)
++        TCFMIN = PRMS(4)
++        GO TO 40
++      ENDIF
+       BAMIN  = PRMS(1)
+       TCFMIN = PRMS(2)
+       CFMIN  = PRMS(3)

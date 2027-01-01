@@ -3,10 +3,10 @@ S|1995|10|NO |30.0|0.0|24.323471069335938|0.0|-24.323471069335938|missing|0.0|mi
 S|2000|15|NO |45.0|36.187644958496094|32.6959342956543|21.158178329467773|-11.537755966186523|-2.7018541004508734e-5|0.6471195220947266|1.9971966743469238|missing|missing|missing|23|235|5.0|missing
 S|2005|20|NO |60.0|36.187644958496094|39.2559814453125|21.158178329467773|-18.097803115844727|-2.7018541004508734e-5|0.538979709148407|1.8047213554382324|missing|missing|missing|0|0|5.0|missing
 S|2010|25|NO |75.0|36.187644958496094|44.39595031738281|21.158178329467773|-23.23777198791504|-2.7018541004508734e-5|0.4765790104866028|1.932966709136963|missing|missing|missing|0|0|5.0|missing
-S|2015|30|NO |90.0|239.30108642578125|48.42325210571289|78.28204345703125|29.85879135131836|9.56507682800293|1.6166208982467651|6.6947102546691895|missing|missing|missing|172|2043|5.0|missing
-S|2020|35|NO |105.0|239.30108642578125|51.5787467956543|78.28204345703125|26.703296661376953|9.312573432922363|1.517719030380249|6.259119510650635|missing|missing|missing|0|0|5.0|missing
-S|2025|40|NO |120.0|3930.5087890625|54.05116653442383|715.5977783203125|661.546630859375|17.555213928222656|13.239266395568848|12.004602432250977|missing|missing|missing|2246|9280|5.0|missing
-S|2030|45|NO |135.0|3930.5087890625|55.988372802734375|715.5977783203125|659.609375|17.55271339416504|12.781185150146484|11.116802215576172|missing|missing|missing|0|0|5.0|missing
+S|2015|30|NO |90.0|256.9830322265625|48.42325210571289|83.25492858886719|34.8316764831543|10.032585144042969|1.7193171977996826|6.9139838218688965|missing|missing|missing|206|2043|5.0|missing
+S|2020|35|NO |105.0|256.9830322265625|51.5787467956543|83.25492858886719|31.67618179321289|9.805081367492676|1.6141324043273926|6.446254253387451|missing|missing|missing|0|0|5.0|missing
+S|2025|40|NO |120.0|3517.97216796875|54.05116653442383|646.2901000976562|592.2389526367188|17.265207290649414|11.957005500793457|11.719715118408203|missing|missing|missing|1797|9280|5.0|missing
+S|2030|45|NO |135.0|3517.97216796875|55.988372802734375|646.2901000976562|590.3017578125|17.257707595825195|11.543291091918945|10.865545272827148|missing|missing|missing|0|0|5.0|missing
 H|2000|SM|ACSA3|318|4.0|8.0|missing|missing|missing|missing|missing|missing|missing|9|0|0
 H|2000|SM|ACSA3|318|8.0|12.0|missing|missing|missing|missing|missing|missing|missing|51|3|3
 H|2000|SM|ACSA3|318|12.0|16.0|missing|missing|missing|missing|missing|missing|missing|6|1|1
@@ -30,43 +30,43 @@ H|2000|SK|QUFA|812|4.0|8.0|missing|missing|missing|missing|missing|1|0|40|2|0
 H|2000|SK|QUFA|812|8.0|12.0|missing|missing|missing|missing|missing|2|1|40|2|1
 H|2015|SM|ACSA3|318|4.0|8.0|missing|missing|missing|missing|missing|missing|missing|44|1|1
 H|2015|SM|ACSA3|318|8.0|12.0|missing|missing|missing|missing|missing|missing|missing|478|29|29
-H|2015|SM|ACSA3|318|4.0|8.0|missing|missing|missing|missing|missing|1|0|478|29|0
-H|2015|SM|ACSA3|318|8.0|12.0|missing|missing|missing|missing|missing|2|1|478|29|1
-H|2015|HI|CARYA|400|4.0|8.0|missing|missing|missing|missing|missing|2|1|58|1|1
-H|2015|HI|CARYA|400|8.0|12.0|missing|missing|missing|missing|missing|2|1|291|17|17
-H|2015|HI|CARYA|400|4.0|8.0|missing|missing|missing|missing|missing|9|2|291|17|2
-H|2015|HI|CARYA|400|8.0|12.0|missing|missing|missing|missing|missing|29|17|291|17|17
-H|2015|AB|FAGR|531|8.0|12.0|missing|missing|missing|missing|missing|29|17|1052|63|63
-H|2015|AB|FAGR|531|4.0|8.0|missing|missing|missing|missing|missing|32|6|1052|63|6
-H|2015|AB|FAGR|531|8.0|12.0|missing|missing|missing|missing|missing|93|56|1052|63|56
-H|2015|SK|QUFA|812|4.0|8.0|missing|missing|missing|missing|missing|93|56|39|1|1
-H|2015|SK|QUFA|812|8.0|12.0|missing|missing|missing|missing|missing|93|56|81|5|5
-H|2015|SK|QUFA|812|4.0|8.0|missing|missing|missing|missing|missing|2|0|81|5|0
-H|2015|SK|QUFA|812|8.0|12.0|missing|missing|missing|missing|missing|5|3|81|5|3
+H|2015|SM|ACSA3|318|4.0|8.0|missing|missing|missing|missing|missing|21|4|478|29|4
+H|2015|SM|ACSA3|318|8.0|12.0|missing|missing|missing|missing|missing|67|40|478|29|40
+H|2015|HI|CARYA|400|4.0|8.0|missing|missing|missing|missing|missing|67|40|58|1|1
+H|2015|HI|CARYA|400|8.0|12.0|missing|missing|missing|missing|missing|67|40|291|17|17
+H|2015|HI|CARYA|400|4.0|8.0|missing|missing|missing|missing|missing|6|1|291|17|1
+H|2015|HI|CARYA|400|8.0|12.0|missing|missing|missing|missing|missing|19|11|291|17|11
+H|2015|AB|FAGR|531|8.0|12.0|missing|missing|missing|missing|missing|19|11|1052|63|63
+H|2015|AB|FAGR|531|4.0|8.0|missing|missing|missing|missing|missing|22|4|1052|63|4
+H|2015|AB|FAGR|531|8.0|12.0|missing|missing|missing|missing|missing|68|41|1052|63|41
+H|2015|SK|QUFA|812|4.0|8.0|missing|missing|missing|missing|missing|68|41|39|1|1
+H|2015|SK|QUFA|812|8.0|12.0|missing|missing|missing|missing|missing|68|41|81|5|5
+H|2015|SK|QUFA|812|4.0|8.0|missing|missing|missing|missing|missing|1|0|81|5|0
+H|2015|SK|QUFA|812|8.0|12.0|missing|missing|missing|missing|missing|3|2|81|5|2
 H|2025|SM|ACSA3|318|4.0|8.0|missing|missing|missing|missing|missing|missing|missing|81|2|2
 H|2025|SM|ACSA3|318|8.0|12.0|missing|missing|missing|missing|missing|missing|missing|775|47|47
 H|2025|SM|ACSA3|318|12.0|16.0|missing|missing|missing|missing|missing|missing|missing|1515|227|227
 H|2025|SM|ACSA3|318|16.0|22.0|missing|missing|missing|missing|missing|missing|missing|46|14|14
-H|2025|SM|ACSA3|318|4.0|8.0|missing|missing|missing|missing|missing|64|13|46|14|13
-H|2025|SM|ACSA3|318|8.0|12.0|missing|missing|missing|missing|missing|206|124|46|14|124
-H|2025|SM|ACSA3|318|12.0|16.0|missing|missing|missing|missing|missing|297|446|46|14|446
-H|2025|SM|ACSA3|318|16.0|22.0|missing|missing|missing|missing|missing|4|12|46|14|12
-H|2025|HI|CARYA|400|4.0|8.0|missing|missing|missing|missing|missing|4|12|11|0|0
-H|2025|HI|CARYA|400|8.0|12.0|missing|missing|missing|missing|missing|4|12|190|11|11
-H|2025|HI|CARYA|400|12.0|16.0|missing|missing|missing|missing|missing|4|12|252|38|38
-H|2025|HI|CARYA|400|4.0|8.0|missing|missing|missing|missing|missing|13|3|252|38|3
-H|2025|HI|CARYA|400|8.0|12.0|missing|missing|missing|missing|missing|47|28|252|38|28
-H|2025|HI|CARYA|400|12.0|16.0|missing|missing|missing|missing|missing|51|77|252|38|77
-H|2025|AB|FAGR|531|8.0|12.0|missing|missing|missing|missing|missing|51|77|914|55|55
-H|2025|AB|FAGR|531|12.0|16.0|missing|missing|missing|missing|missing|51|77|3316|497|497
-H|2025|AB|FAGR|531|16.0|22.0|missing|missing|missing|missing|missing|51|77|276|83|83
-H|2025|AB|FAGR|531|4.0|8.0|missing|missing|missing|missing|missing|116|23|276|83|23
-H|2025|AB|FAGR|531|8.0|12.0|missing|missing|missing|missing|missing|230|138|276|83|138
-H|2025|AB|FAGR|531|12.0|16.0|missing|missing|missing|missing|missing|647|970|276|83|970
-H|2025|AB|FAGR|531|16.0|22.0|missing|missing|missing|missing|missing|46|139|276|83|139
-H|2025|SK|QUFA|812|4.0|8.0|missing|missing|missing|missing|missing|46|139|52|1|1
-H|2025|SK|QUFA|812|8.0|12.0|missing|missing|missing|missing|missing|46|139|526|32|32
-H|2025|SK|QUFA|812|12.0|16.0|missing|missing|missing|missing|missing|46|139|1326|199|199
-H|2025|SK|QUFA|812|4.0|8.0|missing|missing|missing|missing|missing|47|9|1326|199|9
-H|2025|SK|QUFA|812|8.0|12.0|missing|missing|missing|missing|missing|237|142|1326|199|142
-H|2025|SK|QUFA|812|12.0|16.0|missing|missing|missing|missing|missing|242|363|1326|199|363
+H|2025|SM|ACSA3|318|4.0|8.0|missing|missing|missing|missing|missing|51|10|46|14|10
+H|2025|SM|ACSA3|318|8.0|12.0|missing|missing|missing|missing|missing|162|97|46|14|97
+H|2025|SM|ACSA3|318|12.0|16.0|missing|missing|missing|missing|missing|244|366|46|14|366
+H|2025|SM|ACSA3|318|16.0|22.0|missing|missing|missing|missing|missing|6|19|46|14|19
+H|2025|HI|CARYA|400|4.0|8.0|missing|missing|missing|missing|missing|6|19|11|0|0
+H|2025|HI|CARYA|400|8.0|12.0|missing|missing|missing|missing|missing|6|19|190|11|11
+H|2025|HI|CARYA|400|12.0|16.0|missing|missing|missing|missing|missing|6|19|252|38|38
+H|2025|HI|CARYA|400|4.0|8.0|missing|missing|missing|missing|missing|10|2|252|38|2
+H|2025|HI|CARYA|400|8.0|12.0|missing|missing|missing|missing|missing|37|22|252|38|22
+H|2025|HI|CARYA|400|12.0|16.0|missing|missing|missing|missing|missing|41|61|252|38|61
+H|2025|AB|FAGR|531|8.0|12.0|missing|missing|missing|missing|missing|41|61|914|55|55
+H|2025|AB|FAGR|531|12.0|16.0|missing|missing|missing|missing|missing|41|61|3316|497|497
+H|2025|AB|FAGR|531|16.0|22.0|missing|missing|missing|missing|missing|41|61|276|83|83
+H|2025|AB|FAGR|531|4.0|8.0|missing|missing|missing|missing|missing|91|18|276|83|18
+H|2025|AB|FAGR|531|8.0|12.0|missing|missing|missing|missing|missing|195|117|276|83|117
+H|2025|AB|FAGR|531|12.0|16.0|missing|missing|missing|missing|missing|538|806|276|83|806
+H|2025|AB|FAGR|531|16.0|22.0|missing|missing|missing|missing|missing|39|118|276|83|118
+H|2025|SK|QUFA|812|4.0|8.0|missing|missing|missing|missing|missing|39|118|52|1|1
+H|2025|SK|QUFA|812|8.0|12.0|missing|missing|missing|missing|missing|39|118|526|32|32
+H|2025|SK|QUFA|812|12.0|16.0|missing|missing|missing|missing|missing|39|118|1326|199|199
+H|2025|SK|QUFA|812|4.0|8.0|missing|missing|missing|missing|missing|32|6|1326|199|6
+H|2025|SK|QUFA|812|8.0|12.0|missing|missing|missing|missing|missing|128|77|1326|199|77
+H|2025|SK|QUFA|812|12.0|16.0|missing|missing|missing|missing|missing|223|335|1326|199|335

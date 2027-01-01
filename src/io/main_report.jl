@@ -146,7 +146,6 @@ function mr_ontcur!(s, ind, prob = s.trees.tpa)
 end
 
 # VOLS' species sums of the current volumes (vols.f, record order): total and merchantable cubic, sawlog cubic, board feet.
-# BC/ON: MCFV and SCFV are never loaded; their merchantable sum is Σ WK1·P (canada/{bc,on}/vols.f).
 function mr_vols_comp!(s)
     m = _mrep(s); m === nothing && return
     t = s.trees; n = t.n; ord = s.control.lorgvols ? (1:0) : (1:n)          # DO 200 I=ILOW,IHI; organon/vols.f:277: ORGVOLS trees skip the species sums
@@ -176,9 +175,8 @@ function mr_cut_comp!(s, wk3::AbstractVector{Float32}, prem2::AbstractVector{Flo
     m.comp[:tt] = _comp(s, _spsum(i -> wk3[i], s, cut), n)
     m.comp[:tv] = _comp(s, _spsum(i -> wk3[i] * t.cuft_vol[i], s, cut), n)
     m.comp[:br] = _comp(s, _spsum(i -> prem2[i] * t.bdft_vol[i], s, cut), n)
-    met = _metric_variant(s.variant)                                      # MCFV and SCFV stay 0 in the metric builds
-    m.comp[:mr] = _comp(s, _spsum(i -> met ? 0f0 : prem2[i] * t.merch_cuft_vol[i], s, cut), n)
-    m.comp[:sr] = _comp(s, _spsum(i -> met ? 0f0 : prem2[i] * t.saw_cuft_vol[i], s, cut), n)
+    m.comp[:mr] = _comp(s, _spsum(i -> prem2[i] * t.merch_cuft_vol[i], s, cut), n)
+    m.comp[:sr] = _comp(s, _spsum(i -> prem2[i] * t.saw_cuft_vol[i], s, cut), n)
     m.comp[:rt_sum] = _NO_COMP
     m.samp = _spsum(i -> t.tpa[i], s, ord)                                # SPCRES, used after TREDEL (cuts.f:1848)
     return
@@ -206,12 +204,12 @@ end
 # The current volume distributions (fvs.f:244-251, gradd.f:316-323: OCVCUR, OBFCUR, OMCCUR, OSCCUR), then EXTREE.
 function mr_volcur!(s, ind)
     m = _mrep(s); m === nothing && return
-    t = s.trees; n = t.n; met = _metric_variant(s.variant)
+    t = s.trees; n = t.n
     v(f) = Float32[f[i] * t.tpa[i] for i in 1:n]
     _dist!(s, 4, n, ind, v(t.cuft_vol), t.dbh)
     _dist!(s, 6, n, ind, v(t.bdft_vol), t.dbh)
-    _dist!(s, 5, n, ind, met ? zeros(Float32, n) : v(t.merch_cuft_vol), t.dbh)
-    _dist!(s, 12, n, ind, met ? zeros(Float32, n) : v(t.saw_cuft_vol), t.dbh)
+    _dist!(s, 5, n, ind, v(t.merch_cuft_vol), t.dbh)
+    _dist!(s, 12, n, ind, v(t.saw_cuft_vol), t.dbh)
     return
 end
 
@@ -593,20 +591,6 @@ function _oplist_key(v::AbstractVariant, code::Int)
     return d !== nothing && uppercase(variant_code(v)) in d[2] ? (k[1], d[1]) : k
 end
 
-"""
-    parms_to_us!(vals, code or keyword)
-
-metric/base/opfind.f:102-128 and oprdat.f:60: the values of PARMS( ) and of an `.es2` file are metric in BC and ON; they are multiplied
-by 1/X of MCNVRT, the factors with which OPLIST prints the activity. MCDEFECT (215) has the factors of the THINQFA case there
-(metric/base/mcnvrt.f:104); its seventh value is that of the list. SIMFIRE's temperature gets the factor 0.554 without the 32 degrees.
-"""
-function parms_to_us!(vals::Vector{Float32}, code::Integer)
-    x = get(_OPLIST_METRIC_X, code == 215 && length(vals) >= 7 && vals[7] > 1f0 ? -215 : Int(code), nothing); x === nothing && return vals
-    for j in 1:min(length(x), length(vals)); vals[j] *= 1f0 / x[j]; end
-    return vals
-end
-parms_to_us!(vals::Vector{Float32}, kw::AbstractString) = parms_to_us!(vals, _parms_code(kw))
-
 function mr_oplist!(s, lfirst::Bool, iy = _op_iy(s), ncyc::Int = _op_ncyc(s))
     m = _mrep(s); m === nothing && return
     o = m.op; io = m.out; met = _metric_variant(s.variant); b = met ? " " : ""
@@ -651,10 +635,7 @@ function mr_oplist!(s, lfirst::Bool, iy = _op_iy(s), ncyc::Int = _op_ncyc(s))
                 ext = "CMPU"; kw = rpad(get(get(m.e, :ctstv5, Dict{Int,String}()), k, ""), 8); j2 = j1
             end
             p = j1 > 0 ? o.parms[j1:j2] : Float32[]
-            if met && !isempty(p)
-                x = get(_OPLIST_METRIC_X, code == 215 && o.parms[7] > 1f0 ? -215 : code, nothing)       # MCNVRT reads PARMS(7) of the store
-                x === nothing || (p = Float32[p[j] * (j <= length(x) ? x[j] : 1f0) for j in eachindex(p)])
-            end
+            met && for (j, u) in activity_units(code, p); j <= length(p) && (p[j] *= u.list); end
             if lfirst
                 ffmt(io, "(T16,A4,T25,A8,I6,((T41,8F11.4)))", ext, kw, idt, p...)
             else

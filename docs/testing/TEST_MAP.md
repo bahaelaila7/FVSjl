@@ -93,6 +93,7 @@ What the last column says:
 | THINAUTO in NE with paper birch; pruned crowns in the fuels | engine/cuts.jl `_autstk_ne`, `_fmprun!` | test_repairs1230.jl: auto_ne, prune_ie | repaired reference; stock FVS differs |
 | Diameter growth: bark factor (ON), limit of the stand diameter (CS, LS), weight of the model (PN, WC, OP); height growth of infected trees (BC) | variants/*/diameter_growth.jl; inlandempire/mistoe_coefficients.jl | test_repairs1230.jl: bark_on, qmd_\*, atten_\*, mist_bc | repaired reference; stock FVS differs |
 | Crowns: limber pine (IE, CI), dead trees (TT), tripled copies (BM, SO) | variants/*/crown.jl, regent.jl, small_tree_growth.jl | test_repairs1230.jl: lm_site_*, tt_dead, copy_crown_* | repaired reference; stock FVS differs |
+| Units of the keyword cards, of PARMS( ), of the list of activities and of cards from restart files (BC, ON) | engine/metric_cards.jl | test_metric_cards.jl (unit: factors and names; integration: each card against its sibling, PARMS( ), restart) | repaired reference; stock FVS differs |
 | Best trees of the last point; other conifers in Kamloops (BC); diameter classes of the mistletoe report (BC) | engine/establishment.jl, britishcolumbia/v2_sei.jl, engine/mistletoe_report.jl | test_repairs1230.jl: best_trees, bc_oc, classes_bc | repaired reference; stock FVS differs |
 | CRNMULT also acts on later stands | engine/keyword_dispatch.jl `crn_left`, `crn_state` | test_act_dates.jl: \*_zero_crn; test_crnmult_oracle.jl; test_ppe_landscape_runs.jl: t4, t5 | compares with live; 2014 program |
 | TIMEINT for all cycles clears single cycle lengths | engine/keyword_dispatch.jl `kw_timeint!` | test_kwmethods.jl: ie_timeall; unit/test_report_echo_base.jl | compares with live; fails when the line is broken |
@@ -304,7 +305,7 @@ Names, order and types of the columns of every table: `test_table_columns.jl` (c
 | FVS_Carbon_Metric | tiered suite, BC, ON; test_cfim.jl; test_fires.jl |
 | FVS_Cases | test_dbsql.jl; test_exitstatus.jl |
 | FVS_Climate | tiered suite, 17 variants; test_kwfields.jl |
-| FVS_Climate_Metric | live leaves it empty: see the end |
+| FVS_Climate_Metric | tiered suite, BC; test_metric_cards.jl (repaired build: live leaves it empty) |
 | FVS_Compute | test_fiavbc.jl; test_em_functions.jl; test_kwmethods.jl; test_dbssql.jl |
 | FVS_Consumption | test_fires.jl; test_kwmethods.jl; test_kwfin_parms.jl; test_setsite_cuts.jl |
 | FVS_Consumption_Metric | test_cfim.jl; test_fires.jl |
@@ -366,7 +367,7 @@ Names, order and types of the columns of every table: `test_table_columns.jl` (c
 | FVS_Summary2 | test_plotdata.jl; test_fiavbc.jl; test_regdb.jl; test_tt_pp_height.jl |
 | FVS_Summary2_East_Metric | test_plotdata.jl; test_regdb.jl |
 | FVS_Summary2_Metric | test_plotdata.jl; test_regdb.jl |
-| FVS_Summary_East_Metric | live leaves it empty: see the end |
+| FVS_Summary_East_Metric | tiered suite, ON; test_metric_cards.jl (repaired build: live leaves it empty) |
 | FVS_Summary_Metric | tiered suite, BC; test_cfim.jl; test_fm140.jl; test_kwmethods.jl; test_dbsql.jl |
 | FVS_TreeList | tiered suite, 22 variants; test_legacyvol.jl; test_sizecap.jl; test_plotdata.jl; test_rdin_keywords.jl |
 | FVS_TreeList_East_Metric | tiered suite, ON; test_cfim.jl; test_setsite_cuts.jl; test_sizecap.jl; test_plotdata.jl |
@@ -378,7 +379,6 @@ Names, order and types of the columns of every table: `test_table_columns.jl` (c
 | Item | Why | What is checked instead |
 |---|---|---|
 | `FVSJL_DB_NOSYNC=1` | changes no output, only how the file is written to disk | nothing of its own; the test runs for this map all had it on |
-| FVS_Summary_East_Metric, FVS_Climate_Metric | live creates the tables, but its INSERT does not fit them, so they stay empty | name and columns; that they are empty |
 | FVS_RD_Beetle_Metric | live never writes it (rd/rdbout.f calls DBSRD3 only for US units) | that it is absent |
 | FVS_BM_Main, FVS_BM_Tree, FVS_BM_Vol, FVS_BM_BKP | no program that writes them as SQLite tables exists | the numbers against the text files of the 2014 program, the column names against the CREATE statements in the source |
 | CHEAPO and CALBSTAT on unit 2, 8 or 15 | stock FVS writes over its own input there | the same text as on a free unit |

@@ -143,7 +143,6 @@ function _r_state!(K::KeyRun, c::FvsCommon, code::Int)
     for (g, w) in (:pct_sdimax_mort_lo => 55f0, :pct_sdimax_mort_hi => 85f0)              # in percent before the first SDICAL; 0 = GRINIT's
         y = getfield(s.plot, g); y > 1f0 && setfield!(s.plot, g, y == w ? 0f0 : y / 100f0)
     end
-    met && _rst_load!(t, :merch_cuft_vol, c[:WK1])
     _r_equations!(c, s)
     # DGCONS has run again with SITEAR as CRATET left it, which CRATET's conversion to an age of 50 years has changed once more
     code != 7 && s.variant isa Union{BlueMountains,EasternMontana,Teton,Utah} && (_rst_load!(s.calib, :dg_ccf, c[:DGCCF]); _rst_load!(s.calib, :dg_dsq, c[:DGDSQ]))
@@ -319,7 +318,7 @@ function _r_mai(s::StandState, r::SummaryRow, h, c::Int, per::Int)
     else
         z = age - cycle_period_at(s.control, c - 1); age < agelst && (totrem = 0f0)
         if z == 0 || (maiflg && !newstd); zero = true; newstd || (maiflg = true)
-        elseif age > agelst; q = s.control.ev_prev_row; totrem += q === nothing ? 0f0 : Float32(q.rem_mcuft); end
+        elseif age > agelst; q = s.control.ev_prev_row; totrem += q === nothing ? 0f0 : Float32(mai_removed(s, q)); end
     end
     mai = summary_row(s; period = per, total_removed_merch = totrem, cycle0 = c == 0, mai_zero = zero).mai
     if c > 0
@@ -379,7 +378,7 @@ function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
     if rem !== nothing && rem.tpa > 0f0
         (q, _, b, h, f) = m.after
         r.tpa = di(tpa / g); r.rem_tpa = di(rem.tpa / g); r.rem_cuft = di(rem.cuft / g); r.rem_bdft = di(rem.bdft / g)
-        met || (r.rem_mcuft = di(rem.mcuft / g); r.rem_scuft = di(rem.scuft / g))
+        r.rem_mcuft = di(rem.mcuft / g); r.rem_scuft = di(rem.scuft / g)
         r.at_qmd = q; r.at_ba = di(b / g); r.at_topht = di(h); r.at_ccf = di(f / g); r.at_sdi = di((s.control.zeide_sdi ? val(c, :SDIAC2) : val(c, :SDIAC)) / g)
     end
     run.maiflg = val(c, :MAIFLG) != 0; run.newstd = val(c, :NEWSTD) != 0; run.agelst = trunc(Int, val(c, :AGELST)); run.totrem = val(c, :TOTREM)
@@ -404,7 +403,7 @@ function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
                    sdi2 = val(c, :SDIAC2), sdimax = val(c, :ATSDIX), rem = w, rtpa = w[1] / g, rtcuft = w[2] / g, rmcuft = w[3] / g, rscuft = w[4] / g, rbdft = w[5] / g)
     end
     run.snaginit_pending &= ic == 1 && code < 5                       # FMSNAG has added the snags of SNAGINIT in the first cycle
-    run.held = (; h..., run.s2pend, cc_prev = clear, prev_increment = rem === nothing ? 0f0 : Float32(r.rem_mcuft), run.s2b,
+    run.held = (; h..., run.s2pend, cc_prev = clear, prev_increment = rem === nothing ? 0f0 : Float32(mai_removed(s, r)), run.s2b,
                 run.s2a, run.snaginit_pending)
     if code >= 5
         t = s.trees; n = Int(t.n); lt = val(c, :LTRIP) != 0 && n % 3 == 0; nl = lt ? n ÷ 3 : n

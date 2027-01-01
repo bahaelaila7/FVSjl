@@ -23,7 +23,7 @@ ECHOSUM
 DBH class from the largest down and every species in it, total cubic, merchantable cubic and board foot volume, trees and basal area
 per acre, first of the stand (`1`) and, when trees are cut, of the trees cut (`2`). These are followed after the run by the PLANT, MECHPREP, BURNPREP,
 PRUNE, CHEMICAL, NPV2 and NPV3 activities that were carried out, and a label with stand, management id and variant. The numbers are
-in inches, cubic feet and acres in every variant, also in BC and ON, where the merchantable volume is 0, as in FVS. FVSjl writes the file only
+in inches, cubic feet and acres in every variant, also in BC and ON. FVSjl writes the file only
 with the main text report (`run_keyfile(...; output = :mainout)`).
 
 **Parameters:**

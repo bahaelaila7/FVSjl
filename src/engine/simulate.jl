@@ -1624,6 +1624,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     crown_sdi = isnan(api_sdiac) ? stand_sdi_reineke(s) : api_sdiac   # SDIAC (grincr.f:333), CROWN's RELSDI: saved with them, before COMCUP's deletions / COMPRESS
     s.density.sdiac = crown_sdi; s.density.atsdix = sdical_xmax(s); s.density.tprobac = s.density.tprob; s.density.sdi_cycle = s.control.cycle
     save_prev!(s.trees)                                     # grincr.f:384-390
+    s.variant isa BritishColumbia && copyto!(s.trees.prev_merch, 1, s.trees.wk1, 1, s.trees.n)          # canada/bc/grincr.f:381 PMRCFV = WK1
     # comcup.f:103-140 (identical in every variant build, called from the shared grincr.f:391): when COMCUP deletes
     # records (NDEL>0) it re-runs SPESRT … DENSE, so the growth DGF reads fresh density for the moved records (TREMOV
     # does not carry PTBALT/PCT). AK FIA 644916319126144 cycle 4 — 25 PROB≤1E-5 records deleted, ES020605 moved into
