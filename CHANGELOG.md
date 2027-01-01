@@ -96,6 +96,7 @@ height, which is the height of the break for a broken tree, from one tree only. 
   wind speed, temperature or burned share of 0 or below on the `POTF...` keywords is used instead of the default.
 - **Root disease (0.4.2 and 0.4.3):** `PLREAD` and `PLOTINF` with a disease type outside 1-4 no longer stop the run.
 - **Site (CI, 0.4.2 and 0.4.3):** a basal area maximum of a `SETSITE` card also applies to the crown ratios, as in FVS.
+- **Reports:** the message "POOR SELECTION OF GROWTH SAMPLE TREES DETECTED" is also written if all trees of the growth sample have the same predicted growth (FVS stops there), and in SO.
 - **Reports (0.4.2 and 0.4.3):** a `TREESZCP` card with a value that is refused marks the mortality as changed by the user; in the activity summary a `PRUNE` stands after the cuts of its year, and a `SPROUT` with
   `PARMS( )` is listed as not done in a cycle without cuts.
 - **Large stands (ON, BC; 0.4.2 and 0.4.3):** a stand with more than 3,000 tree records no longer stops the run when FVSjl is used as a library (rFVS), or with `DEBUG`. FVSjl reaches that number from about

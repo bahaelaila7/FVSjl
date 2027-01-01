@@ -145,9 +145,8 @@ function mr_calibration_note!(s, what::Symbol, sp::Integer, val::Float32 = 0f0)
     rpt_on(s) || return
     b = _cal_lead(s.variant); j = rpad(_jsp(s.coef, sp), 3)
     if what === :poor
-        s.variant isa SouthCentralOregon ||                                # so/dgdriv.f has no such message
-            rpt(s, "(" * (s.variant isa Ontario ? "'0'" : "//") * ",'" * b * "POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ','FOR SPECIES ',A3," *
-                   "'. LARGE TREE DG CALIBRATION ABORTED FOR ','THIS SPECIES.')", j)
+        rpt(s, "(" * (s.variant isa Ontario ? "'0'" : "//") * ",'" * b * "POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ','FOR SPECIES ',A3," *
+               "'. LARGE TREE DG CALIBRATION ABORTED FOR ','THIS SPECIES.')", j)
     else
         rpt(s, "(T28,'" * b * (what === :dg ? "LARGE TREE DG" : "SMALL TREE HTG") * ": SPECIES = ',I2,' (',A3,') CALCULATED CALIBRATION VALUE = ',F8.2)",
             sp, j, val)
