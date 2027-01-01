@@ -4055,7 +4055,7 @@ interior live oak, species without a column in the climate data, loses all 367 t
 
 Correction for FVS: [cover_no_living_trees.patch](patches/cover_no_living_trees.patch).
 
-**Divergence from stock FVS:** the run goes on, and the cover report has no foliage in that cycle. FVSjl up to 0.4.3 had `NaN` there.
+**Divergence from stock FVS:** the run goes on, and the cover report has no foliage in that cycle. FVSjl up to 0.4.3 had `NaN` there and stopped when the report was written.
 
 ## Patches without a section of their own
 
