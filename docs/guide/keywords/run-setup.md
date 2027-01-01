@@ -304,7 +304,7 @@ STOP
 | `AGPLABEL` | Next record(s), inside `IF` … `THEN`: labels of this group of activities. The group is used only for stands that share a label with it. |
 | `OPEN` | (1) unit, and the status and format codes of FVS; next record: file name. Connects a file to a unit. |
 | `CLOSE` | (1) unit to close, (2) unit from which keywords are read next, default 15 = the keyword file. |
-| `ADDFILE` | (1) unit from which keywords are read from here on. |
+| `ADDFILE` | (1) unit from which keywords are read from here on. At the end of that file the reader goes back to this one. An added file can add another file; FVS ends with FVS02 there. |
 | `ENDFILE` | (1) unit, default the summary file: ends the file. |
 | `ECHO` / `NOECHO` | The keywords are listed in the text report (default) / are not listed. |
 | `NOSUM` | No summary table in the text report. |

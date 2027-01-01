@@ -98,8 +98,8 @@ Before the sweep each option and each recipe runs once in every variant that has
 | `DEBUG` text | on a small sample in every variant, and for each case that differs |
 
 **The repaired reference.** FVSjl does not repeat the faults of FVS listed in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md). A case that differs from live FVS, or in which live FVS stops, is therefore run again with a build of the
-same source plus the patches in `docs/patches`, and nothing else that changes a result. Three settings of that build keep it comparable: the insect models write to units 97, 98 and 99 instead of units that other parts use;
-the DMBCA card is refused as in live FVS; the CHEAPO report keeps its unit. The two results are counted apart, "equal to live FVS" and "equal to the repaired FVS", and each case of the second kind has the name of the patch.
+same source plus the patches in `docs/patches`, and nothing else that changes a result. Two settings of that build keep it comparable: the insect models write to units 97, 98 and 99 instead of units that other parts use, and
+the CHEAPO report keeps its unit. The two results are counted apart, "equal to live FVS" and "equal to the repaired FVS", and each case of the second kind has the name of the patch.
 The goldens of the test suite come from the same build wherever live FVS has a corrected fault; the generators (`make_goldens.py` in each folder of `test/fixtures`) take its folder in `FVS_REPAIRED`. A golden never comes from FVSjl.
 
 **Four classes.** Each case has a row in `results.jsonl`, none is skipped, and `classes.py` counts them:
