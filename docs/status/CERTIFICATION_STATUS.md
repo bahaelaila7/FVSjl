@@ -1,11 +1,11 @@
 # FVSjl — certification status
 
-_Last updated 2026-12-31. Method: [DOCTRINE.md](../design/DOCTRINE.md). What is left to do: [ROADMAP.md](ROADMAP.md). What each merge
+_Last updated 2027-01-01. Method: [DOCTRINE.md](../design/DOCTRINE.md). What is left to do: [ROADMAP.md](ROADMAP.md). What each merge
 changed: [INTEGRATION_HISTORY.md](INTEGRATION_HISTORY.md)._
 
-**In short.** All 24 variants are ported and equal live FVS in every compared cell of the test fixtures. The main text report
-(`.out`) and the DEBUG trace are ported and compared as well. The full test suite passed on 2027-01-01 on the code of version 0.4.4 (commit `ce8b7841a`, goldens of five files and one tutorial renewed afterwards, the engine unchanged:
-197,662 checks in 445 test files, with the tiered suite of all variants). No variant is certified yet: one last sweep of the FIA (Forest Inventory and Analysis) stands comes first.
+**In short.** All 24 variants are ported and equal FVS in every compared cell of the test fixtures: the official programs, or FVS with the corrections of [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md) where FVSjl departs from them. The main text report
+(`.out`) and the DEBUG trace are ported and compared as well. The full test suite passed on 2027-01-01 on the code of version 0.4.4 (198,212 checks in 446 test files,
+with the tiered suite of all variants). No variant is certified yet: one last sweep of the FIA (Forest Inventory and Analysis) stands comes first.
 
 ## What "certified" means here
 
@@ -84,23 +84,25 @@ repairs where live FVS has no defined answer. [TEST_MAP.md](../testing/TEST_MAP.
 been traced: the faults of FVSjl are repaired, and the remaining differences are values that FVS never sets, or faults of FVS (listed in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md)). 52 of the stands are now a permanent test
 (`test/integration/test_pilot_cases.jl`). All 2,400 have not yet been repeated on the final code.
 
-**Trial of the final sweep (2026-12-30).** 4,291 runs with new random combinations of stands, keywords, reports and extensions, in all variants, compared in every output file:
+**Trial of the final sweep (2026-12-30, repeated 2027-01-01).** 4,291 runs with new random combinations of stands, keywords, reports and extensions, in all variants, compared in every output file. All of them were run again on one version of the code
+(be7da1c70), which has all corrections of 0.4.4 but the last three:
 
 | Result | Runs |
 |---|---:|
-| Equal to the official FVS programs | 3,220 |
-| Equal to FVS with the corrections of [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md) | 960 |
-| FVS stops, FVSjl does not | 97 |
+| Equal to the official FVS programs | 2,532 |
+| Equal to FVS with the corrections of [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md) | 1,659 |
+| FVS stops, FVSjl does not | 90 |
 | Both stop | 6 |
-| Different | 8 |
+| No program of FVS can run the input as it is meant | 4 |
+| Different | 0 |
 
-These numbers are from one version of the code (3f3184848): of the 4,188 runs that both programs completed, 4,180 are equal. The 2,357 cases that the corrections after that version touch were run again on 36dc9c7d5: 2,280 are equal,
-69 stop, and 8 differ, the same eight as before.
+The 4 runs in the last line but one: three have a landscape keyword of the beetle model that no FVS program of today has linked, and one a root disease type that does not exist. The last three corrections concern root disease in long tree lists, `COVER`
+without living trees, and the Douglas-fir beetle without large trees; the 903 runs with one of these models were run once more on the final code: 876 equal, 23 in which FVS stops, 2 in which both stop, and 2 that no program of FVS can run as they are meant.
 
-Each of the 8 differences was traced to what causes it in the input: a landscape keyword that no FVS program of today has linked (3), a `PARMS( )` list with too few values (2), a root disease type that does not exist (1),
-a stopped run with two stands, in which FVS gives up the second stand after the restart, while each of the two alone is equal (1), and a sprout with an impossible diameter at the end of its height curve (1). The first trial, with version 0.4.2 on 2,491 stands, had 148 runs that differed or stopped only in FVSjl; the corrections are in version 0.4.4.
+More runs than before are equal only to the corrected FVS, because 0.4.4 corrects more faults of FVS, among them the height of snags with broken tops. Together they changed 688 runs of the trial; 3,199 of its runs use the fire model.
+The first trial, with version 0.4.2 on 2,491 stands, had 148 runs that differed or stopped only in FVSjl.
 
-Of the 8, the stopped run with two stands is settled (a fault of FVS: with the correction both programs are equal). One known fault that a normal run can meet remains: the diameter of sprouts at the end of their height curve (as in FVS, see above). All others that were found are under
+One known fault that a normal run can meet remains, in FVS and in FVSjl: the diameter of stump sprouts close to the greatest height of their height curve. It needs a decision of the FVS developers on the right equation. This fault and all other known differences are under
 [Known differences](../testing/FINAL_SWEEP.md#known-differences). What is left out, and what could not be compared with a reference program, is listed under
 "What is not covered".
 

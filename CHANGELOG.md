@@ -26,7 +26,7 @@ Growth and the summary do not change in ordinary runs: of 1,125 runs of the US v
 ## 0.4.4
 
 FVSjl 0.4.4 corrects the differences from FVS that a large trial found: 4,291 runs with random combinations of stands, keywords, reports and extensions in all 24 variants, each compared with FVS in every table, report,
-tree list and picture. Of the 4,188 runs that both programs completed, 4,180 are equal. The update is recommended for all users. Results can change; please read the next four sections before you compare them with earlier runs.
+tree list and picture. All 4,191 runs that both programs can complete are equal. The update is recommended for all users. Results can change; please read the next four sections before you compare them with earlier runs.
 
 **Not certified yet.** This version comes before the final certification sweep, which tests all functions of FVS on a frozen version. Faults that the sweep finds will be corrected in the next versions.
 [CERTIFICATION_STATUS.md](docs/status/CERTIFICATION_STATUS.md) has the numbers.
@@ -169,7 +169,7 @@ height, which is the height of the break for a broken tree, from one tree only. 
 - **Fire and fuels (BC, SO):** woody material left on the ground by yarding, and the fire report after a stand-ending error.
 - **Fire and carbon (BC):** the fate of harvested wood in `FVS_Hrv_Carbon` for stands with forest code 621 from a database.
 - **Fire:** the burn conditions report lists only fuel models with a weight, as in FVS.
-- **Cover:** the cover report no longer has `NaN` when all trees of a stand die in one cycle from another cause than a cut or a fire, for example climate or `FIXMORT`.
+- **Cover:** a run with the cover report no longer stops with an error when all trees of a stand die in one cycle from another cause than a cut or a fire, for example climate or `FIXMORT`. FVS stops there too. The report then has no foliage in that cycle.
 - **Douglas-fir beetle:** a run no longer hangs when an outbreak is scheduled in a year in which the stand has no trees of 9 inches and more. The report then says that 0 trees are killed.
 - **Crown cover (0.4.2 and 0.4.3):** a `CCADJ` in a run with 40 cycles no longer stops the program after the last cycle.
 - **Fire (LS, ON; 0.4.2 and 0.4.3):** the live fuels of a stand that has lost all its trees, with a forest type given by `MODTYPE`, are those of the smallest size class, as in FVS.
