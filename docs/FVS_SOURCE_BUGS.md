@@ -545,6 +545,17 @@ these stands cannot be compared with a stock binary. The sweeps' root-disease re
 never reaches it.
 `canada/bc/regent.f:1401,1859` (`EXP(MAX(-88.0,…))`) is the other underflow-prone clamp noted on 2026-12-25; not changed.
 
+
+## rd/rdarea.f:157-207 — the loops over a disease centre leave the map, and the run does not end (root disease variants; 2027-01-01, repaired in 0.4.4)
+
+RDAREA measures the diseased area on a map of 75 x 75 cells. Its loops go over the whole circle of a centre and test for each cell whether it is on the map. When RRINIT gives more diseased acres
+than the stand has (SAREA), the area on the map can never reach the target, and RDAREA enlarges the circles up to 25 times, each time by the ratio that is missing. Soon they are 10^5 and more
+cells wide, and the loops visit 10^10 cells outside the map. Measured in IE, ten centres, SAREA 100: with 200 acres 1.5 seconds, with 2000 acres not ended after 60 seconds.
+docs/patches/rdarea_loops_end_at_grid.patch ends the four loops at the edge of the map. The results stay the same (10, 90, 99 and 200 acres: report and summary equal) and the run with 2000 acres
+takes 0.8 seconds.
+
+**Divergence from stock FVS:** none in the results. FVSjl ends its loops at the edge of the map too, so that it finishes where FVS does not. Test: test_rd_spore_rdrate_live, ie_area200 and ie_area2000.
+
 ## r9clark >20-log cap zeroes ALL volume (incl. total cubic) for extreme-height trees — FIXED (2026-07-19)
 Full trace: this section. Patch: docs/patches/nvel_r9clark_extremeheight_zerovol.patch (NVEL submodule
 volume/NVEL/r9clark.f — the FMSC National Volume Estimator Library, shared by all Region-9 variants CS/LS/NE).

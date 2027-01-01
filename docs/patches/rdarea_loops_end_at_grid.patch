@@ -1,0 +1,40 @@
+--- a/rd/rdarea.f
++++ b/rd/rdarea.f
+@@ -154,7 +154,7 @@
+ 
+          IF (IYC .LE. 0 .OR. IYC .GT. IGRID) GOTO 30
+ 
+-         DO 20 IX=IX1,IX2
++         DO 20 IX=MAX(IX1,1),MIN(IX2,IGRID)
+ 
+ C....       If the IX's are in the stand, then set the corresponding
+ C....       values to .TRUE. in the "MAP" (LMEM).
+@@ -168,7 +168,7 @@
+ 
+          IF (IXC .LE. 0 .OR. IXC .GT. IGRID) GOTO 50
+ 
+-         DO 40 IYY=IY1,IY2
++         DO 40 IYY=MAX(IY1,1),MIN(IY2,IGRID)
+             IF (IYY .GT. 0 .AND. IYY .LE. IGRID) LMEM(IXC,IYY) = .TRUE.
+    40    CONTINUE
+ 
+@@ -184,7 +184,9 @@
+ 
+          IF (IX1 .GT. IX2) GOTO 80
+ 
+-         DO 70 IX=IX1,IX3
++C....    Beyond this limit both IX and IXX are outside of the map.
++
++         DO 70 IX=IX1,MIN(IX3,MAX(IGRID,IXC+IXC-1))
+             IXX = IXC + IXC - IX
+             X = RTRNS(IX-IXC,SCL)
+             IF (X .GT. PCENTS(IRRSP,IPAT,3)) GOTO 70
+@@ -196,7 +198,7 @@
+             IF (IY1 .LE. 0) IY1 = 1
+             IF (IY1 .GT. IY2) GOTO 70
+ 
+-            DO 60 IYR=IY1,IY2
++            DO 60 IYR=IY1,MIN(IY2,IGRID)
+                IF (IYR .GT. IGRID) GOTO 60
+                IF (IX .GE. 1 .AND. IX .LE. IGRID) LMEM(IX,IYR) = .TRUE.
+                IF (IXX .GE. 1 .AND. IXX .LE. IGRID)

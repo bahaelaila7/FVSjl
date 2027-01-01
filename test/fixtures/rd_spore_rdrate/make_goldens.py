@@ -12,6 +12,9 @@ test/unit/test_rd_spore_rdrate_live.jl compares FVSjl with these."""
 import os, shutil, sqlite3, subprocess, sys, tempfile
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/tmp/rdrate_oob'
 CASES = {'tt_spore': 'FVStt_rdrate', 'ie_spore': 'FVSie_rdrate', 'tt_borate': 'FVStt_rdrate'}
+# ie_area200, ie_area2000: RRINIT with a disease area larger than the stand (SAREA 100). FVS with rdarea_loops_end_at_grid.patch, a folder of
+# test/harness/sweep/reference/build.py with FVSie: without the patch ie_area200 gives the same and ie_area2000 does not end within 60 seconds.
+if 'AREA' in os.environ: ORA, CASES = os.environ['AREA'], {'ie_area200': 'FVSie', 'ie_area2000': 'FVSie'}
 here = os.path.dirname(os.path.abspath(__file__))
 for case, exe in CASES.items():
     with tempfile.TemporaryDirectory() as td:

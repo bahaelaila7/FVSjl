@@ -191,6 +191,8 @@ def one(x, w, folder, k, limit, keep):
     rj, tj = w.run(v, fresh("jl"), x, limit); jl = isinstance(rj, int) and rj != 99
     r = dict(id=x["id"], stand=x["stand"], form=x["form"], level=x["level"], live=rc, ref=r2, jl=rj, tl=round(tl, 2), tj=round(tj, 2), new=w.new()); r.update({"refused": x["refused"]} if x.get("refused") else {})
     diff = against("live", rc) if jl and rc is not None else None
+    if r2 is None and rc is not None and jl and not ins and "-8" in why2 and os.path.exists(f"{UNTRAPPED}/FVS{v.lower()}"):      # only the corrected FVS stops, at a trap: the one that goes on
+        r2, why2 = fvs(f"{UNTRAPPED}/FVS{v.lower()}", fresh("repaired"), x, limit); r["untrapped"] = True
     if r2 is not None and jl and not ins:                                                # the reference is FVS with the repairs that FVSjl has too; "first": what live FVS has instead
         d2 = against("repaired", r2)
         if diff or diff is None: r["first"] = diff[:6] if diff else why; by = "repaired"

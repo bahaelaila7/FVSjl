@@ -16,7 +16,7 @@ ORACLE = os.environ.get('FVS_ORACLES', '/workspace/.fvsup/oracles')
 
 # canada/on/crown.f stops at its own FORMAT 9030, metric/base/cwidth.f at a PRM(5) that nothing sets: programs built with docs/patches/debug_on_crown_9030.patch
 # and other cases meet faults that FVSjl does not have: all cases run in the repaired reference (test/harness/sweep/reference)
-REPAIRED = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/ref11')
+REPAIRED = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/refG')
 
 def key(src, cyc, ncyc, cards, names):
     s = open(os.path.join(FIX, src), encoding='latin1').read().replace('\r', '').replace('@OUT@', 'out.db').replace('@DB@', 'stands.db')

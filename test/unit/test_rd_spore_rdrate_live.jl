@@ -13,12 +13,14 @@
 #
 #   tt_spore / ie_spore  RRTYPE 2, SPORE 2002 .3 10 2 .8 2, THINDBH 2002 of all ES ⇒ 100 centers in 2022 (crash on stock)
 #   tt_borate            the same + BORATE 2002 .6 16 (fewer spore stumps; stock and patched agree byte for byte)
+#   ie_area200, ie_area2000   RRINIT with more diseased acres than SAREA (rdarea_loops_end_at_grid.patch: FVS walks through cells far outside the 75 x 75
+#                        map; with 2000 acres on 100 it does not end within 60 seconds)
 using Test, FVSjl, SQLite, DBInterface
 include(joinpath(@__DIR__, "live_sum_tl.jl"))
 const _RSR_FX = joinpath(@__DIR__, "..", "fixtures", "rd_spore_rdrate")
 
 @testset "SPORE/BORATE + RDRATE boundary == FVS$(lowercase(v))_rdrate: $k" for (k, v) in
-        (("tt_spore", "TT"), ("ie_spore", "IE"), ("tt_borate", "TT"))
+        (("tt_spore", "TT"), ("ie_spore", "IE"), ("tt_borate", "TT"), ("ie_area200", "IE"), ("ie_area2000", "IE"))
     dir = live_sum_tl_check(_RSR_FX, k, variant_from_code(v))
     lines = readlines(joinpath(_RSR_FX, k * ".rd_sum.tsv")); cols = split(lines[1], '\t')
     db = SQLite.DB(joinpath(dir, "FVSOut.db"))

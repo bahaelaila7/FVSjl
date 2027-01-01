@@ -1914,7 +1914,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # the un-tripled kill inside MORTS. FMSADD's zero-initialized class means (fmsadd.f:334-340) round differently on
     # the three parts (MEASURED SN carbon_jenkins: a 12" record's DBHS 11.999999 from the whole kill, 12.0 from the parts).
     fire_cyc = _ffe_kill_due(s)
-    cover_on && (s.cover.lfire = fire_cyc)                  # gradd.f:143-154 (cover_fire_of_this_cycle.patch)
+    cover_on && (s.cover.lfire = _fire_due(s))              # gradd.f:143-154 (cover_fire_of_this_cycle.patch): SIMFIRE only, not FUELMOVE or PILEBURN
     # A non-fire, non-tripling cycle on an active WRD stand books the same way: FMKILL(2) (gradd.f:135) follows
     # RDTREG (gradd.f:131), whose RDEND (rd/rdend.f) raises WK2 by the RD kill — booking inside MORTS dropped every
     # RD-killed tree from the snag pools (MEASURED FVStt_up TT RRTYPE 3 + SNAGOUDB, 2021 deaths: 9.9497 snags/ac live

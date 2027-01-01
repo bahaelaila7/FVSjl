@@ -13,7 +13,7 @@ H = os.path.dirname(os.path.abspath(__file__)); T = os.path.join(H, '../../tiere
 ORACLES = os.environ.get('FVS_ORACLES', '/workspace/.fvsup/oracles')
 # FVS_REPAIRED (FVS with the corrections of docs/patches that FVSjl has) for all variants but UT, whose REGENT
 # prints a J that it never sets (ut/regent.f:638): the committed lines are those of FVS_ORACLES
-REPAIRED = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/ref11')
+REPAIRED = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/refG')
 NOTRAP = ('cs', 'ls', 'ne', 'op', 'oc', 'pn', 'wc')
 NAMES = 'REGENT ESTAB ESSUBH ESPSUM ESGENT ESNUTR ESUCKR ESADDT ESIN ESPLT2'
 HEAD = """STDIDENT
