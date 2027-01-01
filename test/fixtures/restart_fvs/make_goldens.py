@@ -41,7 +41,7 @@ def goes_on(td, v, st):
     d = tempfile.mkdtemp(dir=td); shutil.copy(st, f'{d}/st.fvs'); shutil.copy(f'{td}/s.db', f'{d}/s.db')
     return run(d, v, '--restart=st.fvs'), rd(f'{d}/s.out'), rd(f'{d}/s.sum'), tables(f'{d}/out.db')
 
-WHOLE = 'bm_crnmult_62017'     # FVS forgets a CRNMULT that it carried out before the stop, FVSjl keeps it: summary of the run without a stop
+WHOLE = 'bm_crnmult_62038'     # FVS forgets a CRNMULT that it carried out before the stop, FVSjl keeps it: summary of the run without a stop
 ONLY = re.compile(os.environ.get('CASES', '.')); keep = set(); cases = []; root = os.environ.get('WORK') or tempfile.mkdtemp(); T = f'{here}/../tiered'
 for l in open(f'{here}/cases.in'):
     if l[0] == '#' or not l.strip(): continue

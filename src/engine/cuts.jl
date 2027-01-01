@@ -265,11 +265,13 @@ end
 const _CUT_METHOD_FLAGS = (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int32(8), Int32(9), Int32(10), Int32(12), Int32(14), Int32(1),
                            Int32(11), Int32(17), Int32(15), Int32(16), Int32(13))
 
-function cuts!(s::StandState; fint::Float32 = 5f0)
+# `shorten`: the records without trees go here (cuts.f:255-302), in every cycle: the values after the cut (ASDI, ADBHWTBA, ...) are sums in the order of the shorter list.
+function cuts!(s::StandState; fint::Float32 = 5f0, shorten::Bool = false)
     mr_op_cuts_entry!(s)
     cheapo_vols!(s, :start)
     dbg_any(s) && dbg_wk4_cuts!(s)
     dbg_cuts_open!(s)
+    shorten && cuts_entry_tredel!(s; save_ptbal = true)
     dbg_any(s) && _tr_fmsalv(s)                             # cuts.f:386, called in every run
     rem = _cuts!(s; fint = fint)
     dbg_any(s) && (dbg_cuts_salv!(s, 0f0); _tr_miscpf(s))   # cuts.f:390, :423, for a CUTS without a due activity
