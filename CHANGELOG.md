@@ -52,6 +52,15 @@ Since August 2025 FVS has no merchantable volume of the stand in BC and ON: a ch
 - **MAI:** in BC from the merchantable volume, in ON from the total volume in every row (FVS has 0 in all rows but the last).
 - **`MINHARV`:** the four minimum values are compared with what they name. A minimum basal area cancelled every cut, a minimum merchantable volume was compared with the basal area, and a minimum total volume had no effect. Please check runs with this card.
 
+### Revenue per 100 cubic feet in the US variants
+
+**Economic results with a price or a cost per 100 cubic feet are wrong after a cut in all versions of FVSjl up to 0.4.3, and in FVS since August 2025. Please calculate them again.** FVS prices each cut tree with the cubic volume of another tree, and FVSjl did the same. After a thinning from below the revenue
+was mostly much too high: of our 228 test runs with such a cut, 112 had revenue, and in half of these it was more than 7 times the right amount or should have been 0.
+
+- Affected are prices and costs per 100 cubic feet (`HRVRVN` with unit 3 or 5, `HRVVRCST` and `PCTVRCST` with unit 3) and what follows from them: net present value, benefit/cost ratio, rates of return and the value of harvested trees. The merchantable cubic volume of the economic summary is affected in every run with ECON.
+- Not affected are prices and costs per tree, per acre and per 1,000 board feet, and the growth of the stand.
+- The volume of the economic summary is now the removed volume of the stand summary.
+
 ### Changes that can affect results
 
 - **CI:** the fuel conditions of 43 habitat types are assigned as in FVS.
@@ -187,7 +196,7 @@ intention is not clear is still the same as in FVS.
 - **Event Monitor:** `SPMCDBH` with option 1, the trees that died, in a `COMPUTE` or `IF` that is evaluated after a thinning. FVS gives thinning priorities (negative numbers) or the removed volume of the cut trees there, and FVSjl gave the removed volume; it
   is now the trees that died in the last cycle.
 - **Event Monitor (BC, ON):** expressions that contain a number, in `COMPUTE` and `IF`, have a value.
-- **Economics:** harvests count without a `PCTSPEC` card; the costs of `PCTVRCST`; a price for all species in the stands after the first; prices and weights for a species group, which FVS gives to other species; runs of several hundred years no longer stop
+- **Economics:** the cubic volume of the cut tree; harvests count without a `PCTSPEC` card; the costs of `PCTVRCST`; a price for all species in the stands after the first; prices and weights for a species group, which FVS gives to other species; runs of several hundred years no longer stop
   in the search for the rate of return.
 - **Cards of BC and ON:** the units of `THINHT`, `THINPT`, `SETSITE`, `FIRECALC`, `FMORTMLT`, `AUTOESTB`, `WINDTHR` and `DNSCALC`, and of the values in `PARMS( )`; the tables `FVS_Summary_East_Metric` and `FVS_Climate_Metric`
   (see [above](#eight-cards-of-bc-and-on-give-other-results)).

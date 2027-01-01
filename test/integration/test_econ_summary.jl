@@ -59,7 +59,7 @@ const M = missing
                 (2000, "SK", "QUFA", "812", 10.0, 999.9000244140625, M, M, M, M, M, M, M, 6, 2, 2)], 1)
         end
     end
-    @testset "SN econ_u5 (log-graded cubic, SCFV(I))" begin
+    @testset "SN econ_u5 (log-graded cubic, SCFV(IT))" begin
         db = _econ_run(joinpath(_ECON_SCEN, "econ_u5.key"), FVSjl.Southern())
         if db === nothing
             @test_skip "econ_u5 fixture not available"
@@ -97,4 +97,16 @@ const M = missing
                 (1990, "LP", "PICO", "108", 4.0, 10.0, M, M, M, M, M, M, M, 376, 8, 8)], 1)
         end
     end
+end
+
+# cuts.f:1669, 1671 pass the cubic volume of the tree at the position I of the removal order in place of the cut tree IT (docs/FVS_SOURCE_BUGS.md): FVS<v>_up gives 31354 and 112619.
+@testset "ECON volume is the removed volume of the summary ($v $cn)" for (v, cn, col, y, vol) in (("ie", "11855985010690", "RMCuFt", 2016, 3351), ("sn", "238813815010854", "RSCuFt", 2005, 1457))
+    d = mktempdir(); fx = joinpath(@__DIR__, "..", "fixtures", "tiered", v)
+    cp(joinpath(fx, cn * "_econ.key"), joinpath(d, "s.key")); cp(joinpath(fx, "stands.db"), joinpath(d, "stands.db"))
+    cd(() -> FVSjl.run_keyfile("s.key"; variant = v == "ie" ? FVSjl.InlandEmpire() : FVSjl.Southern()), d)
+    e = Dict(r.Year => (r.Mrch_Cubic_Volume, r.Undiscounted_Revenue) for r in DBInterface.execute(SQLite.DB(joinpath(d, "out.db")), "SELECT * FROM FVS_EconSummary"))
+    q = Dict(r[1] => r[2] for r in DBInterface.execute(SQLite.DB(joinpath(d, "out.db")), "SELECT Year, $col FROM FVS_Summary WHERE RTpa > 0"))
+    @test collect(keys(q)) == [y]
+    @test e[y][1] == q[y] == vol
+    @test isapprox(e[y][2], 0.3 * vol; atol = 0.2)      # 30 dollars per 100 cubic feet
 end

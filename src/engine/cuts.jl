@@ -1025,8 +1025,8 @@ function _cuts_do1700!(s::StandState, wk4::Vector{Float32}; pretend::Bool = fals
     wk3 = s.control.ev_wk3
     wk6 = api_wk6(s)
     wk6 === nothing || pretend || fill!(view(wk6, 1:Int(t.n)), 0f0)      # cuts.f:1606
-    @inbounds for i in eachindex(order)
-        it = Int(order[i])
+    @inbounds for x in order
+        it = Int(x)
         prob = t.tpa[it]
         prem = prob - wk4[it]
         p = prob - prem
@@ -1039,7 +1039,7 @@ function _cuts_do1700!(s::StandState, wk4::Vector{Float32}; pretend::Bool = fals
                 t.tpa[it] = p
             end
         end
-        econ && econ_cut_harv!(s, i, it, prem)            # ECHARV (cuts.f:1651-1672)
+        econ && econ_cut_harv!(s, it, prem)            # ECHARV (cuts.f:1651-1672)
         pretend && continue                               # cuts.f:1675
         t.yard_loss[it] = prem <= 0f0 ? 0f0 : t.yard_loss[it] / prem   # cuts.f:1680-1684
         it <= length(wk3) && (wk3[it] = prem)             # WK3 (cuts.f:1688)

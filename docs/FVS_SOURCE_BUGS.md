@@ -3904,6 +3904,29 @@ metric/dbsqlite/dbsin.f the texts. Fields 8 to 12 are written over the variables
 
 FVSjl has never had this fault, and the reference programs for the tests contain the correction. Correction for FVS: [metric_keyrdr_twelve_fields.patch](patches/metric_keyrdr_twelve_fields.patch).
 
+## vbase/cuts.f:1669, 1671 — ECON prices the cubic volume of another tree (all US variants; repaired in 0.4.4)
+
+**Economic results with a price or a cost per 100 cubic feet are wrong after a cut in FVS since August 2025 (commit 08e833b2) and in all versions of FVSjl up to 0.4.3. They must be calculated again.**
+
+`CUTS` goes through the cut trees in the order of removal: `I` is the position in this order, `IT = IND2(I)` is the tree. For each tree it calls `ECHARV`, which adds up volume, revenue and costs. The board foot volume, the diameter and the number of the tree belong to `IT`. The cubic volume is
+that of tree `I`: `CFVOLI = SCFV(I)` in CS, LS, NE and SN, `MCFV(I)` in the others.
+
+| Affected | Not affected |
+|---|---|
+| `Mrch_Cubic_Volume` in FVS_EconSummary, in every run with ECON | trees, `.sum` file and all other tables, unless a condition of the Event Monitor uses an ECON value |
+| revenue per 100 cubic feet, for whole trees and by logs (`HRVRVN` with unit 3 or 5) | revenue per tree and per 1,000 board feet |
+| costs per 100 cubic feet (`HRVVRCST` and `PCTVRCST` with unit 3) | costs per tree, per acre and per 1,000 board feet |
+| what follows from them: net present value, benefit/cost ratio, rates of return, value of forest and trees, cubic columns and number of rows of FVS_EconHarvestValue | |
+
+- Independent evidence: until commit 08e833b2 (2025-08-28) the call passed `WK1(IT)`, the volume of the cut tree; the commit replaced it with `MCFV(I)`. The same commit writes `WK5(IT)=PREM2*MCFV(IT)` for the summary a few lines below. econ/echarv.f describes the argument as the "volume of passed tree".
+- Best argument for the present code: `I` and `IT` are equal when the trees are cut in the order of the tree list. No cutting method guarantees this, and the other three values of the same call are those of `IT`.
+- Run: 228 runs in the 22 US variants with a thinning from below and a price per 100 cubic feet (test/fixtures/tiered, `*_econ`). ECON's volume must be the removed volume of the summary (sawlog volume in CS, LS, NE and SN). It is in 8 of 119 removals without the correction and in all 119 with it. Revenue
+  changes in all 112 runs that have any. In 13 the right revenue is 0, because the cut trees have no merchantable volume; in 98 of the other 99 that of FVS is too high, with a median of about 6 times the right amount. A thinning from below takes small trees, which FVS prices with the volumes of larger
+  ones; in other cuts the error can go the other way.
+- The only correction that agrees with the rest of the call is `IT`.
+
+FVSjl had the same fault until 0.4.3. Correction for FVS: [cuts_econ_cubic_volume.patch](patches/cuts_econ_cubic_volume.patch).
+
 ## Patches without a section of their own
 
 Each keeps FVS from stopping. The two for calls with too few arguments also give a value to arguments that had none.
