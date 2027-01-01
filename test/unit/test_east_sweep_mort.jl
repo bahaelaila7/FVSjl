@@ -190,10 +190,9 @@ using FVSjl
 # bucking ⇒ merch/board 0 on DF/WL taller than ~345 ft (TCuFt kept); jl bucked them (2052 MCuFt 12639 vs 4550).
 # CR 2538893010690: fvsvol.f:164 the CF VOLINIT call passes PROD='02' (PROD '01' only R8/R9/LFIANVB) ⇒ R3 DVE
 # (r3d2hv.f) MCuFt = GCUFT4; jl passed UNT=1 for D≥SCFMIND (GCUFT6+TWVOL: CI 300DVEW122 D10.43 6.0208 vs 5.0212).
-# CA 15373875010497@simfire: fmsadd.f:345-349 an ITYP=3 input snag record's HTIH/HTIS = the LAST binned record's
-# ITRUNC·.01, NOT capped at the class-mean HTDEAD (DF 5.5" class: HTDEAD 32 = mean(36,28), HTIH 34); jl capped
-# at HTDEAD ⇒ snag break/fall ⇒ small CWD ⇒ 2020 FMDYN weights (flame 6.5525 vs 6.5553).
-# CI 1627680182290487@simfire: same HTIH cap (2061 BdFt ±1).
+# CA 15373875010497@simfire and CI 1627680182290487@simfire: the height of the new snags of a class whose trees have broken tops. Stock FVS gives all of them
+# the height of the last tree of the class (fmsadd.f:345-349); their mean is right (docs/patches/fmsadd_broken_top_mean_height.patch), and HTIH/HTIS is not
+# capped at the mean height HTDEAD of the class (DF 5.5": HTDEAD 32 = mean(36, 28)). Values of the corrected FVS, 2027-01-01.
 const ES_DIRS = [joinpath(@__DIR__, "..", "fixtures", d) for d in ("east_sweep", "west_sweep")]
 
 _es_rows(text) = [split(strip(ln)) for ln in split(text, '\n')
