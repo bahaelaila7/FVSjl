@@ -392,7 +392,7 @@ function apply_permafrost!(s::StandState)
     for a in _cycle_acts(s, s.control.acts.permafrost)
         a.params[1] == 0f0 && (s.control.permafrost = false)
         a.params[1] == 1f0 && (s.control.permafrost = true)
-        dbg_line!(s, :grincr, "(' IN GRINCR PROCESSED PERMFRST - LPERM: ',L2)", s.control.permafrost)
+        dbg_line!(s, :grincr, "('  IN GRINCR PROCESSED PERMFRST - LPERM: ',L2)", s.control.permafrost)
     end
     return
 end

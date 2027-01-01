@@ -79,14 +79,14 @@ end
 ```text
 Forest type           Stands   Today     +50    +100   cubic feet per acre
 Douglas-fir               10    3545    8124   11757
-Spruce and fir             7    3861    8048   11061
-Grand fir                  6    4954   10120   14168
-Mountain hemlock           6    4964    7221    9688
+Spruce and fir             7    3861    8055   11076
+Grand fir                  6    4954   10107   14134
+Mountain hemlock           6    4964    7221    9695
 Lodgepole pine             5    4443    7058    9324
 Hemlock and cedar          4    3841    9309   13526
 Larch                      1     546    5789   11855
 White pine                 1     415    5541   10564
-All                       40    4013    8137   11532
+All                       40    4013    8136   11530
 ```
 <!-- end -->
 
