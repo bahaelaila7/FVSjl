@@ -838,7 +838,7 @@ function ppe_open(keypath::AbstractString; variant::Union{AbstractVariant,Nothin
     isempty(date) && (date = Base.Libc.strftime("%m-%d-%Y", Base.time()))
     isempty(time) && (time = Base.Libc.strftime("%H:%M:%S", Base.time()))
     variant = _resolve_variant(keypath, variant)
-    kr, base = _keyword_reader(abspath(keypath)); kr.name = _ckeyfn(basename(keypath))
+    kr, base = _keyword_reader(abspath(keypath), variant); kr.name = _ckeyfn(basename(keypath))
     isempty(pause_file) && (pause_file = first(splitext(abspath(keypath))) * ".ppe")
     P = PpeRun(kr, base, variant; faithful, date, time, pause_file = abspath(pause_file)); P.lsystem = system
     return P

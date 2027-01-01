@@ -136,7 +136,7 @@ function _emit_entry(io::IO, rec::KeywordRecord, indent::AbstractString)
     # Use the NAMED structured form when (a) the keyword has a schema, (b) no PARMS
     # continuation, and (c) every present field maps to a named slot (otherwise we'd
     # silently drop a positional field). Else fall back to the positional form.
-    named_ok = !isempty(schema) && rec.status != KW_PARMS &&
+    named_ok = !isempty(schema) && !haskey(_KW_METRIC_NAMES, uppercase(name)) && rec.status != KW_PARMS &&
                all(any(p.second == i for p in schema) for i in 1:np if rec.present[i])
     if named_ok && np > 0
         println(io, indent, "- ", name, ":")
@@ -274,6 +274,23 @@ function _named_fields(name::AbstractString, body::AbstractDict, schema, skip = 
     return fld
 end
 
+# The cards of BC and ON with other fields than the US card (metric/vbase/initre.f, canada/bc/initre.f): the same names, for their fields and in
+# their units. The names depend on the variant, so the writer, which does not know it, gives these cards with their fields (`params:`).
+const _KW_METRIC_NAMES = Dict("MINHARV" => ["year" => 1, "date" => 1, "cf_min" => 2, "bf_min" => 3, "ba_min" => 4, "tcf_min" => 5])
+function _metric_names!(x)
+    x isa AbstractVector && foreach(_metric_names!, x)
+    x isa AbstractDict && for (k, body) in collect(x)
+        kw = uppercase(strip(string(k)))
+        if haskey(_KW_METRIC_NAMES, kw) && body isa AbstractDict
+            us = _KW_SCHEMA[kw]
+            x[k] = Dict{Any,Any}(us[findfirst(p -> p.second == i, us)].first => v for (i, v) in _named_fields(kw, body, _KW_METRIC_NAMES[kw]))
+        else
+            _metric_names!(body)
+        end
+    end
+    return x
+end
+
 # Keywords whose single named value is carried on the NEXT (free-form) line in a
 # .key file, so the structured block expands to TWO records: the keyword + a raw line.
 const _KW_TRAILING = Dict("STDIDENT" => "id", "TREEFMT" => "format")
@@ -390,16 +407,20 @@ function _read_hierarchical(stand)
 end
 
 """
-    read_keywords_yaml(path) -> Vector{KeywordRecord}
+    read_keywords_yaml(path; variant) -> Vector{KeywordRecord}
 
 Read keyword records from a YAML keyword file. Accepts the ORDER-AWARE hierarchical
 form (`stand:` → ordered section blocks) AND the flat form (`keywords:` list); within
 either, each entry may be the **structured** `{KEYWORD: {named params}}` map, the
 positional `keyword:`/`params:` map, or a verbatim `raw:` line. The list order is the
-keyword order in every case, so reading is a lossless inverse of the writer.
+keyword order in every case, so reading is a lossless inverse of the writer. `variant` (without it the file's own `variant:`) tells which
+card the names of `_KW_METRIC_NAMES` stand for.
 """
-function read_keywords_yaml(path::AbstractString)
+function read_keywords_yaml(path::AbstractString; variant::Union{AbstractVariant,Nothing} = nothing)
     doc = YAML.load_file(path)
+    vc = doc isa AbstractDict ? get(doc, "variant", nothing) : nothing
+    variant === nothing && vc !== nothing && (variant = variant_from_code(string(vc)))
+    variant !== nothing && _metric_variant(variant) && _metric_names!(doc)
     _is_stand_doc(doc) && return read_stand_yaml_doc(doc)    # SEMANTIC form (format: fvs-stand/*)
     if doc isa AbstractDict && haskey(doc, "stand")          # hierarchical form
         return _read_hierarchical(doc["stand"])

@@ -140,3 +140,5 @@ rdpr_merch_volume
 tree_age_input_mark
 initre_point_numbers
 mortality_limit
+dgdriv_site_index_rounded
+disply_removals_bc_on

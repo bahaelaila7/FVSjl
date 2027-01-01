@@ -1,0 +1,24 @@
+--- a/metric/vbase/disply.f
++++ b/metric/vbase/disply.f
+@@ -150,7 +150,7 @@
+      &                   STD(2),
+      &                   (OMCREM(I)*INtoCM,I=1,6),
+      &                   OMCREM(7)*FT3pACRtoM3pHA,
+-     &                   (OSPMR(I),IOSPTV(I),I=1,4)
++     &                   (OSPMR(I),IOSPMR(I),I=1,4)
+         CASE DEFAULT
+           WRITE(JOSTND,9005) AT2,
+      &                   STD(1),
+@@ -160,10 +160,10 @@
+      &                   STD(2),
+      &                   (OMCREM(I)*INtoCM,I=1,6),
+      &                   OMCREM(7)*FT3pACRtoM3pHA,
+-     &                   (OSPMR(I),IOSPTV(I),I=1,4),
++     &                   (OSPMR(I),IOSPMR(I),I=1,4),
+      &                   STD(3),
+      &                   (OBFREM(I)*INtoCM,I=1,6),
+-     &                   OMCREM(7)*FT3pACRtoM3pHA 
++     &                   OBFREM(7)*FT3pACRtoM3pHA 
+       END SELECT
+  9005 FORMAT(6X,A9/8X,A10,5F7.1,F8.1,F9.0,' CU M    ',
+      &       3(F5.0,'% ',A3,','),F5.0,'% ',A3/

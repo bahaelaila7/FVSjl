@@ -320,15 +320,13 @@ function _mr_volume_block(io, s, ks::NTuple{4,Int}, cs::NTuple{4,Symbol})
     m = _mrep(s); d = s.control.ev_x.dist; c = s.control
     a14(x) = first(rpad(x, 14), 10)
     if _metric_variant(s.variant)                                         # metric/vbase/disply.f FORMATs 9005 / 9008
-        bc = s.variant isa BritishColumbia; rem = ks[1] == 8
+        bc = s.variant isa BritishColumbia
         lab = !bc ? ("GTV", "GMV", "NMV") : c.do_cuft_vol ? ("USER TOTAL", "USER MERCH") : ("TOTAL", "MERCH")
         lm = "8X,A10,5F7.1,F8.1,F9.0,' CU M    '," * _FMT_PCT
-        dm(k, kt = k) = ([d[j, k] * IN_TO_CM for j in 1:6], d[7, kt] * FT3PACRE_TO_M3PHA)
+        dm(k) = ([d[j, k] * IN_TO_CM for j in 1:6], d[7, k] * FT3PACRE_TO_M3PHA)
         c1 = get(m.comp, cs[1], _NO_COMP); c2 = get(m.comp, cs[2], _NO_COMP); c3 = get(m.comp, cs[4], _NO_COMP)
-        # the removal block prints the total volume's species beside the merchantable shares, and in ON OMCREM(7) for NMV
-        list = Any[a14(lab[1]), dm(ks[1]), _flatcomp(c1), a14(lab[2]), dm(ks[2]),
-                   rem ? [(c2[i][1], c1[i][2]) for i in 1:4] : _flatcomp(c2)]
-        bc || (append!(list, (a14(lab[3]), dm(ks[4], rem ? ks[2] : ks[4]))); rem || push!(list, _flatcomp(c3)))
+        list = Any[a14(lab[1]), dm(ks[1]), _flatcomp(c1), a14(lab[2]), dm(ks[2]), _flatcomp(c2)]
+        bc || append!(list, ks[1] == 8 ? (a14(lab[3]), dm(ks[4])) : (a14(lab[3]), dm(ks[4]), _flatcomp(c3)))     # the removal has no species beside NMV
         ffmt(io, "(6X,A9/" * lm * "/" * lm * (bc ? ")" : "/" * lm * ")"), "VOLUME:  ", list...)
         return
     end

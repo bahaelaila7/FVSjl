@@ -4013,6 +4013,30 @@ The limit is at the start of `GRADD`. What writes `WK2` after it keeps the limit
 
 **Divergence from stock FVS:** FVSjl has the limit in the same place, and ON uses the search of the other variants. Changed: dead trees, snags and carbon after such a `FIXMORT`; in ON the last digits of `MortPH`. Correction for FVS: [mortality_limit.patch](patches/mortality_limit.patch).
 
+## Reports of BC and ON (2027-01-01, repaired in 0.4.5)
+
+### metric/vbase/disply.f:153, 163, 167 — species and total in the lines of the removed volume (BC, ON)
+
+The line of the removed merchantable volume prints its four shares (`OSPMR`) beside the species of the removed total volume (`IOSPTV`), and in ON the line of the net volume prints the total of the merchantable volume.
+
+- Independent evidence: vbase/disply.f:106 prints `OSPMR` with `IOSPMR`; the lines of the standing volume use the species and the total of their own.
+- Best argument for the present code: none found.
+- Run: 9 reports of BC and ON in test/fixtures/report change, only in these lines; a removal without any volume now has no species.
+
+Correction for FVS: [disply_removals_bc_on.patch](patches/disply_removals_bc_on.patch).
+
+### canada/bc/dgdriv.f:323, canada/on/dgdriv.f:295 — the site index of the calibration file is cut off (BC, ON)
+
+`CALBSTAT` writes the site index of the site species as a whole number in feet. BC and ON cut the fraction off, all US variants take the nearest number. A site index in metres is almost never a whole number of feet.
+
+- Independent evidence: the 21 US versions of `DGDRIV` with this line have `NINT`.
+- Best argument for the present code: a cut off number is still in the class of the site index. No reader of the file uses classes.
+- Run: test/fixtures/cheapo, `bc_site` and `on_site`: 19.7 m (64.6 ft) gives 65 and not 64, 17.9 m (58.7 ft) gives 59 and not 58.
+
+Correction for FVS: [dgdriv_site_index_rounded.patch](patches/dgdriv_site_index_rounded.patch).
+
+**Divergence from stock FVS:** FVSjl has the corrected reports.
+
 ## Patches without a section of their own
 
 Each keeps FVS from stopping. The two for calls with too few arguments also give a value to arguments that had none.

@@ -25,10 +25,10 @@ end
 # text so the engine reads it through the same KEYRDR path; `.key`/anything else is
 # read verbatim. The base path (used to locate the companion `.tre`/`.csv`) is the
 # input minus its extension.
-function _keyword_reader(keypath::AbstractString)
+function _keyword_reader(keypath::AbstractString, variant::AbstractVariant)
     ext = lowercase(splitext(keypath)[2])
     if ext == ".yaml" || ext == ".yml"
-        text = keyfile_string(read_keywords_yaml(keypath))
+        text = keyfile_string(read_keywords_yaml(keypath; variant))
         return KeywordReader(IOBuffer(text)), first(splitext(keypath))
     end
     return open(io -> KeywordReader(io), keypath), strip_key_ext(keypath)
@@ -364,7 +364,7 @@ Convenience: open `keypath`, build a fresh state, and initialize the FIRST stand
 function initialize(keypath::AbstractString; variant::AbstractVariant = Southern(),
                     faithful::Bool = true)
     s = StandState(variant; faithful = faithful)
-    kr, base = _keyword_reader(keypath)            # accepts .key OR .yaml/.yml (structured or positional)
+    kr, base = _keyword_reader(keypath, variant)   # accepts .key OR .yaml/.yml (structured or positional)
     reason = initialize!(s, kr, base)
     return s, reason
 end
@@ -394,7 +394,7 @@ end
 function StandReader(keypath::AbstractString; variant::Union{AbstractVariant,Nothing} = nothing, faithful::Bool = true,
                      report::Union{Nothing,Tuple{String,String}} = nothing)
     variant = _resolve_variant(keypath, variant)   # explicit arg wins; else YAML `variant:`; else SN
-    kr, base = _keyword_reader(keypath)
+    kr, base = _keyword_reader(keypath, variant)
     kr.name = _ckeyfn(keypath)
     return StandReader(kr, base, variant, faithful, nothing, false, 0, false, report, UInt8[], Int32(0))
 end

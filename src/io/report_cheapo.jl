@@ -48,7 +48,7 @@ _jocalb(s) = (m = _mrep(s); m === nothing ? 0 : Int(get(m.e, :jocalb, 0)))
 function calbstat_head!(s)
     u = _jocalb(s); u > 0 || return
     p = s.plot; m = _mrep(s); is = Int(p.site_species)
-    si = is <= 0 ? 0 : _metric_variant(s.variant) ? unsafe_trunc(Int, p.sp_site_index[is]) : _nt(p.sp_site_index[is])      # canada/{bc,on}: ISI=INT(SITEAR)
+    si = is <= 0 ? 0 : _nt(p.sp_site_index[is])
     unit_w!(s, u, "(' CALBSTAT ',A8,A10,1X,A8,1X,A26,1X,A4,1X,I3,1X,I2,1X,I3,1X,I3,1X,A)", rpad(_vver(s), 8), rpad(m.date, 10),
             rpad(m.time, 8), rpad(String(p.stand_id), 26), rpad(String(p.mgmt_id), 4), Int(s.control.ev_x.hab_kodtyp), is, si, Int(p.stand_age), FVS_VERSION_DATE)
     return
