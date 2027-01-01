@@ -47,7 +47,7 @@ function card_f(kw, date, f...)
     return push!(out, s)
 end
 "The metric builds of FVS compare a stand density index and Curtis' relative density per acre (cuts.f) although their results are per hectare."
-const _SDI_HA = 2.471; const _RD_METRIC = 0.2296 / sqrt(2.54)
+const _SDI_HA = 2.471; const _RD_METRIC = 0.2296 / sqrt(2.54); const _M3_HA = 0.06997
 block(name, lines...; date = "") = [card(name, date); collect(Iterators.flatten(l isa AbstractString ? (l,) : l for l in lines)); "END"]
 pct(x) = x === nothing ? nothing : x / 100
 or(x, d) = x === nothing ? d : x
@@ -157,7 +157,9 @@ act("which_first", "cut", "Which trees go first", "SPECPREF, SPLEAVE, TCONDMLT",
 end
 act("cut_rules", "cut", "Smallest cut worth doing", "MINHARV", "scale", "A cut that would bring less than this is not done at all.",
     fd("ba", "Basal area", "number"; unit = "sq ft/acre", min = 0, term = "Basal area"), fd("total", "Total volume", "number"; unit = "cu ft/acre", min = 0), fd("merch", "Merchantable volume", "number"; unit = "cu ft/acre", min = 0, term = "Merchantable volume"),
-    fd("saw", "Sawlog volume", "number"; unit = "cu ft/acre", min = 0), fd("board", "Board feet", "number"; unit = "bd ft/acre", min = 0, term = "Board foot"); level = 2) do p, date, c; [card("MINHARV", date, p("ba"), p("total"), p("merch"), p("saw"), p("board"))]; end
+    fd("saw", "Sawlog volume", "number"; unit = "cu ft/acre", min = 0, not = METRIC), fd("board", "Board feet", "number"; unit = "bd ft/acre", min = 0, term = "Board foot", not = METRIC),
+    fd("net", "Net merchantable volume", "number"; unit = "cu ft/acre", min = 0, only = ["ON"]); level = 2) do p, date, c         # BC and ON: another order, and the net volume in cubic feet per acre (metric/vbase/initre.f:2126-2150)
+    [c.metric ? card("MINHARV", date, p("merch"), or(p("net"), 0) / _M3_HA, p("ba"), p("total")) : card("MINHARV", date, p("ba"), p("total"), p("merch"), p("saw"), p("board"))]; end
 
 # ---- new trees ---------------------------------------------------------------------------------------------------------------------------------------
 _origin(kw) = (p, date, c) -> begin
@@ -299,6 +301,8 @@ const CONDITIONS = [
     (id = "after_cut", title = "something was cut", keyword = "CUT EQ YES", fields = [fd("share", "At least", "number", 0; unit = "% of the basal area", min = 0, max = 100, help = "0 = any cut.", term = "Basal area")], wait = 0, text = p -> p("share") == 0 ? "CUT EQ YES" : "CUT EQ YES AND ABA LT BBA*$(shown(1 - p("share") / 100))"),
     (id = "every", title = "every few periods", keyword = "MOD(CYCLE, …)", fields = [fd("n", "Every … periods", "number", 2; min = 1, term = "Cycle"), fd("from", "starting with period", "number", 1; min = 1)], wait = 0, text = p -> "CYCLE GE $(shown(p("from"))) AND MOD(CYCLE-$(shown(p("from"))),$(shown(p("n")))) EQ 0"),
     (id = "formula", title = "a condition of your own", keyword = "IF …", fields = [fd("text", "Condition", "formula", "BBA GT 150 AND AGE LT 100"; help = "Any expression of the FVS event monitor.", term = "Event monitor")], wait = 0, text = p -> one_line(p("text")))]
+"BC and ON: these values are not in the units of the results there, and the stocking formula is one for inches and acres."
+const METRIC_CONDITIONS = Dict("rd" => "BRDEN GT" => "BBA/SQRT(BADBH) GT", "sdi" => "BSDI2 GT" => "BSDI2*$_SDI_HA GT", "mai" => "*MAI" => "*MAI*$_M3_HA", "stocked" => "25000*(BADBH+1)" => "$(25000 * _SDI_HA)*(BADBH/2.54+1)")
 
 "Tables and pictures a run can write: name, what it is good for, keywords for the stand, keywords for the DATABASE block."
 const OUTPUTS = [

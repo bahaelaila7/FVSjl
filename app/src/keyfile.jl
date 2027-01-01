@@ -57,7 +57,7 @@ function activity_lines(w::Writer, a, last_year)
     elseif t == "condition"
         i = findfirst(c -> c.id == get(w_, "condition", ""), CONDITIONS); i === nothing && throw(Problem(400, "Choose the condition of “$(d.title)”.")); c = CONDITIONS[i]
         text = c.text(reader(c.fields, something(get(w_, "values", nothing), Dict{String,Any}()), w.metric)); isempty(strip(text)) && throw(Problem(400, "The condition of “$(d.title)” is empty."))
-        w.metric && c.id == "rd" && (text = replace(text, "BRDEN GT" => "BBA/SQRT(BADBH) GT"))           # there BRDEN is neither the one nor the other
+        w.metric && haskey(METRIC_CONDITIONS, c.id) && (text = replace(text, METRIC_CONDITIONS[c.id]))
         wait = whole(something(get(w_, "wait", nothing), c.wait), "The years to wait"); delay = whole(something(get(w_, "delay", nothing), 0), "The delay")
         n = length(w.head); lines = write_(delay, x -> delay + Int(round(x)))
         return [card("IF", wait); split_formula(text); "THEN"; lines; "ENDIF"]

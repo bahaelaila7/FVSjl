@@ -167,7 +167,17 @@ The 16 cases in which FVSjl still differed from FVS at the end of the trials are
 
 - **SDI and relative density as a target in ON and BC:** `THINSDI`, `THINPT` and `THINQFA` do not take an SDI in the unit of the reports (per hectare), and `THINPT` does not take a relative density in the unit of `THINRDEN`. FVSjl does the
   same as FVS, because it is not clear which unit is meant. The [guide](docs/guide/VARIANTS.md#units-of-the-keyword-cards-in-bc-and-on) says how the numbers are read.
-- **Runs with several stands:** some values of a later stand can come from the stand before it, as in FVS: the merchantable volume in the first row of `FVS_RD_Sum`, the age (`TreeAge`) and the point number (`ActPt`) of some new trees in the tree tables, and the fuel model
+- **Event Monitor in BC and ON:** some values for `IF` and `COMPUTE` still have the wrong unit, as in FVS. To be corrected in 0.4.5. Until then a condition must use the number in the unit of this list:
+  - heights in feet: `CRBASEHT`, `AHTWTBA`, `BMAXHS`, `AMAXHS`, `BMINHS` and `AMINHS`; `BHTWTBA` is the height in feet times 2.47
+  - diameters in inches: `BDBHWTBA`, `ADBHWTBA`, `BGMD` and `AGMD`
+  - stand density index per acre: `ASDI`, `ASDIMAX`, `BSDI2` and `ASDI2`
+  - `MAI` in cubic feet per acre and year, while `PAI` is in m3 per hectare: write `PAI LT MAI*0.06997`
+  - wind speed: `TORCHIDX` in miles per hour, `CROWNIDX` in miles per hour times 0.3048
+  - `BCCF` and `LAT` are 2.47 times too high; `SNAGS` (number and basal area) and, in ON, the number of `ACORNS` have a wrong factor as well
+- **Root disease in the US variants:** the merchantable volume of the living trees in the disease areas (`Live_Merch_CuFt` in `FVS_RD_Sum`, and the same column of the text report) is wrong, as in FVS since August 2025, and mostly much too low. This fault
+  does not affect growth or the other columns. To be corrected in 0.4.5.
+- **Net merchantable volume in ON:** the columns `NCuM` and `RNCuM` of `FVS_Summary2_East_Metric`, and with them the net volume in the results of the web app, are always 0, as in FVS. The summary file and `CCuM` of `FVS_Summary_East_Metric` have the value.
+- **Runs with several stands:** some values of a later stand can come from the stand before it, as in FVS: the age (`TreeAge`) and the point number (`ActPt`) of some new trees in the tree tables, and the fuel model
   of a stand without trees, on which its fuels and potential fire depend. Growth and summary are not affected. Run the stand alone to get values that do not depend on other stands.
 - **Sprouts close to the maximum height of their species:** the diameter that belongs to the height becomes impossibly large, as in FVS, because the height curve ends there. It needs a very high site index.
 
@@ -232,6 +242,9 @@ intention is not clear is still the same as in FVS.
 
 - **British Columbia and Ontario:** treatments that are carried out only under a condition, and thinnings by a share of the stand, now have an effect (known limitation of 0.4.3). For the thinnings, the app also converted
   the target to other units although FVS does this itself.
+- **BC and ON:** the form "Smallest cut worth doing" writes its values in the order of the `MINHARV` card of these variants; until 0.4.3 they came in the order of the US card, so that a cut was compared with the wrong minimum. The conditions "growth has passed its
+  peak", "stocking is above or below normal" and the density index after Zeide compare values of the same unit. Please check plans in BC and ON that use one of these four.
+- **ON:** the merchantable volume of the results is the gross merchantable volume (GMV); the app showed the total volume in its place, and no net volume in the tables by species and size. Results of a run without a database are shown in BC and ON as well.
 
 ### Updating
 

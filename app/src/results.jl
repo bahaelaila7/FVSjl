@@ -8,8 +8,9 @@ function out_table(db, name)
     t = db_tables(db); for s in ("", "_East", "_Metric", "_East_Metric"); i = findfirst(x -> lowercase(x) == lowercase(name * s), t); i === nothing || return t[i]; end; return nothing
 end
 
-const _SUMMARY = [("tpa", "Tpa", "Tph"), ("ba", "BA"), ("sdi", "SDI"), ("sdimax", "SDIMax"), ("ccf", "CCF"), ("topht", "TopHt"), ("qmd", "QMD"), ("volume", "TCuFt", "TCuM", "MCuM"), ("merch", "MCuFt", "MCuM"), ("board", "BdFt", "NABdM", "NCuM"),
-    ("cut_tpa", "RTpa", "RTph"), ("cut_volume", "RTCuFt", "RTCuM", "RMCuM"), ("cut_merch", "RMCuFt", "RMCuM"), ("cut_board", "RBdFt", "RNABdM", "RNCuM"), ("growth", "Acc"), ("mortality", "Mort"), ("mai", "MAI")]
+# ON: MCuM is the total volume (GTV), SCuM the merchantable (GMV), NCuM the net one (metric/vdbsqlite/dbssumry.f)
+const _SUMMARY = [("tpa", "Tpa", "Tph"), ("ba", "BA"), ("sdi", "SDI"), ("sdimax", "SDIMax"), ("ccf", "CCF"), ("topht", "TopHt"), ("qmd", "QMD"), ("volume", "TCuFt", "TCuM", "MCuM"), ("merch", "MCuFt", "SCuM", "MCuM"), ("board", "BdFt", "NABdM", "NCuM"),
+    ("cut_tpa", "RTpa", "RTph"), ("cut_volume", "RTCuFt", "RTCuM", "RMCuM"), ("cut_merch", "RMCuFt", "RSCuM", "RMCuM"), ("cut_board", "RBdFt", "RNABdM", "RNCuM"), ("growth", "Acc"), ("mortality", "Mort"), ("mai", "MAI")]
 
 """
 The course of each stand and of their mean: one row for each period, two in a year with a cut (`stage` 1 before, 2 after it).
@@ -43,7 +44,8 @@ function sum_file(p)
         if startswith(l, "-999")
             m = match(r"^-999\s+\d+\s(.{26})\s(.{4})\s+(\S+)", l); push!(out, Dict{String,Any}("case" => string(length(out) + 1), "stand" => m === nothing ? "" : strip(m[1]), "mgmt" => m === nothing ? "" : strip(m[2]), "weight" => m === nothing ? 1.0 : something(tryparse(Float64, m[3]), 1.0), "rows" => Dict{String,Any}[]))
         elseif !isempty(out)
-            v = tryparse.(Float64, split(l)); (length(v) < 28 || any(isnothing, v[1:28])) && continue
+            v = tryparse.(Float64, split(l)); length(v) == 26 && (v = [v[1:10]; 0.0; v[11:14]; 0.0; v[15:end]])      # BC and ON have no sawlog columns
+            (length(v) < 28 || any(isnothing, v[1:28])) && continue
             row = Dict{String,Any}(zip(("year", "age", "tpa", "ba", "sdi", "ccf", "topht", "qmd", "volume", "merch", "saw", "board", "cut_tpa", "cut_volume", "cut_merch", "cut_saw", "cut_board"), v[1:17])); merge!(row, Dict("growth" => v[24], "mortality" => v[25], "mai" => v[26]))
             cut = v[13] > 0; row["stage"] = cut ? 1 : 0; push!(out[end]["rows"], row)
             cut && push!(out[end]["rows"], merge(row, Dict("stage" => 2, "tpa" => v[3] - v[13], "ba" => v[18], "sdi" => v[19], "ccf" => v[20], "topht" => v[21], "qmd" => v[22], "volume" => v[9] - v[14], "merch" => v[10] - v[15], "board" => v[12] - v[17], "cut_tpa" => 0.0, "cut_volume" => 0.0, "cut_merch" => 0.0, "cut_board" => 0.0)))
@@ -133,7 +135,7 @@ function by_size(rd; width = 2.0, largest = 0.0, metric = false)
         for (what, name) in (("standing", "FVS_TreeList"), ("cut", "FVS_CutList"))
             t = out_table(db, name); t === nothing && continue; have = [c[1] for c in db_columns(db, t)]; col(ns...) = (i = _first(have, ns...); i === nothing ? "0" : ident(have[i]))
             sp, n, d, dead = col("SpeciesFVS", "Species"), col("TPA", "TPH"), col("DBH"), col("MortPA", "MortPH"); cls = "CAST(($d + 0.0001) / ? AS INTEGER) * ?"; largest > 0 && (cls = "min($cls, $largest)"); k = metric ? 0.00007854 : 0.005454154
-            _, rows = query(db, "SELECT StandID, Year, trim($sp), $cls, sum($n), sum($n * $d * $d * $k), sum($n * $(col("TCuFt", "TCuM"))), sum($n * $(col("MCuFt", "MCuM"))), sum($n * $(col("BdFt", "NABdM", "NCuM"))), sum($dead) FROM $(ident(t)) GROUP BY 1, 2, 3, 4", [width, width])
+            _, rows = query(db, "SELECT StandID, Year, trim($sp), $cls, sum($n), sum($n * $d * $d * $k), sum($n * $(col("TCuFt", "TCuM"))), sum($n * $(col("MCuFt", "MCuM"))), sum($n * $(col("BdFt", "NABdM", "CCum"))), sum($dead) FROM $(ident(t)) GROUP BY 1, 2, 3, 4", [width, width])
             for r in rows; k = get(runs, strip(string(r[1])), (1, 1.0)); push!(out, Dict(zip(("what", "stand", "year", "species", "class", "tpa", "ba", "volume", "merch", "board", "deaths", "weight"), Any[what; r[1:4]; [x === nothing ? 0.0 : x / k[1] for x in r[5:10]]; k[2]]))); end
         end
     end
