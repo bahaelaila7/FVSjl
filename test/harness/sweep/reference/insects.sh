@@ -13,7 +13,7 @@ REF=$(realpath "$1"); OUT=$(realpath -m "$2"); shift 2; HERE=$(cd "$(dirname "$0
 D=${BASE:-/workspace/.fvsup/tmp/repaired1229}; T0=/workspace/.fvsup/tmp/strict; H=${WORK:-/workspace/.fvsup/tmp/ins$(basename $REF)}; T=$H/T; ulimit -c 0
 if [ ! -d $T/fvs ]; then mkdir -p $T/work; cp -rs $T0/fvs $T/fvs; ln -s $T0/shims $T/shims
   (cd $D/src && find . -type f | while read f; do { [ -f $T0/fvs/$f ] && cmp -s <(tr -d '\r' < $T0/fvs/$f) $f; } || cp --remove-destination $f $T/fvs/$f; done); (cd $REF/f && find . -type f | while read f; do cp --remove-destination $f $T/fvs/$f; done); fi
-if [ ! -d $H/fix ]; then mkdir -p $H/fix/base; for d in lpmpb dftm wsbwe dfb wpbr; do mkdir $H/fix/$d; cp -L $T/fvs/$d/*.* $H/fix/$d/; done; cp -L $T/fvs/base/fvs.f $H/fix/base/; cd $H/fix
+if [ ! -d $H/fix ]; then mkdir -p $H/fix/base; for d in lpmpb dftm wsbwe dfb wpbr; do mkdir $H/fix/$d; cp -L $T/fvs/$d/*.* $H/fix/$d/; done; sed 's/\r*$/\r/' $T/fvs/base/fvs.f > $H/fix/base/fvs.f; cd $H/fix       # build.py writes fvs.f without CR, the patches of the models have it
   for p in insects_{dftm,mpb_popdyn,wsbwe,dfb_cr,hosts,dfb_no_large_trees}; do patch -s --binary -p1 < $P/$p.patch || exit 1; done
   for p in $(awk '{print $1}' $REF/patches.txt); do f=$P/$p.patch; [ -f $f ] || continue; m=$(sed -n 's#^+++ b/\(\(dfb\|dftm\|lpmpb\|wsbwe\|wpbr\)/[^[:space:]]*\).*#\1#p' $f); [ -n "$m" ] || continue
     sed -i 's/\r$//' $m; tr -d '\r' < $f | patch -s --no-backup-if-mismatch -p1 || exit 1; echo "$p" >> $H/patches; done
