@@ -2844,7 +2844,7 @@ not stored). The other parts have no patch.
 Found while FVS's file was being translated (see [RESTART_FILES.md](guide/RESTART_FILES.md)). Read in the source, and seen in runs only where it says so:
 
 - **Summary rows.** IOSUM has 22 values for a cycle, but PUTSTD and GETSTD see it as ROSUM(20,MAXCY1) (pg/putstd.f:734, getstd.f:722): the last rows are cut short, from about cycle 11 on.
-- **CRNMULT.** Its multipliers and DBH limits are local variables of CROWN, so a card used before the stop has no effect after it. FVSjl takes them from the card, which is in the file (0.4.4).
+- **CRNMULT.** Its multipliers and DBH limits are local variables of CROWN, so a card used before the stop has no effect after it. FVSjl takes them from the card, which is in the file (0.4.4); a card with the dub flag has done its work in the inventory.
 - **Values that are not stored:** the site variables of PRMFROST in AK (LPERM and the others), the BUDWORM years of the regeneration model (IBWHST, NBWHST), LBIRTH and DAMSEV of the trees, ASTPAR and
   ASBAR of the sprouts, GMULT_C and REIN_C in BC, and the change in diseased area that RDPR prints first (LYAREA).
 - **The insect models.** Nothing of them is stored; the restarted run goes on without them and says nothing.
@@ -3129,7 +3129,7 @@ a segmentation fault at rdshrk.f:267. Patch: `docs/patches/livecrash_rdshrk_cent
 CFTOPK takes the volume between the stump and the break from the taper curve. A VOLUME card can set the stump higher than the break, or higher than the tree. BEHRE then takes the logarithm of a
 negative number. MEASURED: FVSls with `VOLUME 2029 0 1 4 8` (stump of 8 ft) stops with SIGFPE at behre.f:31, called by FMSVOL for a snag; without the traps the volume is NaN.
 The same routine divides by zero for a tree with next to no volume: BHAT = 1 - AHAT is rounded, and AHAT + BHAT is 0. MEASURED: FVSut stops at behre.f:31 for a juniper snag of 1.1 inches and 2 ft (8.6E-11 cubic feet).
-Patch: `docs/patches/livecrash_cftopk_low_break.patch` (no merchantable volume when the break is not above the stump, no volume when AHAT + BHAT is 0, and DTRUNC = 0 without a total volume, fvs-98).
+Patch: `docs/patches/livecrash_cftopk_low_break.patch`, after the CFTOPK part of `livecrash_bc_dbstreesin_cftopk.patch` (no merchantable volume when the break is not above the stump, no volume when AHAT + BHAT is 0, and DTRUNC = 0 without a total volume, fvs-98).
 
 **Divergence from stock FVS:** FVSjl gives such a tree no merchantable volume, as the patched programs do. Upstream draft: fvs-108.
 

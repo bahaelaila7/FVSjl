@@ -73,7 +73,7 @@ In the following cases FVS stops or loses a value that is available in FVSjl. FV
 | Dead trees in the inventory, stop point 7 | Stops with a floating-point exception in most variants; continues with species 0 in the others | Continues without these trees |
 | AK, stop point 6, establishment | PTPAA is 0, so different trees are established | Computes PTPAA from the trees of the file |
 | AK: PRMFROST carried out before the stop | The switch LPERM is not stored: growth continues as without permafrost (`ak/dgf.f:503`, `ak/htgf.f:316`) | Continues with permafrost, as specified by the activity in the file |
-| CRNMULT carried out before the stop | The multiplier and its diameter limits are local variables of `crown.f` and not stored: no effect on later cycles | Continues with the multiplier of the card, as without the stop |
+| CRNMULT carried out before the stop | The multiplier and its diameter limits are local variables of `crown.f` and not stored: no effect on later cycles | Continues with the multiplier of the card, as without the stop. A card with the dub flag (field 7) has done its work on the crowns missing in the inventory and has no effect after the stop |
 | BC, root disease, stop points 2 and 3 | Stops, or does not terminate | Continues |
 | AK, BC, EM, IE, ON: sprouts of suckering species | Stops: `esuckr.f` divides by ASTPAR, which is not stored | Continues |
 | WC, stop point 6, no living trees | Stops at `morts.f:463` | Continues |

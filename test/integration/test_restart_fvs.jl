@@ -62,15 +62,15 @@ end
     @test r[1] == r[2] && !isempty(r[1][2])
 end
 
-# The dub flag (field 7) of a CRNMULT confines it to the crowns of the first cycle that have no value. The file does not say that this has happened.
-@testset "CRNMULT with a dub flag: a run with a stop = the run without one" begin
-    function sums(args...)
-        e = _rf_case("bm", "restart_fvs/bm_crn", "crnmult"); k = joinpath(e, "s.key")
-        write(k, replace(read(k, String), r"^CRNMULT .*$"m => "CRNMULT            0       ALL       0.7       0.0      20.0       1.0"))
-        foreach(a -> cd(() -> _rf_run("bm", a), e), args); return _rf_file(joinpath(e, "s.sum"))
-    end
-    whole = sums(["--keywordfile=s.key"]); @test !isempty(whole)
-    for code in (2, 6); @test sums(["--keywordfile=s.key", "--stopformat=fvs", "--stoppoint=$code,2038,st.fvs"], ["--restart=st.fvs"]) == whole; end
+# The dub flag (field 7) of a CRNMULT confines it to the crowns of the inventory that have no value (19 of the 44 trees of this stand). The file does not say that this has happened.
+# FVSie gives the same with and without the stop. Year 0: a card for every cycle, it applies again in each one; 2006: the first year only.
+@testset "CRNMULT with a dub flag ($date): a run with a stop = the run without one" for date in (0, 2006)
+    sql(t) = "SELECT * FROM FVS_$(t)INIT_COND WHERE STAND_CN = '%StandID%'\nENDSQL\n"
+    key = "STDIDENT\n11855985010690\nDATABASE\nDSNIN\ns.db\nSTANDSQL\n$(sql("STAND"))TREESQL\n$(sql("TREE"))END\nNUMCYCLE         4.0\nCRNMULT   $(lpad(date, 10))       ALL       0.7       0.0      90.0       1.0\nECHOSUM\nPROCESS\nSTOP\n"
+    e = mktempdir(); write(joinpath(e, "s.db"), read(joinpath(_RF_DIR, "..", "tiered", "ie", "stands.db"))); write(joinpath(e, "s.key"), key)
+    sums(args...) = (foreach(a -> cd(() -> _rf_run("ie", a), e), args); _rf_file(joinpath(e, "s.sum")))
+    whole = sums(["--keywordfile=s.key"]); @test count(r"^\d{4} "m, whole) == 5
+    for (code, year) in ((2, 2006), (4, 2006), (6, 2006), (2, 2016), (6, 2016)); @test sums(["--keywordfile=s.key", "--stopformat=fvs", "--stoppoint=$code,$year,st.fvs"], ["--restart=st.fvs"]) == whole; end
 end
 
 # FVS keeps the stumps of a cycle in memory only (ISHAG and the like are not in putstd.f): FVSjl says so when there are some. The stand (oaks, elm) is thinned in 2003.

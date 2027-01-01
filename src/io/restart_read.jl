@@ -389,7 +389,9 @@ function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
         push!(e.rows, r); e.cur = _ev_iosum_cur(r); _ev_scan_uses!(s); (x.ev_tstv[" TPROB"], x.ev_tstv[" BA"]) = (tpa, ba)
     end
     x.ev_x.fmmain_cycle = Int32(code >= 5 ? ic - 1 : ic - 2)                             # FIRE is that of the last FMMAIN
-    crn_lstart_species!(s)                                                                # the file does not say that the dub flag of a CRNMULT has done its work
+    # The dub flag of a CRNMULT (crown.f ICFLG, a local variable): CRATET's CROWN, where it did its work, ran only with a crown missing. In the first cycle its cards are then done; later they are done anyway.
+    acts = c[:IACT]; s.control.crn_lstart_pass = !(ic == 1 && code <= 6) || any(i -> acts[i, 1] == 81 && acts[i, 4] != 0, axes(acts, 1))
+    crn_lstart_species!(s)
     # PARMS( ) of an activity FVS takes later in the cycle (opget.f): FVSjl has their values earlier.
     code >= 2 && (x.acts.grincr_cycle = ic - 1; ev_opeval!(s, :grincr); x.acts.grincr_cycle = ic; ev_opeval!(s, :cut))
     code >= 4 && ev_opeval!(s, :mult); code >= 5 && (ev_opeval!(s, :fmmain); ev_opeval!(s, :gradd))
