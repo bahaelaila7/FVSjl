@@ -16,7 +16,6 @@ stand:
     - END: {}
     - ECON: {}
     - raw: "STRTECON        2025         4                   1"     # start, interest rate in percent, 1 = also compute SEV
-    - raw: "PCTSPEC          0.1         3     0.001"               # count every cut as a sale
     - raw: "PLANTCST         180         6"                         # planting, dollars per acre
     - raw: "ANNUCST            5"                                   # tax and administration, dollars per acre and year
     - raw: "HRVRVN           0.8         1         5       ALL"     # dollars per tree from 5 inches

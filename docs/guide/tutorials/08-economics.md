@@ -30,7 +30,6 @@ stand:
     - END: {}
     - ECON: {}
     - raw: "STRTECON        2025         4                   1"     # start, interest rate in percent, 1 = also compute SEV
-    - raw: "PCTSPEC          0.1         3     0.001"               # count every cut as a sale
     - raw: "PLANTCST         180         6"                         # planting, dollars per acre
     - raw: "ANNUCST            5"                                   # tax and administration, dollars per acre and year
     - raw: "HRVRVN           0.8         1         5       ALL"     # dollars per tree from 5 inches
@@ -54,12 +53,12 @@ The economic keywords are written between `ECON` and `END`:
 | Keyword | Meaning |
 |---|---|
 | `STRTECON` | The calculation starts in 2025, with an interest rate of 4 percent. The 1 requests the soil expectation value. |
-| `PCTSPEC` | Defines which cuts are too small to be sold. With these values practically every cut is a sale. |
 | `PLANTCST`, `ANNUCST` | Cost of planting per acre; yearly cost per acre. |
 | `HRVRVN` | Price, unit and smallest diameter. Unit 1 is dollars per tree, unit 3 dollars per 100 cubic feet. |
 
 ::: warning Two rules that are easily overlooked
-- **Without `PCTSPEC` every harvest is a sale.** FVS counts no harvest without this card, neither its costs nor its income. FVSjl has corrected this since version 0.4.4 ([Faults found in the FVS source](../../FVS_SOURCE_BUGS.md)).
+- **Every harvest is a sale, unless `PCTSPEC` says otherwise.** That card sets the smallest volume and the smallest mean diameter of a sale. In the eastern variants its cubic volume is that of sawtimber. With the card, a thinning that
+  takes only smaller trees is therefore not a sale, even if they are priced per tree. FVS counts no harvest at all without the card; FVSjl has corrected this since version 0.4.4 ([Faults found in the FVS source](../../FVS_SOURCE_BUGS.md)).
 - **In the eastern variants, prices per cubic foot apply to sawtimber only.** Smaller trees are therefore priced per tree here.
 :::
 
@@ -77,7 +76,7 @@ The results are in the table `FVS_EconSummary` of `FVSOut.db`. For four plans, i
 | Harvest at 30 years | 355 | 811 | −37 | 3.4 % | −35 |
 | Harvest at 40 years | 405 | 1,973 | 107 | 4.9 % | 143 |
 | Harvest at 50 years | 455 | 3,316 | 154 | 5.0 % | 187 |
-| Thinned at 15 and 25, harvest at 40 years | 405 | 2,086 | 150 | 5.3 % | 194 |
+| Thinned at 15 and 25, harvest at 40 years | 405 | 2,132 | 175 | 5.5 % | 224 |
 <!-- end -->
 
 | Column | Meaning |
@@ -87,9 +86,10 @@ The results are in the table `FVS_EconSummary` of `FVSOut.db`. For four plans, i
 | **SEV** | [Soil expectation value](../GLOSSARY.md#soil-expectation-value): the value of the bare land if the same plan is repeated indefinitely. |
 
 - **Thirty years is too early.** Most trees are still below 10 inches and are sold at the low price per tree.
-- **Fifty years has the highest PNV, but not the highest SEV.** The harvest is larger, but the land is occupied ten years longer. SEV takes this into account and is therefore the appropriate measure for plans of
+- **Without thinning, fifty years is the best of the three.** The harvest is larger, but the land is occupied ten years longer than with forty. SEV takes this into account and is therefore the appropriate measure for plans of
   different length.
-- **Thinning pays.** The first thinning earns nothing, because the trees are too small to sell. The remaining trees grow faster and reach the diameters with the high prices earlier:
+- **Thinning pays.** The two thinnings earn 46 and 124 dollars per acre. The final harvest still earns about as much as without thinning, 1,962 instead of 1,973 dollars, because the remaining trees grow faster and more of them reach the
+  diameters with the high prices:
 
 ![Average diameter of the pines with and without thinning](img/pine_qmd.svg)
 
@@ -98,6 +98,7 @@ The table `FVS_EconHarvestValue` shows the income by diameter class:
 <!-- sql pine_thinned | SELECT Year AS year, Min_DBH AS from_inches, Total_Value AS dollars_per_acre FROM FVS_EconHarvestValue WHERE Total_Value > 0 ORDER BY Year, Min_DBH -->
 | year | from_inches | dollars_per_acre |
 | --- | --- | --- |
+| 2040 | 5 | 46 |
 | 2050 | 5 | 124 |
 | 2065 | 8 | 47 |
 | 2065 | 10 | 1216 |
