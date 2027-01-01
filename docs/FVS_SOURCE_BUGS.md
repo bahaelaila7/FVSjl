@@ -3928,6 +3928,30 @@ that of tree `I`: `CFVOLI = SCFV(I)` in CS, LS, NE and SN, `MCFV(I)` in the othe
 
 FVSjl had the same fault until 0.4.3. Correction for FVS: [cuts_econ_cubic_volume.patch](patches/cuts_econ_cubic_volume.patch).
 
+## metric/base/evldx.f — Event Monitor values of BC and ON in another unit than their name says (2027-01-01, repaired in 0.4.5)
+
+`EVLDX` loads the values of the Event Monitor and converts them to metric units with jump lists. The lists are older than the values: group 1 has 40 places for 60 values, group 2 has 25 for 38, group 4 has 25 for 50. A value behind the end of its list is loaded in US units, and some places have the factor of a
+neighbour.
+
+| Values | FVS | Corrected |
+|---|---|---|
+| `BCCF`, `LAT` | multiplied by 2.47 | as they are (percent, degrees) |
+| `BHTWTBA`, `AHTWTBA`, `BMAXHS`, `AMAXHS`, `BMINHS`, `AMINHS`, `CRBASEHT` | feet (`BHTWTBA`: multiplied by 2.47) | m |
+| `BDBHWTBA`, `ADBHWTBA`, `BGMD`, `AGMD` | inches | cm |
+| `ASDI`, `ASDIMAX`, `BSDI2`, `ASDI2` | per acre | per ha |
+| `MAI` | ft3/acre | m3/ha |
+| `CROWNIDX`, `TORCHIDX` | miles/h (`CROWNIDX`: multiplied by 0.3048) | km/h |
+| `SNAGS(1,...)`, `SNAGS(2,...)`, `ACORNS(1,...)` | the factor of volume or weight | per ha, m2/ha |
+
+- Independent evidence: the same quantity has the metric unit in another place of FVS, for every value in the table: its partner before or after the cut (`ACCF`, `BSDI`, `BSDIMAX`), the function for a part of the stand (`SPMCDBH`, `SUMSTAT`, `STRSTAT`), or the printed report (`FVS_PotFire`, the summary). The comment beside
+  `ACORNS` says that the factor converts pounds, but kind 1 is a number.
+- Best argument for the present code: an old keyword file may contain a limit that was found by trial. It does not hold for a value that differs from its partner by a factor: `ASDI` after a period without a cut is 40 percent of `BSDI`.
+- Run: each value in a `COMPUTE` and in an `IF` with a limit between the number before and after the correction (test/fixtures/em_metric, cases `on_units` and `bc_units`): every `IF` decides differently. 400 of 400 numbers agree with the tables and reports in which the same quantity is printed.
+
+Not changed, because the sources do not settle the unit: `ARDEN` and its use in `THINRDEN` (Curtis density multiplied by 2.47; in ON `BRDEN` was 3.309 and `ARDEN` 1.339 in a period without a cut), the board foot values of ON, and place 7 of `DBHDIST`. Always 0 in both variants: `BRDEN2`, and `BSCUFT`, `ASCUFT` and `RSCUFT`, whose unit the patch corrects as well.
+
+**Divergence from stock FVS:** FVSjl has the corrected units (one table, `EV_VALUE_UNITS` and `EV_FUNCTION_UNITS` in src/engine/event_monitor.jl). Changed: `COMPUTE` and conditions in BC and ON that use one of these values. Correction for FVS: [metric_evldx_units.patch](patches/metric_evldx_units.patch).
+
 ## Patches without a section of their own
 
 Each keeps FVS from stopping. The two for calls with too few arguments also give a value to arguments that had none.

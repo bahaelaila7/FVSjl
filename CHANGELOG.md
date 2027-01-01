@@ -3,6 +3,14 @@
 The version number follows the [roadmap](docs/status/ROADMAP.md): 0.4 is phase 4, the complete port that the certification sweep
 runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.4 and so on.
 
+## 0.4.5 (not released)
+
+### Event Monitor values of BC and ON have metric units
+
+20 values and three kinds of results of functions had US units or a wrong factor in BC and ON, as in FVS: `BCCF`, `LAT`, `BHTWTBA`, `AHTWTBA`, `BDBHWTBA`, `ADBHWTBA`, `BGMD`, `AGMD`, `ASDI`, `ASDIMAX`, `BSDI2`, `ASDI2`, `MAI`, `CROWNIDX`, `TORCHIDX`, `CRBASEHT`, `BMAXHS`, `AMAXHS`, `BMINHS`, `AMINHS`,
+`SNAGS(1,...)`, `SNAGS(2,...)` and, in ON, `ACORNS(1,...)`. **Please check the limits in conditions (`IF`) that use one of them:** a condition can now decide differently, and with it the treatments that follow. Other variants do not change.
+A condition written for 0.4.4 with the factor of its list of known limitations, such as `PAI LT MAI*0.06997`, must be written without it: `PAI LT MAI`. The ready conditions of the web app need no change.
+
 ## 0.4.4
 
 FVSjl 0.4.4 corrects the differences from FVS that a large trial found: 4,291 runs with random combinations of stands, keywords, reports and extensions in all 24 variants, each compared with FVS in every table, report,

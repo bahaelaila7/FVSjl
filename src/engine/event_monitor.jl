@@ -414,47 +414,49 @@ function _ev_register_unknown!(s, n::EvNode)
     return
 end
 
-"Resolve an event-monitor variable to its current value. Extend as scenarios need."
-# metric/base/evldx.f (the ON/BC builds) converts every test variable as it loads it (evldx.f:89-170 GOTO tables by slot,
-# imperial → metric). The slot tables are kept verbatim, quirks included: LAT (TSTV1(37)), BHTWTBA and BSCUFT are divided
-# by ACRtoHA, while ACCF/ASDI/ASDIMAX/ARDEN (TSTV2 6, 13-15) are not converted at all; BSTRDBH/ASTRDBH (TSTV4 18-19) are
-# ·INtoCM and CROWNIDX (TSTV4 22) ·FTtoM. Slots past each table's end (TSTV1 > 40,
-# TSTV2 > 25, TSTV3 > 20, TSTV4 > 25) fall through to the unconverted load.
-#   :ha ÷ACRtoHA   :v3 ·FT3pACRtoM3pHA   :b2 ·FT2pACRtoM2pHA   :m ·FTtoM   :cm ·INtoCM
-const _EV_METRIC_VAR = Dict{String,Symbol}(
-    # TSTV1 (codes 101-160)
-    "BTPA" => :ha, "BTCUFT" => :v3, "BMCUFT" => :v3, "BBA" => :b2, "BCCF" => :ha, "BTOPHT" => :m, "BADBH" => :cm,
-    "BSDIMAX" => :ha, "BSDI" => :ha, "BRDEN" => :ha, "BRDEN2" => :ha, "BHTWTBA" => :ha, "BSCUFT" => :ha,
-    "ELEV" => :m, "SITE" => :m, "LAT" => :ha,
-    # TSTV2 (codes 201-238)
-    "ATPA" => :ha, "ATCUFT" => :v3, "AMCUFT" => :v3, "ABA" => :b2, "ATOPHT" => :m, "AADBH" => :cm,
-    "RTPA" => :ha, "RTCUFT" => :v3, "RMCUFT" => :v3, "AMERBIO" => :ha,
-    # TSTV3 (codes 301-312)
-    "ACC" => :v3, "MORT" => :v3, "PAI" => :v3, "DTPA" => :ha, "DBA" => :b2,
-    # TSTV4 (codes 401-428)
-    "BSTRDBH" => :cm, "ASTRDBH" => :cm, "CROWNIDX" => :m)
+# Units of the Event Monitor in BC and ON (metric/base/evldx.f, with docs/patches/metric_evldx_units.patch), in one table for the values and one
+# for the functions. What is not listed has no unit (CCF, latitude, percentages, codes), or its unit cannot be proven and stays as in FVS
+# (ARDEN, DBHDIST, board feet): docs/FVS_SOURCE_BUGS.md.
+"The Event Monitor shows the model's value x as x·mul/div."
+struct EvUnit; mul::Float32; div::Float32; end
+(u::EvUnit)(x::Float32) = x * u.mul / u.div
+const EV_PHA = EvUnit(1f0, ACRE_TO_HA);       const EV_M3HA = EvUnit(FT3PACRE_TO_M3PHA, 1f0); const EV_M2HA = EvUnit(FT2PACRE_TO_M2PHA, 1f0)
+const EV_M   = EvUnit(FT_TO_M, 1f0);          const EV_CM   = EvUnit(IN_TO_CM, 1f0);          const EV_KMH  = EvUnit(MI_TO_KM, 1f0)
+const EV_THA = EvUnit(TON_TO_TONNE, ACRE_TO_HA); const EV_KGHA = EvUnit(LB_TO_KG, ACRE_TO_HA); const EV_KJM2 = EvUnit(BTU_TO_KJ, FT2_TO_M2)
+const EV_VALUE_UNITS = Dict{String,EvUnit}(String(name) => u for (u, names) in (
+    EV_PHA  => "BTPA ATPA RTPA DTPA BSDI ASDI BSDI2 ASDI2 BSDIMAX ASDIMAX BRDEN BRDEN2",
+    EV_M3HA => "BTCUFT BMCUFT BSCUFT ATCUFT AMCUFT ASCUFT RTCUFT RMCUFT RSCUFT ACC MORT PAI MAI",
+    EV_M2HA => "BBA ABA DBA",
+    EV_M    => "BTOPHT ATOPHT BHTWTBA AHTWTBA BMAXHS AMAXHS BMINHS AMINHS CRBASEHT ELEV SITE",
+    EV_CM   => "BADBH AADBH BDBHWTBA ADBHWTBA BGMD AGMD BSTRDBH ASTRDBH",
+    EV_KMH  => "CROWNIDX TORCHIDX") for name in split(names))
+const _EV_ANY = typemin(Int):typemax(Int)
+"Function => unit for each kind of result: the first argument (SUMSTAT: the second)."
+const EV_FUNCTION_UNITS = Dict{Symbol,Vector{Pair{UnitRange{Int},EvUnit}}}(
+    :SPMCDBH  => [1:1 => EV_PHA, 2:2 => EV_M2HA, 3:3 => EV_M3HA, 5:5 => EV_CM, 6:6 => EV_M, 9:9 => EV_M3HA, 10:10 => EV_CM, 11:14 => EV_PHA],
+    :SUMSTAT  => [3:3 => EV_PHA, 4:5 => EV_M3HA, 7:7 => EV_PHA, 8:9 => EV_M3HA, 11:11 => EV_M2HA, 13:13 => EV_M, 15:16 => EV_M3HA],
+    :STRSTAT  => [k => u for o in (0, 10, 20) for (k, u) in (o+1:o+1 => EV_CM, o+2:o+5 => EV_M, o+10:o+10 => EvUnit(HA_TO_ACRE, 1f0))],
+    :SNAGS    => [1:1 => EV_PHA, 2:2 => EV_M2HA, 3:3 => EV_M3HA],
+    :ACORNS   => [1:1 => EV_PHA, 2:2 => EV_KGHA],
+    :POTFMORT => [3:typemax(Int) => EV_M3HA],  :DWDVAL   => [1:1 => EV_M3HA],       :SALVVOL  => [_EV_ANY => EV_M3HA],
+    :DBHDIST  => [_EV_ANY => EV_CM],           :HTDIST   => [_EV_ANY => EV_M],      :POTFLEN  => [_EV_ANY => EV_M],
+    :POTSRATE => [_EV_ANY => EV_M],            :POTREINT => [_EV_ANY => EV_KJM2],   :FUELLOAD => [_EV_ANY => EV_THA],
+    :TREEBIO  => [_EV_ANY => EV_THA],          :HERBSHRB => [_EV_ANY => EV_THA])
+"Function => the arguments that are limits of diameter (the first two, cm) and height (m)."
+const EV_LIMITS = Dict{Symbol,UnitRange{Int}}(:SPMCDBH => 4:7, :SNAGS => 4:7, :SALVVOL => 2:3, :TREEBIO => 5:8)
+
 # The PPE constants AVBTPA…MSPERIOD (algkey.f codes 7001-7010) load through the PARMS branch of evldx.f.
 const _EV_PPE7 = ("AVBTPA", "AVBTCUFT", "AVBMCUFT", "AVBBDFT", "AVBBA", "AVACC", "AVMORT", "TOTALWT", "OLDTARG", "MSPERIOD")
 
-@inline function _ev_metric_cv(k::Symbol, v::Float32)::Float32
-    k === :ha && return v / ACRE_TO_HA
-    k === :v3 && return v * FT3PACRE_TO_M3PHA
-    k === :b2 && return v * FT2PACRE_TO_M2PHA
-    k === :m  && return v * _EV_FTtoM
-    k === :cm && return v * _EV_INtoCM
-    return v
-end
-const _EV_FTtoM = 0.3048f0; const _EV_INtoCM = 2.54f0; const _EV_CMtoIN = 0.3937f0; const _EV_MtoFT = 3.28084f0
-const _EV_HAtoACR = 2.471f0; const _EV_TItoTM = 0.90718f0                       # common/METRIC.F77 PARAMETERs
-
+"Resolve an event-monitor variable to its current value."
 function _event_var(name::AbstractString, ctx::EventCtx)::Float32
     v = _event_var_raw(name, ctx)
     st = ctx.state
     (st === nothing || !_metric_variant(st.variant)) && return v
     cv = st.control.compute_vars                    # a user variable (TSTV5) is loaded as stored
     ((!isempty(cv) && haskey(cv, name)) || name in st.control.compute_names) && return v
-    k = get(_EV_METRIC_VAR, name, :none)
-    return k === :none ? v : _ev_metric_cv(k, v)
+    u = get(EV_VALUE_UNITS, name, nothing)
+    return u === nothing ? v : u(v)
 end
 
 function _event_var_raw(name::AbstractString, ctx::EventCtx)::Float32
@@ -912,81 +914,14 @@ _ev_in_species(s, J::Int, sp::Integer) = J == 0 || J == sp || (J < 0 && Int32(sp
 function _ev_evldx(nm::Symbol, ctx::EventCtx, x::Vector{Float32})::Float32
     ctx.state === nothing && return NaN32
     s = ctx.state::StandState
-    _metric_variant(s.variant) && return _ev_evldx_metric(nm, ctx, s, x)
-    return _ev_evldx_imp(nm, ctx, s, x)
-end
-
-# metric/base/evldx.f (ON, BC): the function blocks take their DBH/height bounds in cm/m (·CMtoIN, ·MtoFT before the call)
-# and convert the result to metric; the argument checks that differ from base are SPMCDBH L ≤ 14 (no sawlog attribute,
-# evldx.f:248), DBHDIST I ≤ 11 (no OSCCUR/OSCREM, :589) and SUMSTAT J ≤ 17 (:641). Results are converted only when
-# defined (an undefined result is GOTO 1001 before the conversion). Conversions follow the Fortran statement order:
-# `RVAL * TItoTM / ACRtoHA` is (RVAL·TItoTM)/ACRtoHA.
-function _ev_evldx_metric(nm::Symbol, ctx::EventCtx, s::StandState, x::Vector{Float32})::Float32
-    na = length(x)
-    _cv(f, r) = isnan(r) ? r : f(r)
-    if nm === :SPMCDBH                                        # evldx.f:281-284 bounds; :491-535 result by attribute L
-        y = copy(x)
-        na >= 4 && (y[4] = x[4] * _EV_CMtoIN); na >= 5 && (y[5] = x[5] * _EV_CMtoIN)
-        na >= 6 && (y[6] = x[6] * _EV_MtoFT);  na >= 7 && (y[7] = x[7] * _EV_MtoFT)
-        r = _ev_spmcdbh(ctx, y)
-        isnan(r) && return r
-        L = unsafe_trunc(Int, x[1] + 0.5f0)
-        k = L == 1 ? :ha : L == 2 ? :b2 : L == 3 ? :v3 : L == 5 ? :cm : L == 6 ? :m : L == 9 ? :v3 : L == 10 ? :cm :
-            11 <= L <= 14 ? :ha : :none                       # 4 (board ft), 7 (cover %), 8 (DMR) unconverted
-        return _ev_metric_cv(k, r)
-    elseif nm === :SUMSTAT                                    # evldx.f:636-662
-        na < 2 && throw(EvAbort(2))
-        i = _ev_nint(x[1]); j = _ev_nint(x[2])
-        (i <= 0 || i > MAXCY1) && return NaN32
-        (j <= 0 || j > 17) && throw(EvAbort(2))
-        r = _ev_sumstat(s, ctx, x)
-        k = (j == 3 || j == 7) ? :ha : (j == 4 || j == 5 || j == 8 || j == 9 || j == 15 || j == 16) ? :v3 :
-            j == 11 ? :b2 : j == 13 ? :m : :none
-        return _cv(v -> _ev_metric_cv(k, v), r)
-    elseif nm === :DBHDIST                                    # evldx.f:586-634: every attribute ·INtoCM (sic)
-        na < 2 && throw(EvAbort(2))
-        i = _ev_nint(x[1]); (i <= 0 || i > 11) && throw(EvAbort(2))
-        return _cv(v -> v * _EV_INtoCM, _ev_dbhdist(s, x))
-    elseif nm === :HTDIST                                     # evldx.f:1117 XLDREG(1) = HT(ISRTI)·FTtoM
-        return _cv(v -> v * _EV_FTtoM, _ev_htdist(s, x))
-    elseif nm === :ACORNS                                     # evldx.f:1295 ·LBtoKG/ACRtoHA
-        return _cv(v -> (v * LB_TO_KG) / ACRE_TO_HA, _ev_acorns(s, x))
-    elseif nm === :STRSTAT                                    # evldx.f:890-899 X by attribute L
-        r = _ev_strstat(s, x)
-        L = _ev_nint(x[1])
-        f = (L == 1 || L == 11 || L == 21) ? _EV_INtoCM : (2 <= L <= 5 || 12 <= L <= 15 || 22 <= L <= 25) ? _EV_FTtoM :
-            (L == 10 || L == 20 || L == 30) ? _EV_HAtoACR : 1f0
-        return _cv(v -> v * f, r)
-    elseif nm in _EV_FFE_FUNS
-        y = x
-        if nm === :SNAGS                                      # evldx.f:737-740 bounds (args 4-7)
-            y = copy(x)
-            na >= 4 && (y[4] = x[4] * _EV_CMtoIN); na >= 5 && (y[5] = x[5] * _EV_CMtoIN)
-            na >= 6 && (y[6] = x[6] * _EV_MtoFT);  na >= 7 && (y[7] = x[7] * _EV_MtoFT)
-        elseif nm === :SALVVOL                                # evldx.f:856-857 (args 2-3)
-            y = copy(x)
-            na >= 2 && (y[2] = x[2] * _EV_CMtoIN); na >= 3 && (y[3] = x[3] * _EV_CMtoIN)
-        elseif nm === :TREEBIO                                # evldx.f:1048-1051 (args 5-8)
-            y = copy(x)
-            na >= 5 && (y[5] = x[5] * _EV_CMtoIN); na >= 6 && (y[6] = x[6] * _EV_CMtoIN)
-            na >= 7 && (y[7] = x[7] * _EV_MtoFT);  na >= 8 && (y[8] = x[8] * _EV_MtoFT)
-        end
-        r = _ev_ffe(nm, s, y)
-        isnan(r) && return r
-        tons(v) = (v * _EV_TItoTM) / ACRE_TO_HA
-        nm === :FUELLOAD && return tons(r)                    # :690
-        nm === :SNAGS    && return r * FT3PACRE_TO_M3PHA      # :744
-        nm === :POTFLEN  && return r * _EV_FTtoM              # :772
-        nm === :POTFMORT && return _ev_nint(x[1]) <= 2 ? r : r * FT3PACRE_TO_M3PHA   # :798-802
-        nm === :SALVVOL  && return r * FT3PACRE_TO_M3PHA      # :861
-        nm === :POTSRATE && return r * _EV_FTtoM              # :949
-        nm === :POTREINT && return (r * BTU_TO_KJ) / FT2_TO_M2   # :975
-        nm === :TREEBIO  && return tons(r)                    # :1055
-        nm === :HERBSHRB && return tons(r)                    # :1131
-        nm === :DWDVAL   && return _ev_nint(x[1]) == 1 ? r * FT3PACRE_TO_M3PHA : r   # :1180
-        return r                                              # FUELMODS, POTFTYPE, CARBSTAT: unconverted
-    end
-    return _ev_evldx_imp(nm, ctx, s, x)                       # BCCFSP/ACCFSP, POINTID, CLSPVIAB: unconverted
+    _metric_variant(s.variant) || return _ev_evldx_imp(nm, ctx, s, x)
+    lim = get(EV_LIMITS, nm, 1:0)
+    y = isempty(lim) ? x : Float32[!(i in lim) ? v : i < first(lim) + 2 ? v * CM_TO_IN : v * M_TO_FT for (i, v) in enumerate(x)]
+    r = _ev_evldx_imp(nm, ctx, s, y)
+    (isnan(r) || !haskey(EV_FUNCTION_UNITS, nm)) && return r                        # undefined, or without a unit
+    kind = _ev_nint(nm === :SUMSTAT ? x[2] : x[1])
+    for (k, u) in EV_FUNCTION_UNITS[nm]; kind in k && return u(r); end
+    return r
 end
 
 function _ev_evldx_imp(nm::Symbol, ctx::EventCtx, s::StandState, x::Vector{Float32})::Float32
@@ -1010,7 +945,7 @@ function _ev_sumstat(s::StandState, ctx::EventCtx, x::Vector{Float32})::Float32
     length(x) < 2 && throw(EvAbort(2))
     i = _ev_nint(x[1]); j = _ev_nint(x[2])
     (i <= 0 || i > MAXCY1) && return NaN32
-    (j <= 0 || j > 22) && throw(EvAbort(2))
+    (j <= 0 || j > (_metric_variant(s.variant) ? 17 : 22)) && throw(EvAbort(2))
     i > ctx.cycle + 1 && return NaN32
     return Float32(_ev_iosum(s, ctx.cycle, i, j))
 end
@@ -1383,7 +1318,7 @@ end
 function _ev_dbhdist(s::StandState, x::Vector{Float32})::Float32
     length(x) < 2 && throw(EvAbort(2))
     i = _ev_nint(x[1]); j = _ev_nint(x[2])
-    (i <= 0 || i > 13) && throw(EvAbort(2))
+    (i <= 0 || i > (_metric_variant(s.variant) ? 11 : 13)) && throw(EvAbort(2))      # metric: no OSCCUR, OSCREM
     (i >= 7 && s.control.ev_phase == 1) && return NaN32
     (j <= 0 || j > 7) && throw(EvAbort(2))
     return s.control.ev_x.dist[j, i]
@@ -1992,7 +1927,7 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
             for jj in 2:cnt+1
                 gp = Int(c.ptgroup_assign[jptgrp, jj])
                 if c.ithnpi == Int32(1)
-                    pv = s.control.ipvec                  # IPVEC (evldx.f), carried COMMON
+                    pv = s.control.ipvec                  # IPVEC (evldx.f)
                     (1 <= pid <= length(pv) && gp == pv[pid]) && (jp = pid; found = true; break)
                 else
                     gp == pid && (jp = pid; found = true; break)

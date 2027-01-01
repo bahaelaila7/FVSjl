@@ -809,7 +809,7 @@ function kw_dfbin!(s::StandState, rec, kr::KeywordReader)
                 d.iyout = _ifix(v[1]); d.linprg = true
                 if p[2]
                     xe(s, b, 1210, nm, d.iyout, _ifix(v[2]))
-                    d.prekll = metric ? v[2] / _EV_HAtoACR : v[2]
+                    d.prekll = metric ? v[2] / HA_TO_ACRE : v[2]
                 else
                     d.linv = true
                     xe(s, b, 1220, nm, d.iyout)
@@ -843,10 +843,10 @@ function kw_dfbin!(s::StandState, rec, kr::KeywordReader)
         elseif n == 10                                             # WINDTHR
             idt = p[1] ? _ifix(v[1]) : Int32(1)
             a1 = p[2] ? v[2] : d.prpwin; a2 = p[3] ? v[3] : d.minden
-            metric && (a2 = a2 / _EV_HAtoACR)                          # metric/dfb/dfbin.f:337, a blank field too
+            metric && (a2 = a2 / HA_TO_ACRE)                          # metric/dfb/dfbin.f:337, a blank field too
             push!(d.windthr, (idt, a1, a2))
             op_new!(s, idt, 2210, (a1, a2))
-            xe(s, b, 2010, nm, idt, a1, metric ? a2 * _EV_HAtoACR : a2)
+            xe(s, b, 2010, nm, idt, a1, metric ? a2 * HA_TO_ACRE : a2)
         elseif n == 11                                             # STOPROB
             0f0 <= v[1] <= 1f0 || continue
             if p[1]
