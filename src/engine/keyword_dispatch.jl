@@ -5735,7 +5735,7 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         end
         _metric_variant(s.variant) && metric_card!(rec)                    # BC and ON convert the same fields in place on ARRAY
         ev = s.control.ev_open
-        disp = (rec.status == KW_PARMS && haskey(_PARMS_KW, kw)) ? () -> (_label_flags!(s, kw, false); kw_parms!(s, rec, kr, kw); :ok) :
+        disp = (rec.status == KW_PARMS && haskey(_PARMS_KW, kw) && (kw != "THINRDSL" || s.variant isa Northeast)) ? () -> (_label_flags!(s, kw, false); kw_parms!(s, rec, kr, kw); :ok) :
                                                                      () -> _kw_dispatch!(s, rec, kr, base_path, kw, fl)
         r = ev === nothing ? disp() : _ev_capture!(disp, s, kw)
         # fvsGetRtnCode ≠ 0 after the option (initre.f's IRTNCD tests, e.g. :1304 after EVUSRV, :2786 after KEYOPN): INITRE
