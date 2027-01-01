@@ -148,8 +148,8 @@ function write_sum_header(io::IO, nperiods::Integer, stand_id::AbstractString,
     return io
 end
 
-# DENSE again for a report: until something re-sorts IND, the first cycle's PCT follows CRATET's IND (it decides equal DBHs).
-_density_report!(s) = compute_density!(s; cratet_ind = s.control.cycle == Int32(0) && !s.density.ind_resorted)
+# DENSE again for a report: until something re-sorts IND, the first cycle's PCT follows CRATET's IND (it decides equal DBHs). Not after RDMN1's compression: the DENSE of the inventory holds.
+_density_report!(s) = s.control.ev_x.rd_dense !== nothing ? nothing : compute_density!(s; cratet_ind = s.control.cycle == Int32(0) && !s.density.ind_resorted)
 
 """
     write_sum_file(io, state; period=5, stand_id="", mgmt_id="NONE",
@@ -751,6 +751,7 @@ function sum_part3!(run::SumRun, wwpb_barrier)
         (s.control.ev_x.api !== nothing && s.control.ev_x.ppe === nothing) && cuts_entry_tredel!(s; save_ptbal = true)                       # with nothing to cut, grow_cycle! does it: after stop points 3 and 4
         dbg_sec!(s, :cuts)
         rem = cuts!(s; fint = Float32(per))
+        rem.tpa > 0f0 && (s.control.ev_x.rd_dense = nothing)     # DENSE (grincr.f:305-312)
         if cutlist_collect !== nothing
             push!(cutlist_collect, (r.year, per, s.control.cutlist_capture))
             s.control.cutlist_capture = nothing
@@ -1114,8 +1115,8 @@ list_merch(s::StandState) = _metric_variant(s.variant) ? s.trees.wk1 : s.trees.m
 function summary2_before(s::StandState, oldtpa::Float32)
     g = s.plot.gross_space; sf = s.control.ev_sumf
     v(k) = haskey(sf, k) ? sf[k] / g : 0f0
-    x = s.control.ev_x.api_dense                                               # the API has changed the trees since DENSE, SDICAL and SDICLS (grincr.f:243-246)
-    sdi = x === nothing ? (sdical_xmax(s), stand_sdi_reineke(s), stand_sdi_zeide(s)) : (s.control.ev_x.api::ApiCommon).sdi
+    x = last_dense(s)                                                          # the API may have changed the trees since SDICAL and SDICLS too (grincr.f:243-246)
+    sdi = s.control.ev_x.api_dense === nothing ? (sdical_xmax(s), stand_sdi_reineke(s), stand_sdi_zeide(s)) : (s.control.ev_x.api::ApiCommon).sdi
     (tpa = oldtpa, ba = x === nothing ? stand_ba(s) : x.ba::Float32, rmsqd = x === nothing ? stand_qmd(s) : x.rmsqd::Float32, dr016 = _ev_dr016(s, oldtpa),
      sdi = sdi[2], sdi2 = sdi[3], sdimax = sdi[1],
      tcuft = v(:cuft_vol), mcuft = v(:merch_cuft_vol), scuft = v(:saw_cuft_vol), bdft = v(:bdft_vol))
