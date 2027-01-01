@@ -1466,7 +1466,7 @@ end
 """
     _forkod_defaults!(s)
 
-The end of every FORKOD: TLAT, TLONG and ELEV of the forest where they are still 0. It runs at each FORKOD of FVS (STDINFO,
+The end of every FORKOD: TLAT, TLONG and ELEV of the forest where they are still 0 (WS: TLAT in any case). It runs at each FORKOD of FVS (STDINFO,
 the stand table, PROCESS: vdbsqlite/dbsstandin.f:543-566).
 """
 function _forkod_defaults!(s::StandState)
@@ -1482,7 +1482,7 @@ function _forkod_defaults!(s::StandState)
     end
     v = s.variant
     v isa Northeast ? ne_forkod_defaults!(s) : v isa CentralStates ? cs_forkod_defaults!(s) :
-        v isa LakeStates ? ls_forkod_defaults!(s) : v isa SoutheastAlaska ? ak_forkod!(p) : nothing
+        v isa LakeStates ? ls_forkod_defaults!(s) : v isa SoutheastAlaska ? ak_forkod!(p) : v isa WestSierra ? ws_forkod_tlat!(p) : nothing
     # canada/on/forkod.f: only KODFOR 915/916 (US Superior — also the unrecognized/zero-forest default, grinit IFOR=9)
     # default TLAT=46.78, TLONG=92.11, ELEV=16 (hundreds of ft) when unset; the Ontario forests 902-913/924 keep 0.
     # Feeds the Hopkins index for hardwood open-grown crowns (MEASURED FVSon_up forest 902: CCF 253 live).

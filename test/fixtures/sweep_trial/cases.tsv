@@ -205,6 +205,8 @@ F-NC-TREESZCP-2l	NC	ref
 F-SO-FMIN.SNAGFALL-age	SO	ref	
 F-SO-FMIN.SNAGFALL-rate	SO	ref	
 F-SO-FMIN.SNAGPBN-years	SO	ref	
+F-WS-LOCATION.district-latitude	WS	live	
+F-WS-LOCATION.no-latitude	WS	live	
 T-ON-TREE.SPECIES-empty	ON	ref	
 M-ON-32-4	ON	ref	
 M-ON-32-38	ON	ref	

@@ -74,6 +74,8 @@ was mostly much too high: of our 228 test runs with such a cut, 112 had revenue,
 - **Climate model:** the table `FVS_Climate` and its report no longer count the sprouts of the same cycle (trees per acre, basal area and rows of the species in the cycle of a cut). If `SPROUT` follows `AUTOESTB`, these sprouts no longer keep `AUTOESTB` from adding trees.
 - **Climate model:** the expressions of `MXDENMLT` with `PARMS( )` are computed before the Event Monitor runs, so that `YEAR`, `BBA` and so on have the values of the cycle before, as in FVS.
 - **Fire (SO):** a `SNAGPBN` card that leaves the proportions of the soft or the small snags blank keeps their defaults, 1.0 and 0.9 on the forests of California. FVSjl used 0, as FVS does: after a fire these snags fell no faster than others.
+- **WS:** the latitude of a stand, which the growth equations of some species use, is set as in FVS. A `LATITUDE` of the stand table or a `LOCATE` card now counts for a location code with a district (for example 50351); FVSjl used the latitude of the
+  district. A stand table without `LATITUDE`, but with `REGION` and `FOREST`, gives the latitude of the forest; FVSjl used 39 degrees. Stands with a location code of three digits and their latitude, as in the FIA database, do not change.
 - **CI:** the fuel conditions of 43 habitat types are assigned as in FVS.
 - **NC (0.4.2 and 0.4.3):** the crown ratio of a redwood could differ from FVS by 1 percentage point, if its value was close to the limit of rounding.
 - **OC (0.4.2 and 0.4.3):** after a fire that kills every tree, in a cycle that does not triple the tree records, the tree lists have the crown ratios and crown widths of before the cycle, as in FVS. The summary is the same.
