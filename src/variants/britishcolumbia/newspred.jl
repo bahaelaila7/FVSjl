@@ -194,7 +194,6 @@ mutable struct MistletoeState <: AbstractMistletoeState
     active::Bool                       # MISTOE keyword seen (DM extension on)
     newmod::Bool                       # NEWSPRED — use the NISI spatial spread model (misin.f opt 12)
     prtmis::Bool                       # MISTPRT — emit the DM reports (misin.f opt 6)
-    dmrmin::Float32                    # DMRMIN (MISCOM): min DBH (in) for the DMR/DMI statistics — 0 (canada/newmist/misin0.f never sets it); MISTPRT field 1 cm×CMtoIN
     dmalph::Float32                    # DMALPH like-class autocorrelation decay (dminitbc.f -0.50; DMAUTO act 2009 → DMOPTS)
     dmbeta::Float32                    # DMBETA unlike-class decay (dminitbc.f 0.0; DMAUTO)
     dmclmp::Float32                    # DMCLMP clumping (variance/mean) for the neighbour PDF (DMINIT 1.0; DMCLUMP act 2008 / DMOPTS plot variance)
@@ -244,7 +243,7 @@ function MistletoeState()
         ltrx[i, 1, 1, 1] = 0f0; ltrx[i, 1, 2, 1] = 0f0; ltrx[i, 1, 1, 2] = 1f0; ltrx[i, 1, 2, 2] = 1f0
         ltrx[i, 2, 1, 1] = 0f0; ltrx[i, 2, 2, 1] = 1f0; ltrx[i, 2, 1, 2] = 1f0; ltrx[i, 2, 2, 2] = 0f0
     end
-    ms = MistletoeState(false, false, false, 0f0, -0.50f0, 0.0f0, 1.0f0,
+    ms = MistletoeState(false, false, false, -0.50f0, 0.0f0, 1.0f0,
                         copy(DM_DMDMR), copy(DM_OPAQ), zeros(Float32, sp), 0.20f0, ltrx, ltnp,
                         zeros(Int32, sp), fill(1f0, sp), fill(1f0, sp), fill(1f0, sp), fill(Int32(4), sp),
                         fill(3f0, sp), fill(0.08f0, sp), zeros(Float32, sp), false, false, false,
@@ -1526,14 +1525,12 @@ end
 
 function kw_mistprt!(s::StandState, rec)
     s.control.mistprt_on = true                             # misin.f opt 6: PRTMIS ⇒ by-DBH-class DM report (FVS_DM_Sz_Sum)
-    given = rec.present[1] && rec.values[1] >= 0f0          # misin.f:383, metric/newmist/misin.f:416 (·CMtoIN)
-    if s.variant isa BritishColumbia
-        ms = _dm_state!(s); ms.prtmis = true
-        given && (ms.dmrmin = Float32(rec.values[1]) * BC_CMtoIN)
-    elseif given
-        s.control.dmrmin = Float32(rec.values[1])
+    bc = s.variant isa BritishColumbia
+    bc && (_dm_state!(s).prtmis = true)
+    if rec.present[1] && rec.values[1] >= 0f0               # misin.f:383, metric/newmist/misin.f:416 (·CMtoIN)
+        s.control.dmrmin = Float32(rec.values[1]) * (bc ? BC_CMtoIN : 1f0)
     end
-    xe(s, :misin, 620, rec.name, s.variant isa BritishColumbia ? _dm_state!(s).dmrmin * IN_TO_CM : s.control.dmrmin)
+    xe(s, :misin, 620, rec.name, s.control.dmrmin * (bc ? IN_TO_CM : 1f0))
     return
 end
 

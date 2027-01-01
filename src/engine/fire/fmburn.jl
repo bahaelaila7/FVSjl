@@ -414,14 +414,11 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     # does not carry consumes nothing, and FMFOUT reports the FMMAIN-zeroed BURNED/SMOKE with the stale EXPOSR.
     pile, psmoke = _pile_burned(fs, year)
     cons = if fire_carries
-        # FMCONS reads the common FMSLOP (=SLOPE), FWIND (FMBURN's midflame wind; FMCFIR restores it) and DEPTH (the last
-        # fuel model FMFINT's FMGFMV loaded, ×DPMOD) — SO's activity-fuels branch uses all three (so/fmcons.f:155, :217).
-        dlast = 0f0
-        for (fm, w) in models; (fm == 0 || w <= 0f0) && continue; dlast = fmgfmv(s, fm, mois)[3] * dpmod; end
+        # FMCONS reads the common FMSLOP (=SLOPE) and FWIND (FMBURN's midflame wind; FMCFIR restores it) for SO's activity fuels.
         svs_fmcons_tcwd!(s)                              # FMCONS's TCWD (fmcons.f:268-287) before PRBURN consumes CWD
         c = fire_consumption!(fs, mois; psburn, burncr = bcrown, so = s.variant isa SouthCentralOregon, cfim = s.control.cfim,
                               activity = Int(year) - Int(fs.harvyr) <= 5,    # fmcons.f:121 (IYR-HARVYR) ≤ 5 ⇒ activity fuels
-                              fmslop = s.plot.slope, fwind = fwind, depth = dlast, psmoke = psmoke, pile = pile)
+                              fmslop = s.plot.slope, fwind = fwind, psmoke = psmoke, pile = pile)
         fill!(fs.user.pburned, 0f0)                      # now part of c.burned / released / totcon
         fs.exposr_last = c.exposr
         # AUTOES (fmcons.f:247-258): "a fire is a disturbance so the year of the fire is the year of the disturbance." With automatic

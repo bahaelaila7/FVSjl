@@ -298,8 +298,7 @@ function height_growth!(s::StandState, ::WestSierra; scale::Float32 = 1.0f0)
             continue
         elseif isp == 41
             # ── htgf CASE(41) MC — SO-variant Curtis potential ×(0.25·Hoerl CR + 0.75·Chapman-Richards RELHT).
-            # FAITHFUL QUIRK: the normal path ends at label 161 without SCALE/XHT/SIZCAP (only the H≥HTMAX path
-            # applies SCALE·XHT·XHT2), and HTMAX(41)=20 ft caps H+HTG.
+            # HTMAX(41)=20 ft caps H+HTG; no SIZCAP. SCALE·XHT·XHT2 on both paths (ws_htgf_mahogany_scale.patch).
             sitage, sitht, agmax, htmax = ws_findag(41, h, sindx, ifor, d, 0f0)
             D && dbg_findag(s, s.variant, i, 41, d, 0f0, h)
             if h >= htmax
@@ -335,6 +334,7 @@ function height_growth!(s::StandState, ::WestSierra; scale::Float32 = 1.0f0)
                   rpt(s, "(' HTGF',I5,13F9.2)", t.crown_pct[i], t.crown_ratio[i], ba, dg, h, pothtg, _dbg_bal(s, i), avh, htg, d, dbg_rmai(s), hg))
             (h + htg > htmax) && (htg = htmax - h)
             htg < 0.1f0 && (htg = 0.1f0)
+            htg = scale * xht * htg * xht2
             D && (rptl(s, " I,SCALE,HTG,HTMAX, H= ", i, scale, htg, htmax, h); dbg_mark(s, i))
             t.ht_growth[i] = htg
             continue

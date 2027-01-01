@@ -369,8 +369,8 @@ end
 
 # The systematic-sampling lottery shared by SVESTB's live and input-dead passes (svestb.f:174-274 / 540-626): per plot,
 # records sorted by DBH descending (RDPSRT .FALSE. on the pre-loaded NTRPLT), cumulative FRACAD in RMVSUM, one SVRANN
-# START per plot whose TOADD = PPP−IPLCNT−NTA is positive. `recs` = FVS record order; I1 > 0 with ITARGN ≠ 0 is the quirk
-# (svestb.f:248-254 / 607-611: a hit on a record that may not take objects advances START and sets X to the RECORD INDEX).
+# START per plot whose TOADD = PPP−IPLCNT−NTA is positive. `recs` = FVS record order; with I1 > 0 a record with ITARGN ≠ 0
+# takes no object.
 function _svestb_lottery!(s::StandState, sv::SVSState, recs::Vector{Int}, ppp::Vector{Float32},
                           iplcnt::Vector{Int}, ntoadd::Vector{Int}, fracad::Vector{Float32}, itotal::Int, tppp::Float32,
                           i1::Integer, itargn::Vector{Int}, tr::Bool = false)
@@ -411,7 +411,7 @@ function _svestb_lottery!(s::StandState, sv::SVSState, recs::Vector{Int}, ppp::V
             tr && rptl(s, "START=", start, " RMVSUM(", i, ")=", rmvsum[i], " X=", x)
             if start > x && start < rmvsum[i]
                 if i1 > 0 && itargn[i] != 0
-                    x = Float32(i); start = start + xint                 # X = (I): the RECORD index as REAL
+                    x = rmvsum[i]; start = start + xint                  # svestb_running_sum.patch
                     tr && rptl(s, "TOO BIG")
                     continue
                 end

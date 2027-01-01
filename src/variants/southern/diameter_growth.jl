@@ -1861,16 +1861,8 @@ em/htgf.f:394-411): `HTG(ITFN)=EXP(CON+HDGCOF*ALOG(DG(ITFN)))+BIAS` with the cen
 by SCALE·XHT — the upper copy floors first, the lower copy (IE/KT/EM) scales first (`floor_first=false`). DG ≤ 0 ⇒ the
 EXP term is 0 (docs/FVS_SOURCE_BUGS.md "htgf.f ALOG(DG)"). No MISHGF; the caller applies the stale-slot size cap.
 """
-@inline function ni_copy_htg(dgc::Float32, con::Float32, hdgcof::Float32, bias::Float32, scale::Float32, xht::Float32,
-                             floor_first::Bool)::Float32
-    v = (dgc > 0f0 ? fexp(con + hdgcof * flog(dgc)) : 0f0) + bias
-    if floor_first
-        v < 0.1f0 && (v = 0.1f0); v = v * scale * xht
-    else
-        v = v * scale * xht; v < 0.1f0 && (v = 0.1f0)
-    end
-    return v
-end
+@inline ni_copy_htg(dgc::Float32, con::Float32, hdgcof::Float32, bias::Float32, scale::Float32, xht::Float32)::Float32 =
+    max(0.1f0, (dgc > 0f0 ? fexp(con + hdgcof * flog(dgc)) : 0f0) + bias) * scale * xht
 
 """
     htgf_triple_cap!(state, stash)

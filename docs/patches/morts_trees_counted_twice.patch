@@ -1,0 +1,30 @@
+--- a/ak/morts.f
++++ b/ak/morts.f
+@@ -368,6 +368,7 @@
+      &  I,WKI,WK2(I)
+    40 CONTINUE 
+    50 CONTINUE
++      TA=0.0
+       GOTO 59
+ C----------
+ C  RECALCULATE SDI AND BA FOR THE STAND AND MAKE SURE THEY ARE BELOW THE MAXIMUM
+--- a/op/morts.f
++++ b/op/morts.f
+@@ -505,6 +505,7 @@
+      &I,WKI,WK2(I)
+    40 CONTINUE 
+    50 CONTINUE
++      TA=0.0
+       GOTO 59
+ C----------
+ C     RECALCULATE SDI AND BA FOR THE STAND AND MAKE SURE THEY ARE BELOW THE MAXIMUM
+--- a/vwc/morts.f
++++ b/vwc/morts.f
+@@ -455,6 +455,7 @@
+      &I,WKI,WK2(I)
+    40 CONTINUE 
+    50 CONTINUE
++      TA=0.0
+       GOTO 59
+ C----------
+ C     RECALCULATE SDI AND BA FOR THE STAND AND MAKE SURE THEY ARE BELOW THE MAXIMUM

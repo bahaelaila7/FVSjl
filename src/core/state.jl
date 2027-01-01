@@ -486,7 +486,7 @@ mutable struct Control
     dbs_strclass::Bool                        # DATABASE STRCLSDB ⇒ emit the FVS_StrClass table        (ISTRCLAS)
     dbs_calibstats::Bool                      # DATABASE CALBSTDB ⇒ emit the FVS_CalibStats table      (ICALBSTAT)
     dbs_mistoe::Bool                          # DATABASE MISRPTS ⇒ emit the FVS_DM_* summary tables    (IDM1/2/3)
-    dmrmin::Float32                           # DMRMIN (misin0.f:79 1.0; MISTPRT field 1): least DBH of the DMR/DMI statistics (BC: MistletoeState)
+    dmrmin::Float32                           # DMRMIN (misin0.f:79 1.0; MISTPRT field 1): least DBH of the DMR/DMI statistics
     mistprt_on::Bool                          # MISTPRT keyword ⇒ the by-DBH-class DM report (FVS_DM_Sz_Sum) (PRTMIS)
     dbs_bm_main::Bool                         # DATABASE PPBMMAIN ⇒ emit the FVS_BM_Main WWPB summary table (IBMMAIN)
     dbs_bm_tree::Bool                         # DATABASE PPBMTREE ⇒ emit FVS_BM_Tree per-size-class detail (IBMTREE)

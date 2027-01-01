@@ -284,10 +284,11 @@ function kw_wsbwe!(s::StandState, rec, kr::KeywordReader)
             f = rec80(); f === nothing && break
             kr.record_count += 1
             v[1] > 0f0 || (bweerr!(s, kr, 4); continue)
-            is = trunc(Int, v[3]) + 1                               # bwein.f:390 tests IS.GE.0.OR.IS.LE.3: never an error
+            is = trunc(Int, v[3]) + 1
+            1 <= is <= 4 || (bweerr!(s, kr, 4); continue)           # bwein.f:390 (bwe_open_status.patch)
             is == 4 && (is = 5)
-            ok = myopen!(kr, _ifix(v[1]), String(rstrip(f[1:40])), 1 <= is <= 5 ? is : 1)
-            e(340, nm, _ifix(v[1]), v[2] == 0f0 ? "ZERO" : "NULL", rpad(get(("UNKNOWN", "NEW", "OLD", "", "FRESH"), is, ""), 7),
+            ok = myopen!(kr, _ifix(v[1]), String(rstrip(f[1:40])), is)
+            e(340, nm, _ifix(v[1]), v[2] == 0f0 ? "ZERO" : "NULL", rpad(("UNKNOWN", "NEW", "OLD", "", "FRESH")[is], 7),
               v[4] > 0f0 ? trunc(Int, v[4]) : 80, f)
             ok || rpt(s, "(/,T12,'********   OPEN FAILED   ********')")
         elseif n == 3                                               # CLOSE
@@ -764,20 +765,20 @@ end
 end
 
 """
-    wsbwe_est!(hist, aprbyr, ifhost, icumyr, iyr)
+    wsbwe_est!(hist, aprbyr, ifhost, bwtpha, icumyr, iyr)
 
 FVS `BWEEST`, called by BWECUP after BWEDR for every year: a year in which some host size class kept less than 90% of its whole-crown new
 foliage goes into IBWHST (/ESWSBW/), the budworm windows the establishment model reads (`es_estime`) and the ESTAB keyword BUDWORM also
 fills. The year extends the window that ended the year before, else it opens one (20 at most; then the window that ended first is
-overwritten). A size class without trees has APRBYR = 0 (BWEINT), so a host missing from one of the three classes always counts.
+overwritten). A size class without trees does not count (bwe_empty_class_defoliated.patch).
 """
-function wsbwe_est!(hist::Vector{NTuple{2,Int32}}, aprbyr::Array{Float32,4}, ifhost, icumyr::Int, iyr::Int)
+function wsbwe_est!(hist::Vector{NTuple{2,Int32}}, aprbyr::Array{Float32,4}, ifhost, bwtpha, icumyr::Int, iyr::Int)
     icumyr >= 1 || return nothing
     xxx = 1f0
     for ihost in 1:6
         ifhost[ihost] == 1 || continue
         for iszi in 1:3
-            xxx = min(xxx, aprbyr[ihost, iszi, 2, icumyr])
+            bwtpha[ihost, iszi] > 0f0 && (xxx = min(xxx, aprbyr[ihost, iszi, 2, icumyr]))
         end
     end
     xxx < 0.90f0 || return nothing
@@ -1260,7 +1261,7 @@ function wsbwe_cup!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractV
         db && rptl(s, "IN BWECUP: CALL BWEDR")
         wsbwe_dr!(s, ww, yr)
         db && rptl(s, "IN BWECUP: CALL BWEEST")
-        wsbwe_est!(s.estab.bw_hist, ww.aprbyr, c.ifhost, Int(ww.icumyr), yr)
+        wsbwe_est!(s.estab.bw_hist, ww.aprbyr, c.ifhost, c.bwtpha, Int(ww.icumyr), yr)
     end
     PRBIO = ww.prbio; PEDDS = c.pedds; PEHTG = c.pehtg; AVYRMX = c.avyrmx; IFHOST = c.ifhost
     # bwepdm.f:719-736: SDEF = Σ CDEF·BWTPHA / Σ BWTPHA over the hosts with IFHOST = 1 (0 when ≤ 0.0001 trees): EVSET4(5,SDEF), BW%STND
@@ -1319,7 +1320,7 @@ function wsbwe_cup!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractV
             MFM = 10.0f0 - Float32(wsbwe_ifix((((PRBIO[ihost,IC2,1]*0.25f0)+(PRBIO[ihost,IC2,2]*0.25f0)+
                     (PRBIO[ihost,IC2,3]*0.25f0)+(PRBIO[ihost,IC2,4]*0.25f0))*10.0f0)+0.5f0))
             ITR = Int(t.trunc[i]); NRM = Int(t.norm_ht[i])
-            PCTK = ITR > 0 ? Float32(ITR ÷ NRM) : 0.0f0    # PCTK = ITRUNC(I)/NORMHT(I), an integer division
+            PCTK = ITR > 0 && NRM > 0 ? 1.0f0 - Float32(ITR) / Float32(NRM) : 0.0f0    # the share of the height lost before (bwe_earlier_topkill.patch)
             if dp
                 rptl(s, "IN BWEPDM: ICRC1=", ICRC1); rptl(s, "IN BWEPDM: MFT=", MFT, " PRBIO=", PRBIO[ihost, ICRC1, :])
                 rptl(s, "IN BWEPDM: MFM=", MFM, " PRBIO=", PRBIO[ihost, IC2, :]); rptl(s, "IN BWEPDM: CURRENT PCTK=", PCTK, " LTOPK=", true)

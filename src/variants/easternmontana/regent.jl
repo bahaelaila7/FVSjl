@@ -655,7 +655,7 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
             end
             continue
         end
-        htgr1 = hk - h; htgr1 < 0.0f0 && (htgr1 = 0.0f0)
+        htgr1 = hk - h; kind == 2 && htgr1 < 0.0f0 && (htgr1 = 0.0f0)     # em_regent_height_copies.patch
         icrk = Int(t.crown_pct[i])
         dbh0 = t.dbh[i]                                                 # DBH(K): DGDRIV copied it to the slots
         pccf = pccf_of(i)
@@ -688,8 +688,8 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
                     (zz > 0.5f0 || zz < -2.0f0) && continue
                     break
                 end
-                kind == 5 && (htgr = (htgr + zz * 0.1f0) * xrhgro)
-                kind == 4 && (htgr = (htgr + zz * 0.2f0) * xrhgro)
+                kind == 5 && (htgr = (htgr1 + zz * 0.1f0) * xrhgro)
+                kind == 4 && (htgr = (htgr1 + zz * 0.2f0) * xrhgro)
                 tr && rptl(s, "CR/UT SECTION K,ZZRAN,XRHGRO,", "SCALE,HTGR= ", kk, zz, xrhgro, scale, htgr)
                 htgr < 0.1f0 && (htgr = 0.1f0; tr && rptl(s, "CR/UT RESETTING HTGR ", "TO 0.1 FOOT"))
             end

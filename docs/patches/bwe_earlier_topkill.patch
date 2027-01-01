@@ -1,0 +1,13 @@
+--- a/wsbwe/bwepdm.f
++++ b/wsbwe/bwepdm.f
+@@ -346,8 +346,8 @@
+ C           occurred in the cycle prior if the model is active and
+ C           defoliation has taken place.
+ C           
+-            IF (ITRUNC(I) .GT. 0) THEN
+-               PCTK = ITRUNC(I)/NORMHT(I)
++            IF (ITRUNC(I) .GT. 0 .AND. NORMHT(I) .GT. 0) THEN
++               PCTK = 1.0 - REAL(ITRUNC(I))/REAL(NORMHT(I))
+             ELSE
+                PCTK = 0.0
+             ENDIF

@@ -177,7 +177,7 @@ function _common_of(K::KeyRun, code::Int, nrpts::Int)::FvsCommon
         for (i, y) in ((9, r.rem_tpa), (10, r.rem_cuft), (11, r.rem_mcuft), (12, r.rem_bdft)); q[i] == 0f0 && (q[i] = Float32(y)); end
         q[9] = max(q[9], 0.01f0)
     end
-    code == 7 && s.variant isa BritishColumbia && (_w_bec!(c, s); setval!(c, :DMRMIN, 0f0))                    # misin0.f sets DMRMIN later
+    code == 7 && s.variant isa BritishColumbia && _w_bec!(c, s)
     code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v))
     _w_reports!(c, K, nrpts)                                                         # at stop point 7: the reports the keywords have asked for (GETID in fmin.f)
     _w_fire!(c, K, code); _w_tstv4!(c, s, code); _w_keys!(c, K, code); _w_rd!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, K, code); _w_econ!(c, s); _w_organon!(c, s, code); _w_ak!(c, s); _w_svs!(c, s, code)

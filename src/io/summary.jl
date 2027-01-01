@@ -509,29 +509,24 @@ function sum_part1!(run::SumRun)
     update_cccoef!(s, 1)        # SSTAGE(1, ICYC) entry (grincr.f:251 / fvs.f:459): CCADJ activities of the cycle
     per::Int = last ? 0 : cycle_period_at(s.control, c)   # THIS cycle's length (varies w/ TIMEINT/CYCLEAT)
     # main columns reflect the start-of-cycle (pre-thin) stand.
-    # MAI terminal-row quirk (evtstv.f:414 + disply.f:392): intermediate rows accumulate
-    # removed merch with a one-cycle lag, but the FINAL row's MAI is loaded from the
-    # un-incremented TOTREM — i.e. it EXCLUDES the last growing cycle's removal.
+    # MAI: the removals of a cycle count from the next row on, in the last row too (disply_final_mai.patch).
     age_c = _summary_age(s); mai_zero = false; zero_c = -1
     if c == 0                                                   # evtstv.f:356-377 (ICYC=1)
         if age_c <= 0
             mai_zero = true
             stand_tpa(s) == 0f0 ? (newstd = true) : (maiflg = true)
         end
-    elseif !last                                                # evtstv.f:384-400
+    else                                                        # evtstv.f:384-400
         zero_c = age_c - cycle_period_at(s.control, c - 1)
         age_c < agelst && (totrem = 0f0)
-        if zero_c == 0 || (maiflg && !newstd)
+        if zero_c == 0 || (maiflg && !newstd) || (last && age_c <= 0)
             mai_zero = true
             newstd || (maiflg = true)
         elseif age_c > agelst
             totrem += prev_increment
         end
-    else                                                        # disply.f:391 (IOSUM(2)=AGE)
-        mai_zero = maiflg || age_c <= 0
     end
-    r = summary_row(s; period = per, total_removed_merch = totrem, cycle0 = c == 0,
-                    final_row = last, mai_zero = mai_zero)
+    r = summary_row(s; period = per, total_removed_merch = totrem, cycle0 = c == 0, mai_zero = mai_zero)
     s.control.ev_prev_row = s.control.ev_row             # EVTSTV group 3 reads IOSUM(·,ICYC−1) (evtstv.f:466-480)
     s.control.ev_row = r
     s.control.ev_x.api === nothing || api_sum_begin!(s.control.ev_x.api::ApiCommon, c + 1, r)                       # src/api
@@ -1257,7 +1252,7 @@ end
 
 function summary_row(s::StandState; period::Int = 0, total_removed_merch::Real = 0,
                      accretion::Real = 0, mortality::Real = 0, cycle0::Bool = false,
-                     final_row::Bool = false, mai_zero::Bool = false)
+                     mai_zero::Bool = false)
     g = s.plot.gross_space
     dt(x) = trunc(Int, x + 0.5f0)
     # Metric variants (BC, Ontario): this row holds disply.f's IMPERIAL per-acre IOSUM stage (the same integers

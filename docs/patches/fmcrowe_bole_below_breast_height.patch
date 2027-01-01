@@ -1,0 +1,22 @@
+--- a/fire/vbase/fmcrowe.f
++++ b/fire/vbase/fmcrowe.f
+@@ -457,7 +457,7 @@
+           K = 4
+         ENDIF
+         DO J = K,4
+-          UMBTW(J) = UMBTW(J) + TEMP
++          UMBTW(J) = UMBTW(J) + (SG * TEMP / P2T)
+         ENDDO
+       ENDIF
+ 
+--- a/canada/fire/on/fmcrowe.f
++++ b/canada/fire/on/fmcrowe.f
+@@ -459,7 +459,7 @@
+           K = 4
+         ENDIF
+         DO J = K,4
+-          UMBTW(J) = UMBTW(J) + TEMP
++          UMBTW(J) = UMBTW(J) + (SG * TEMP / P2T)
+         ENDDO
+       ENDIF
+ 

@@ -156,10 +156,8 @@ Per-tree crown biomass by FFE size class `XV(0:5)` (FMCROWE, fmcrowe.f) for spec
 `sp` (SN code), DBH `d` (in), height `h` (ft), crown ratio `ic` (percent). Returns
 `(foliage, 0–0.25", 0.25–1", 1–3", 3–4"+, 0)`.
 
-The arithmetic is a faithful transcription of fmcrowe.f, including its quirks: the
-bole-tip cone/frustum weights are scaled by `SG/P2T` (≈×2000) while the sub-breast-
-height cylinder is added as a RAW volume (no `SG/P2T`) — a known FMCROWE
-inconsistency — so the returned values are in FFE-internal units, not literal tons.
+All weights in pounds. FVS adds the cylinder of a small bole below breast height in cubic feet instead
+(fmcrowe_bole_below_breast_height.patch).
 
 Crown biomass feeds canopy bulk density, the fuel pools and the carbon reports; the fire and carbon tests compare those
 with the reference programs.
@@ -372,7 +370,7 @@ function crown_biomass(s::StandState, sp::Integer, d::Float32, h::Float32, ic::I
             d > 0.25f0 && (u2 = _conem(1f0, d, angle, sg, mypi))   # j>1 only if d > DBRK(j-1)
             d > 1f0    && (u3 = _conem(3f0, d, angle, sg, mypi))
         end
-        temp = mypi * d * d / 4f0 / 12f0 / 12f0 * min(4.5f0, h)   # cylinder below 4.5 ft
+        temp = sg * (mypi * d * d / 4f0 / 12f0 / 12f0 * min(4.5f0, h)) / _FM_P2T   # cylinder below 4.5 ft
         k = d <= 0.25f0 ? 1 : d <= 1f0 ? 2 : d <= 3f0 ? 3 : 4
         k <= 1 && (u1 += temp); k <= 2 && (u2 += temp); k <= 3 && (u3 += temp); u4 += temp
     end

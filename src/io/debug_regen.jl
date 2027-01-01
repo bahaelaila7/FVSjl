@@ -1347,11 +1347,11 @@ end
 "The random step of ponderosa pine (CIVAR) and of the woodland and hardwood species; `raw` is HTGR before its floor."
 function tt_rg_ran!(s, k, civar::Bool, htgr0, zz, xrh, con, wk4, scale, htgr, raw, htg, xwt)
     if civar
-        rptl(s, "CI SECTION K,ZZRAN,XRHGRO,SCALE,", "CON,HTGR= ", k, zz, xrh, scale, con, htgr)
+        rptl(s, "CI SECTION K,ZZRAN,XRHGRO,SCALE,", "CON,HTGR= ", k, zz, xrh, scale, con, raw)
     else
         rpt(s, _RW_9984, htgr0, zz, xrh, wk4); rptl(s, "UT SECTION K,ZZRAN,XRHGRO,", "HTGR= ", k, zz, xrh, raw)
-        raw < 0.1f0 && rptl(s, "CR/UT RESETTING HTGR ", "TO 0.1 FOOT")
     end
+    raw < 0.1f0 && rptl(s, "CR/UT RESETTING HTGR ", "TO 0.1 FOOT")
     rptl(s, "WEIGHTING K,HTGR,HTG,XWT= ", k, htgr, htg, xwt)
 end
 function tt_rg_cu!(s, i, k, sp, civar::Bool, d, h, hk, htg, bark, xrdgro, dgmx, lestb::Bool, icrk)

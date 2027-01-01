@@ -117,26 +117,17 @@ else the quadratic mean DQ=√(ΣP·D²/T).
 The over-density PASS loop after the per-tree rates (labels 59/60/55/70 of vwc/morts.f:451-514, op/morts.f:508-556 and
 ak/morts.f:365-424): while the residual stand (PROB−WK2·PASS) has SDIA ≥ `sdilim` or BAA ≥ `balim` (and PASS ≤ 100) it
 retries with every record's kill × PASS; the last pass's WKII (PASS=101 included) becomes WK2. BAA always comes from the
-quadratic DQ10A; SDIA from the SDICALC method's. `g1` = G1(I)=DG/BARK. Quirk kept: `GOTO 59` skips the TA reset, so PASS 1
-starts with the DO 50 loop's leftover TA (reset per species) = Σ(PROB−WKI) of the highest-index species' PROB>0 records in
-IND1 order — it changes SDIA under the Reineke method only (TA cancels out of BAA and of the Zeide SDIA). TA=0 ⇒ NaN ⇒
-only PASS>100 stops it.
+quadratic DQ10A; SDIA from the SDICALC method's. `g1` = G1(I)=DG/BARK. TA=0 ⇒ NaN ⇒ only PASS>100 stops it. FVS counts the
+trees of the last species twice in PASS 1 (morts_trees_counted_twice.patch, docs/FVS_SOURCE_BUGS.md).
 """
 function sdi_pass_loop!(killed::AbstractVector{Float32}, s, n::Int, g1::AbstractVector{Float32},
                         sdilim::Float32, balim::Float32)
     t = s.trees; zeide = s.control.zeide_sdi; dmin = sdi_min_dbh(s.control)
-    ta = 0f0; lastsp = 0
-    @inbounds for i in 1:n; t.tpa[i] > 0f0 && (lastsp = max(lastsp, Int(t.species[i]))); end
-    if lastsp > 0
-        @inbounds for i in _ind1_order(s)
-            (Int(t.species[i]) == lastsp && t.tpa[i] > 0f0) && (ta += t.tpa[i] - killed[i])
-        end
-    end
     wkii = s.scratch.mort_wkii; length(wkii) < n && resize!(wkii, n)
     pass = 1; D = dbg(s, "MORTS"); wt = dbg_wkit2(s)
     wt === nothing || !(s.variant isa Union{SoutheastAlaska,PacificNorthwest,WestCascades,Olympic}) || (wt[] = 0f0)   # vwc/morts.f:184
     while true
-        sd2sqa = 0f0; sumdr10a = 0f0
+        ta = 0f0; sd2sqa = 0f0; sumdr10a = 0f0
         @inbounds for i in 1:n
             p = t.tpa[i]; wki = killed[i] * Float32(pass)
             wki > p && (wki = p)
@@ -160,7 +151,7 @@ function sdi_pass_loop!(killed::AbstractVector{Float32}, s, n::Int, g1::Abstract
             rptl(s, "IN MORTS:PASS,TA,SD2SQA,SUMDR10A,DQ10A   ,BAA,SDIA=", pass, ta, sd2sqa, sumdr10a, dq10a, baa, sdia)
         end
         ((sdia < sdilim && baa < balim) || pass > 100) && break
-        pass += 1; ta = 0f0
+        pass += 1
     end
     pass > 1 && @inbounds(for i in 1:n; killed[i] = wkii[i]; end)
     @inbounds for i in 1:n; killed[i] > t.tpa[i] && (killed[i] = t.tpa[i]); end

@@ -447,7 +447,7 @@ end
 
 CFIM_DRIVER for one fuel model: `input` = CFIM_INPUT(1:25), `fuel1` = FMINFO(1), its 1-hour fuel load (tons/acre); no other
 fuel-model value reaches a result (the BEHAVE spread rate, its fireline intensity and the burn-out time reaction_time are
-computed and then replaced). Returns the ignition `flag`, `ibyram` (W/m), `taur` (s), `ros` (m/s), `flamedepth`, `flameheight`,
+computed and then replaced). Returns the ignition `flag`, `ibyram` (kW/m), `taur` (s), `ros` (m/s), `flamedepth`, `flameheight`,
 `flamelength` (m), the last particle temperature `tp` (NaN if no particle was heated) and the `x2` the next call starts from. The
 heating goes on after the ignition, as in FVS: CFIMdebug.txt shows the last temperature.
 """
@@ -528,9 +528,9 @@ end
     fmcfim!(s, models, mois, uwind, actcbh, avh, atemp) -> (byram, flame, canburn, ros)
 
 FMCFIM: CFIM for each weighted fuel model; `uwind` = the 20-ft wind (mi/h), `actcbh` the canopy base (ft, -1 = none, which any
-flame reaches). Returns what replaces FMFINT's results: Byram's intensity, which leaves CFIM in W/m and is only divided by
-MtoFT although FMBURN and FMPOFL go on with it as Btu/ft/min, the flame HEIGHT (ft) in place of the flame length, the ignition
-flag (any fuel model) and the rate of spread (ft/min).
+flame reaches). Returns what replaces FMFINT's results: Byram's intensity (Btu/ft/min), the flame length (ft), the ignition flag
+(any fuel model) and the rate of spread (ft/min). FVS converts the intensity as if it were Btu/m/min and takes the flame height
+for the length (bc_cfim_units.patch).
 """
 function fmcfim!(s, models, mois::AbstractMatrix{Float32}, uwind::Float32, actcbh::Integer, avh::Float32, atemp::Float32)
     dbgr(s, "FMCFIM") && trf(s, "(' FMCFIM cycle=',i2,' iyr=',i5)", dbg_icyc(s), Int(current_cycle_year(s)))
@@ -554,11 +554,11 @@ function fmcfim!(s, models, mois::AbstractMatrix{Float32}, uwind::Float32, actcb
         c.x2 = r.x2; isnan(r.tp) || (c.tp = r.tp)
         _cfim_list!(c, r)
         canburn == 0 && (canburn = r.flag)
-        flame = flame + Float32(r.flameheight) * w
+        flame = flame + Float32(r.flamelength) * w
         byram = byram + Float32(r.ibyram) * w
         ros = ros + Float32(r.ros) * w
     end
-    return (; byram = byram / mtoft, flame = flame * mtoft, canburn, ros = ros / 0.00508f0)
+    return (; byram = byram / 3.461469f0 * 60f0, flame = flame * mtoft, canburn, ros = ros / 0.00508f0)
 end
 
 """

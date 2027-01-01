@@ -202,8 +202,8 @@ end
 # PLVBRN·FLIVE·EMFACL for herb and shrub one at a time — the pools are not touched. PBRNCR·EMFACL(4) is added by
 # `_pofl_smoke` once FMEFF has produced PBRNCR (the FMMAIN seam), and PSMOKE·P2T is what DBSFMPF reports.
 function _pofl_tsmoke_base(fs, mois::AbstractMatrix{Float32}, psburn::Float32; so::Bool = false, activity::Bool = false,
-                           fmslop::Float32 = 0f0, fwind::Float32 = 0f0, depth::Float32 = 0f0, cfim = nothing)::Float32
-    pr0, _ = fmcons_prburn(fs, mois; so = so, activity = activity, fmslop = fmslop, fwind = fwind, depth = depth, cfim = cfim)
+                           fmslop::Float32 = 0f0, fwind::Float32 = 0f0, cfim = nothing)::Float32
+    pr0, _ = fmcons_prburn(fs, mois; so = so, activity = activity, fmslop = fmslop, fwind = fwind, cfim = cfim)
     m4 = mois[1, 4]
     im = m4 <= 0.20f0 ? 3 : m4 <= 0.375f0 ? 2 : 1
     ts = 0f0
@@ -253,10 +253,10 @@ function _pofl_fmptrh(s::StandState, year::Integer, flm1::Float32, flm2::Float32
     saved = rannget(s.rng)
     for _ in 1:mod(Int(year), 10); rann!(s.rng); end
     avht = 0f0; ssum = 0f0
-    lim, cap = _metric_variant(s.variant) ? (40.47f0, 40.57f0) : (40f0, 40f0)          # metric/fire/vbase/fmpofl.f:674-677 (BC, ON)
+    lim = _metric_variant(s.variant) ? 40.47f0 : 40f0          # trees per acre: 100 per hectare in BC and ON (metric_fmpofl_top_height.patch)
     @inbounds for i in 1:mxi                                                           # record order
         p = prb[i]
-        ssum + p > lim && (p = cap - ssum)
+        ssum + p > lim && (p = lim - ssum)
         ssum = ssum + p
         avht = avht + ht[i] * p
         ssum >= lim && break
@@ -455,16 +455,16 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         end
         if k == 2                                       # EXPOSR stays in FMCOM for a later fire that does not carry
             _, prduf = fmcons_prburn(fs, mois; so = s.variant isa SouthCentralOregon, activity = Int(year) - Int(fs.harvyr) <= 5,
-                                     fmslop = s.plot.slope, fwind = fwind, depth = f.depth, cfim = cs)
+                                     fmslop = s.plot.slope, fwind = fwind, cfim = cs)
             fs.exposr_last = (prduf < 10f0 ? 0f0 : (-8.98f0 + 0.899f0 * prduf)) * psburn / 100f0
         end
         sc[k] = (; surf, pflam, sch, crburn = cfir.crburn, burnseas, psburn, cftype = cfir.cftype, oinit = cfir.oinit,
                  oact = cfir.oact, tsbase = _pofl_tsmoke_base(fs, mois, psburn; so = s.variant isa SouthCentralOregon,
                                            activity = Int(year) - Int(fs.harvyr) <= 5,    # fmcons.f:121 (IYR-HARVYR)
-                                           fmslop = s.plot.slope, fwind = fwind, depth = f.depth, cfim = cs),
+                                           fmslop = s.plot.slope, fwind = fwind, cfim = cs),
                  bcrown0 = _pofl_bcrown_cwd2b(fs, cfir.crburn, psburn), models = collect(models), prewnd,
                  sfrate = f.sfrate, sxir = f.sxir,
-                 cfim = ci === nothing ? nothing : (; ros = ci.ros * 0.3048f0, byram = ci.byram / 0.3048f0, fcls = cfir.fcls),   # PROS, PBYRAM, PFCLS
+                 cfim = ci === nothing ? nothing : (; ros = ci.ros * 0.3048f0, byram = ci.byram / 60f0 * 3.461469f0, fcls = cfir.fcls),   # PROS, PBYRAM, PFCLS
                  potemp, mois)
     end
     # DBSFMPF gets the severe models copied up to NFMODS (fmpofl.f:230-236) but the whole common FMOD for the moderate ones.

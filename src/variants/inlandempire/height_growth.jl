@@ -187,8 +187,8 @@ function ie_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
         cap = ctl.sp_size_cap[sp, 4]
         # :321-324 / :337-339 (the lower copy scales before its floor), each capped (:328-331 / :343-346) against
         # the height of its record (FVS reads HT(ITFN), not written yet: docs/patches/htgf_size_cap_copies.patch)
-        htgU[i] = htgf_cap(ni_copy_htg(dgU[i], con, hdgcof, IE_HTBIAS, scale, xht, true), t.height[i], cap)
-        htgL[i] = htgf_cap(ni_copy_htg(dgL[i], con, hdgcof, IE_HTBIAS, scale, xht, false), t.height[i], cap)
+        htgU[i] = htgf_cap(ni_copy_htg(dgU[i], con, hdgcof, IE_HTBIAS, scale, xht), t.height[i], cap)
+        htgL[i] = htgf_cap(ni_copy_htg(dgL[i], con, hdgcof, IE_HTBIAS, scale, xht), t.height[i], cap)
         htg_copy[i] = true
     end
     return s

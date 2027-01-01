@@ -1,0 +1,24 @@
+--- a/em/htgf.f
++++ b/em/htgf.f
+@@ -409,4 +409,4 @@
+         HTG(ITFN+1)=EXP(CON+HDGCOF*ALOG(DG(ITFN+1)))+ 0.4809
++        IF(HTG(ITFN+1).LT.0.1)HTG(ITFN+1)=0.1
+         HTG(ITFN+1)=HTG(ITFN+1)*SCALE*XHT
+-        IF(HTG(ITFN+1).LT.0.1)HTG(ITFN+1)=0.1
+       ELSE
+--- a/ie/htgf.f
++++ b/ie/htgf.f
+@@ -337,4 +337,4 @@
+         HTG(ITFN+1)=EXP(CON+HDGCOF*ALOG(DG(ITFN+1)))+BIAS
++        IF(HTG(ITFN+1).LT.0.1)HTG(ITFN+1)=0.1
+         HTG(ITFN+1)=HTG(ITFN+1)*SCALE*XHT
+-        IF(HTG(ITFN+1).LT.0.1)HTG(ITFN+1)=0.1
+       ENDIF
+--- a/kt/htgf.f
++++ b/kt/htgf.f
+@@ -152,4 +152,4 @@
+       HTG(ITFN+1)=EXP(CON+HDGCOF*ALOG(DG(ITFN+1)))+BIAS
++      IF(HTG(ITFN+1).LT.0.1)HTG(ITFN+1)=0.1
+       HTG(ITFN+1)=HTG(ITFN+1)*SCALE*XHT
+-      IF(HTG(ITFN+1).LT.0.1)HTG(ITFN+1)=0.1
+ C----------

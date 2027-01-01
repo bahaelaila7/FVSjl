@@ -1,0 +1,11 @@
+--- a/so/regent.f
++++ b/so/regent.f
+@@ -627,8 +627,6 @@
+      &         DG(K)=0.1*HTG(K)*XRDGRO
+             IF(DG(K) .LT. 0.0) DG(K)=0.1
+             IF (DG(K) .GT. DGMX) DG(K)=DGMX
+-            DDS=DG(K)*(2.0*BARK*D+DG(K))*SCALE2
+-            DG(K)=SQRT((D*BARK)**2.0+DDS)-BARK*D
+             IF(DEBUG)WRITE(JOSTND,*)'HARDWOOD EQU DG(K),DGMX,LHTDRG= '
+             IF(DEBUG)WRITE(JOSTND,*)DG(K),DGMX,LHTDRG(ISPC)
+ c

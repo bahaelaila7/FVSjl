@@ -799,13 +799,6 @@ function _due_fire_index(s::StandState)::Int
     return best
 end
 
-# OPSTUS(2506,IY(ICYC),IY(ICYC+1),0,...) (gradd.f:151) reports the last SIMFIRE dated from this cycle's to the next cycle's first year,
-# both included: with one that waits in the next cycle's first year LFIRE stays false although this cycle had a fire.
-function _next_fire_waits(s::StandState)
-    ce = cycle_year_at(s.control, Int(s.control.cycle) + 1)
-    return any(f -> Int(f[1]) == ce, s.fire.fire_schedule)
-end
-
 # FMCONS's AUTOES disturbance seam (fmcons.f:247-258, ICALL≠1 — a fire that carries or a PILEBURN, fmtret.f:122): with
 # LAUTAL the year is a disturbance ⇒ OPADD TALLY (427, PRMS(1)=IYR) + BurnPrep (491, PRMS(1)=EXPOSR). Gated to the AUTOES
 # variants (IE/EM/KT/AK, which read 427 via ie_autoes_establish!). A BurnPrep of 0 % counts as well: every plot gets site
@@ -1924,7 +1917,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # the un-tripled kill inside MORTS. FMSADD's zero-initialized class means (fmsadd.f:334-340) round differently on
     # the three parts (MEASURED SN carbon_jenkins: a 12" record's DBHS 11.999999 from the whole kill, 12.0 from the parts).
     fire_cyc = _ffe_kill_due(s)
-    cover_on && (s.cover.lfire = fire_cyc && !_next_fire_waits(s))                  # gradd.f:143-154
+    cover_on && (s.cover.lfire = fire_cyc)                  # gradd.f:143-154 (cover_fire_of_this_cycle.patch)
     # A non-fire, non-tripling cycle on an active WRD stand books the same way: FMKILL(2) (gradd.f:135) follows
     # RDTREG (gradd.f:131), whose RDEND (rd/rdend.f) raises WK2 by the RD kill — booking inside MORTS dropped every
     # RD-killed tree from the snag pools (MEASURED FVStt_up TT RRTYPE 3 + SNAGOUDB, 2021 deaths: 9.9497 snags/ac live
@@ -2275,7 +2268,6 @@ function grow_update!(s::StandState, gc::GrowCycle)
     _em_up = s.variant isa EasternMontana # EM ages ABIRTH (gradd.f:205, ALL trees): aspen/PB (12,17) regent reads
                                           # it (HITE1/HITE2); em/dgf.f computes AGERNG but never uses it.
     @inbounds for i in 1:n
-        _tt_up && (t.ht_growth[i] = tt_pp_height_floor!(s, i, t.ht_growth[i], 1f0, false))
         # DG is the INSIDE-bark increment; outside-bark DBH grows by DG/bark, with
         # bark evaluated at the pre-growth DBH (update.f:115 / update.jl:75). CR uses the GENGYM
         # BRATIO (cr/bratio.f = cr_bratio): its bark_a/bark_b are 0, so bark_ratio would floor to 0.80

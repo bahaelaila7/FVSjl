@@ -156,9 +156,8 @@ function cheapo_activity!(s, kw::AbstractString, done::Int, parms::AbstractVecto
     return
 end
 
-"ECLBL: the label of the stand. T10 puts the management id, the variant and the revision over what
-follows column 9 of the stand id (the 1X between them does write a blank there with gfortran)."
-cheapo_label!(s) = _lecon(s) ? unit_w!(s, _mrep(s).e[:josume], "('-999'/A26,T10,A4,2(' ',A),:,T83,A)", rpad(String(s.plot.stand_id), 26),
+"ECLBL: the label of the stand, its ids as in the rows of the table (unapplied_ecvols_label.patch)."
+cheapo_label!(s) = _lecon(s) ? unit_w!(s, _mrep(s).e[:josume], "('-999'/A26,1X,A4,2(1X,A),:,T83,A)", rpad(String(s.plot.stand_id), 26),
                                        rpad(String(s.plot.mgmt_id), 4), ppe_link(s) === nothing ? _vver(s) : rpad(_vver(s), 7), FVS_VERSION_DATE, _cisn(s)...) : nothing
 
 # ── POPDYN's plot points (lpmpb/ptary.f, unit 20) ────────────────────────────────────────────────────────────────────

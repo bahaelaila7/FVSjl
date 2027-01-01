@@ -489,10 +489,7 @@ function ocfvol_hannbare(s::StandState, sp::Integer, d::Float32, h::Float32)
     c = s.control
     ifor = Int(s.plot.forest_idx)
     row = ifor < 13 ? 3 : ifor - 12                              # IF(IFOR.LT.IGFOR) IEQMAP(3,..) ELSE IEQMAP(IFOR-12,..); IGFOR=13 (cr/blkdat.f:266)
-    # IFOR 28 (Fort Apache 7704, cr/forkod.f) indexes row 16 of an 11-row array: Fortran reads the flat element
-    # (ISPC-1)*11+16 — IEQMAP(5,ISPC+1) — which this mirrors (past the array end for ISPC 38: unmodelled, −1).
-    k = (Int(sp) - 1) * 11 + row
-    ieqn = 1 <= k <= length(_HB_IEQMAP) ? Int(_HB_IEQMAP[k]) : -1
+    ieqn = Int(_HB_IEQMAP[(Int(sp) - 1) * 11 + row])
     vn = 0f0; vm = 0f0
     if d >= 1f0 && h >= 1f0
         if 1 <= ieqn <= 10

@@ -99,10 +99,10 @@ function _tr_rdrdel3(rd, s, extra...)
     return
 end
 
-# rdtim.f:36-48, only for RDSPRD's trace: RRGEN(IDI,1) is not used again. Its third element is never set to 0: with MAXRR >= 3 it grows.
+# rdtim.f:36-48, only for RDSPRD's trace: RRGEN(IDI,1) is not used again.
 _tr_rrgen(rd) = get!(() -> copy(rd.rrgen1), _mrep(rd.tr).e, :tr_rrgen)::Vector{Float32}
 function _tr_rdtim(rd, s)
-    g = _tr_rrgen(rd); g[1] = 0f0; g[2] = 0f0; t = s.trees; m = Int(rd.maxrr)
+    g = fill!(_tr_rrgen(rd), 0f0); t = s.trees; m = Int(rd.maxrr)
     for i in 1:t.n
         idi = m < 3 ? Int(rd.idityp[Int(rd.irtspc[t.species[i]])]) : m
         idi <= 0 || (g[idi] = g[idi] + t.tpa[i])
