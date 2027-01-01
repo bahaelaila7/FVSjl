@@ -1183,8 +1183,8 @@ function summary2_rows(r::SummaryRow, b, a, acc::Float32, mort::Float32, tr::Vec
             A = D(ACRE_TO_HA); F3 = D(FT3PACRE_TO_M3PHA)
             row = (r.year, ihrvc, r.age, dptpa / A, dptptpa / A, dpba * D(FT2PACRE_TO_M2PHA),
                    _s2nint(Float32(iosdi) / ACRE_TO_HA), iccf, _s2nint(Float32(itopht) * FT_TO_M), dpqmd * D(IN_TO_CM),
-                   dptcuft * F3, dptptcuft * F3, dpmcuft * F3, dptpmcuft * F3, dpbdft * 0.0, dptpbdft * 0.0,
-                   dprtpa / A, dprtcuft * F3, dprmcuft * F3, dprbdft * 0.0,
+                   dptcuft * F3, dptptcuft * F3, dpmcuft * F3, dptpmcuft * F3, dpbdft * F3, dptpbdft * F3,
+                   dprtpa / A, dprtcuft * F3, dprmcuft * F3, dprbdft * F3,
                    iprdlen, dpacc * F3, dpmort * F3, dpmai * F3, ifrtp, Int(szcl), Int(stcl))
         else
             row = (r.year, ihrvc, r.age, dptpa, dptptpa, dpba, iosdi, izsdi, irsdi, sdix, dprelden, iccf, itopht,

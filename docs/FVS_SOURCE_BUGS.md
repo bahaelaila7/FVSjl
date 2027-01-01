@@ -4015,6 +4015,16 @@ The limit is at the start of `GRADD`. What writes `WK2` after it keeps the limit
 
 ## Reports of BC and ON (2027-01-01, repaired in 0.4.5)
 
+### metric/vdbsqlite/dbssumry.f:600, 604, 620 — the net volume of the second summary table is 0 (ON)
+
+`NCuM`, `TPrdNCuM` and `RNCuM` of `FVS_Summary2_East_Metric` are multiplied by 0.0. The commit that gave the table its metric units (bb5b5bf3, 2022-02-16) put the 0 where the US table has board feet. In ON the value is the net merchantable volume in cubic feet, which the summary file prints.
+
+- Independent evidence: the name of the column; the first summary table and the `.sum` file of the same run have the value.
+- Best argument for the present code: there are no board feet in a metric table. In BC the value is 0 before the factor, so the factor is not needed for that.
+- Run: test/fixtures/repairs1230, `netvol_on`: 70.8, 95.1, 92.0 and 106.8 m3/ha instead of 0.
+
+Correction for FVS: [dbssumry_net_volume.patch](patches/dbssumry_net_volume.patch).
+
 ### metric/vbase/disply.f:153, 163, 167 — species and total in the lines of the removed volume (BC, ON)
 
 The line of the removed merchantable volume prints its four shares (`OSPMR`) beside the species of the removed total volume (`IOSPTV`), and in ON the line of the net volume prints the total of the merchantable volume.

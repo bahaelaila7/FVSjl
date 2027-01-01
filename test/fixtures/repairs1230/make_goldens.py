@@ -86,6 +86,7 @@ for v, cn in (('ws', '23762384010900'), ('bm', '41136808010497')):
 # FIXMORT with a proportion above 1 and an option it does not have: no tree dies twice (base/gradd.f)
 fix = card('FIXMORT', 1995, 'ALL', 2.0, 5, 999, 4.5) + 'FMIN\nSNAGSUM\nCARBREPT\nEND\n'
 CASES['limit_ie'] = ('ie', stand('LIMIT', '     118.0     530.0      60.0       0.0      30.0      34.0', MIX(['DF', 'GF', 'LP'], [3, 7, 11, 15], tpa=20.0), fix, TL + 'SNAGSUDB           2\nCARBREDB           2\n', cycles=2), ('FVS_TreeList', 'FVS_SnagSum', 'FVS_Carbon', 'FVS_Summary'))
+CASES['netvol_on'] = ('on', stand('ONNET', '     915.0                60.0       0.0       5.0     300.0', MIX(['PJ', 'PW', 'SB', 'MH'], [12, 18, 25, 33], tpa=20.0), card('THINBBA', 2000, 10), 'SUMMARY            2\n', cycles=3), ('FVS_Summary2_East_Metric',))
 def cell(x): return 'N' if x is None else x.hex() if isinstance(x, float) else str(x)
 def rows(prog, key, tables, db):
     with tempfile.TemporaryDirectory() as d:

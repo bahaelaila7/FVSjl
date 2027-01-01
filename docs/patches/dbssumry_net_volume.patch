@@ -1,0 +1,28 @@
+--- a/metric/vdbsqlite/dbssumry.f
++++ b/metric/vdbsqlite/dbssumry.f
+@@ -597,11 +597,11 @@
+         iRet = fsql3_bind_double(IoutDBref,ColNumber,DX)
+ 
+         ColNumber=ColNumber+1
+-        DX = DPBDFT*0.0
+-        iRet = fsql3_bind_double(IoutDBref,ColNumber,DX)
+-
+-        ColNumber=ColNumber+1
+-        DX = DPTPBDFT*0.0
++        DX = DPBDFT*FT3pACRtoM3pHA
++        iRet = fsql3_bind_double(IoutDBref,ColNumber,DX)
++
++        ColNumber=ColNumber+1
++        DX = DPTPBDFT*FT3pACRtoM3pHA
+         iRet = fsql3_bind_double(IoutDBref,ColNumber,DX)
+ 
+         ColNumber=ColNumber+1
+@@ -617,7 +617,7 @@
+         iRet = fsql3_bind_double(IoutDBref,ColNumber,DX)
+ 
+         ColNumber=ColNumber+1
+-        DX = DPRBDFT*0.0
++        DX = DPRBDFT*FT3pACRtoM3pHA
+         iRet = fsql3_bind_double(IoutDBref,ColNumber,DX)
+ 
+         ColNumber=ColNumber+1
