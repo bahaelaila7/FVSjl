@@ -53,7 +53,6 @@ apart from the cases in the next section. The FVSjl format preserves the complet
 | Stumps cut before the stop | The stumps do not sprout |
 | State of the insect models and of the white pine blister rust model | The run continues without these models. FVS gives no message; FVSjl names the model when it writes the file |
 | Dead trees of the inventory (stop point 7) | Not in the file; see the next section |
-| CRNMULT carried out before the stop | No effect on later cycles. A keyword file given with the restart is not read, so prepare the run before the stop: give CRNMULT with date 0, which acts in every cycle, or a second dated card for a cycle after the stop |
 | Summary rows from about cycle 11 on | The last rows are truncated |
 | Height to the top diameter (HT2TD) | 0 or the value of another stand in the tree lists |
 | SN: the ecological unit (PCOM) | Other site constants, also after a later SETSITE |
@@ -73,6 +72,7 @@ In the following cases FVS stops or loses a value that is available in FVSjl. FV
 | Dead trees in the inventory, stop point 7 | Stops with a floating-point exception in most variants; continues with species 0 in the others | Continues without these trees |
 | AK, stop point 6, establishment | PTPAA is 0, so different trees are established | Computes PTPAA from the trees of the file |
 | AK: PRMFROST carried out before the stop | The switch LPERM is not stored: growth continues as without permafrost (`ak/dgf.f:503`, `ak/htgf.f:316`) | Continues with permafrost, as specified by the activity in the file |
+| CRNMULT carried out before the stop | The multiplier and its diameter limits are local variables of `crown.f` and not stored: no effect on later cycles | Continues with the multiplier of the card, as without the stop |
 | BC, root disease, stop points 2 and 3 | Stops, or does not terminate | Continues |
 | AK, BC, EM, IE, ON: sprouts of suckering species | Stops: `esuckr.f` divides by ASTPAR, which is not stored | Continues |
 | WC, stop point 6, no living trees | Stops at `morts.f:463` | Continues |

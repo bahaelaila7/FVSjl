@@ -34,7 +34,8 @@ end
         write(f, _rf_gz("$case.fvs")); write(joinpath(d, "s.db"), read(joinpath(T, "stands.db")))
         year = open(io -> FVSjl.read_header(io).year, f)
         @test cd(() -> _rf_run(v, ["--restart=st.fvs"]), d) in (0, 10, 20)
-        for k in ("out", "sum"); @test _rf_file(joinpath(d, "s.$k")) == String(_rf_gz("$case.$k")); end
+        # bm_crnmult: FVS forgets a CRNMULT that it carried out before the stop, FVSjl keeps it (docs/guide/RESTART_FILES.md): the summary of the run without a stop
+        for k in (regime == "crnmult" ? ("sum",) : ("out", "sum")); @test _rf_file(joinpath(d, "s.$k")) == String(_rf_gz("$case.$k")); end
         db = SQLite.DB(joinpath(d, "out.db"))
         @test [t for (t, h) in get(gold, case, []) if rg_table_hash(db, t) != h] == []
         SQLite.close(db)

@@ -1,0 +1,1 @@
+update FVS_TREEINIT_COND set SPECIES='747', HT=null where DIAMETER<5

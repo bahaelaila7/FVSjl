@@ -1,0 +1,1 @@
+update FVS_STANDINIT_COND set PV_CODE='570'

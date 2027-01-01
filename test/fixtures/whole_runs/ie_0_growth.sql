@@ -1,0 +1,1 @@
+update FVS_TREEINIT_COND set HTG=2.5 where DIAMETER<3

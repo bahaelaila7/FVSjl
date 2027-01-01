@@ -41,6 +41,7 @@ def goes_on(td, v, st):
     d = tempfile.mkdtemp(dir=td); shutil.copy(st, f'{d}/st.fvs'); shutil.copy(f'{td}/s.db', f'{d}/s.db')
     return run(d, v, '--restart=st.fvs'), rd(f'{d}/s.out'), rd(f'{d}/s.sum'), tables(f'{d}/out.db')
 
+WHOLE = 'bm_crnmult_62017'     # FVS forgets a CRNMULT that it carried out before the stop, FVSjl keeps it: summary of the run without a stop
 ONLY = re.compile(os.environ.get('CASES', '.')); keep = set(); cases = []; root = os.environ.get('WORK') or tempfile.mkdtemp(); T = f'{here}/../tiered'
 for l in open(f'{here}/cases.in'):
     if l[0] == '#' or not l.strip(): continue
@@ -67,7 +68,14 @@ for case, td, v, code in cases:
     assert rc in (0, 10, 20, 30) and os.path.getsize(st) > 1000, (case, rc)
     a = goes_on(td, v, st); b = goes_on(td, v, f'{td}/st_jl.fvs')
     assert a[0] in (0, 10, 20), (case, a[0]); assert a == b, (case, [x == y for x, y in zip(a, b)])
-    gz(case + '.fvs', open(st, 'rb').read()); gz(case + '.out', a[1].encode()); gz(case + '.sum', a[2].encode())
+    gz(case + '.fvs', open(st, 'rb').read())
+    if case == WHOLE:
+        w = f'{td}/whole'; shutil.rmtree(w, ignore_errors=True); os.mkdir(w)
+        for f in ('s.key', 's.db', 's.tre'): os.path.exists(f'{td}/{f}') and shutil.copy(f'{td}/{f}', w)
+        assert run(w, v, '--keywordfile=s.key') in (0, 10); a = (a[0], None, rd(f'{w}/s.sum'), {t: h for t, h in tables(f'{w}/out.db').items() if t.startswith('FVS_Summary')})
+        assert a[2] != b[2], 'the stop does not show'
+    else: gz(case + '.out', a[1].encode())
+    gz(case + '.sum', a[2].encode())
     tab += [f'{case} {t} {h}' for t, h in a[3].items()]; shutil.copy(st, f'{td}/st.fvs'); print(case, a[0], len(a[3]), 'tables', flush=True)
 order = [f'{c[0]}_{c[2]}_{c[3]}{c[4]}' for c in (l.split() for l in open(f'{here}/cases.in') if l[0] != '#' and l.strip())]
 def renew(f, new):
