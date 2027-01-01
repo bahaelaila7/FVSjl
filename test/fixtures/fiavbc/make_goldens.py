@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory() as td:
         pre = f'LD_PRELOAD={NOTRAP_SO} ' if case in NOTRAP else ''
         r = subprocess.run(f'ulimit -c 0; ulimit -f 200000; {pre}timeout 300 {exe} --keywordfile={case}.key', shell=True, cwd=td,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        # bc_proc/on_proc: the VBC*DB records are FVS01 INVALID KEYWORD errors in those builds (rc 20, expected)
+        # bc_proc, on_proc: these programs refuse FIAVBC and the VBC*DB records with FVS01 (exit 20); the stand runs without them
         assert r.returncode in ((0, 10, 20) if case in ('bc_proc', 'on_proc', 'ie_m', 'ie_m2') else (0, 10)), f'{case}: oracle rc {r.returncode}'
         rows = lambda t: [l for l in t.splitlines() if re.match(r'^(19|20)\d\d ', l)]
         new = open(os.path.join(td, f'{case}.sum')).read()
