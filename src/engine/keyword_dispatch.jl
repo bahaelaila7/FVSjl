@@ -2721,9 +2721,16 @@ option (1 replace P·rate / 2 add / 3 max / 4 multiply). PRM(6) requests *concen
 mortality (morts.f:838): KBIG by size (10 bottom-up, 20 top-down), KPOINT onto points (1), or both
 (11/21). Concentration pools the window's kill into XMORE and re-imposes it whole-record at a time
 in the chosen order (size-ranked / point-by-point / size-within-point) until XMORE is spent.
+
+Every MORTS ends here, with or without cards: no record loses more trees than it has (a rate above 1, ORGANON's MORTEXP), as GRADD sees to
+before the first reader of WK2 (docs/patches/mortality_limit.patch).
 """
 function apply_fixmort!(s::StandState, killed::AbstractVector{Float32}, n::Int, fint::Float32)
-    isempty(s.control.fixmort_events) && return
+    isempty(s.control.fixmort_events) || _fixmort_cards!(s, killed, n, fint)
+    @inbounds for i in 1:n; killed[i] = min(killed[i], s.trees.tpa[i]); end
+    return
+end
+function _fixmort_cards!(s::StandState, killed::AbstractVector{Float32}, n::Int, fint::Float32)
     t = s.trees
     iptinv = max(1, Int(s.plot.points_inv))
     acts = _cycle_acts(s, s.control.fixmort_events)         # OPFIND(1,MYACTS(2)) order: (date, input order)

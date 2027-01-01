@@ -139,3 +139,4 @@ fminit_species_basal_area
 rdpr_merch_volume
 tree_age_input_mark
 initre_point_numbers
+mortality_limit

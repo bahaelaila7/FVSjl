@@ -1,0 +1,30 @@
+--- a/base/gradd.f
++++ b/base/gradd.f
+@@ -55,7 +55,15 @@
+    10 FORMAT (/' IN GRADD, NPLT=',A26,'; ICYC=',I2,'; ISTOPRES=',I2)
+       IF (ISTOPRES.EQ.5) GOTO 57
+       IF (ISTOPRES.EQ.6) GOTO 97
+-
++C
++C     NO RECORD LOSES MORE TREES THAN IT HAS. UPDATE HAS THIS LIMIT, BUT
++C     THE ROOT DISEASE MODEL, THE SNAGS, THE TREE LIST AND SVS READ WK2
++C     BEFORE IT.
++C
++      DO I=1,ITRN
++        IF (WK2(I).GT.PROB(I)) WK2(I)=PROB(I)
++      ENDDO
++C
+ C----------
+ C  CALL **MPBCUP** IF THERE IS A MOUNTAIN PINE BEETLE OUTBREAK THIS
+ C  CYCLE. NOTE THAT DG MUST BE ON A YR-PERIOD BASIS FOR MPBMOD.
+--- a/canada/on/varmrt.f
++++ b/canada/on/varmrt.f
+@@ -242,7 +242,7 @@
+         IF(TPALFT .LT. 0.00001)GO TO 150
+         XKILL=TEMWK2(I)*ADJUST
+         IF((PROB(I)-WK2(I)-XKILL) .LE. 0.00001) THEN
+-          TEMWK2(I)=PROB(I)
++          TEMWK2(I)=PROB(I)-WK2(I)
+           IF(DEBUG)WRITE(JOSTND,*)' SHORT,I,XKILL,PROB,WK2= ',
+      &    SHORT,I,XKILL,PROB(I),WK2(I) 
+           SHORT=SHORT+(XKILL-PROB(I)+WK2(I))

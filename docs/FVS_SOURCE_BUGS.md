@@ -3999,6 +3999,20 @@ growth, and 0 in a stand without measured growth.
 
 **Divergence from stock FVS:** FVSjl prints the volume. Correction for FVS: [rdpr_merch_volume.patch](patches/rdpr_merch_volume.patch). In BC it needs [vols_merch_volume_bc_on.patch](patches/vols_merch_volume_bc_on.patch), which fills `MCFV`; without that the column would be 0.
 
+## base/gradd.f, canada/on/varmrt.f:245 — a tree record loses more trees than it has (all variants; 2027-01-01, repaired in 0.4.5)
+
+`WK2`, the trees that die, can be larger than `PROB`, the trees of the record: after `FIXMORT` with a proportion above 1 and an option above 3, and in ON in ordinary stands. There `VARMRT` removes trees in several passes, and the last one takes `PROB` and not what the passes before have left. `UPDATE` has the limit
+(base/update.f:73-76), so the living stand is right. The root disease model, the snags, the carbon report, the tree list and the stand pictures read `WK2` before that.
+
+- Independent evidence: `UPDATE` sets the limit, and so does the fire model: "MAKE SURE WE ARE NOT KILL MORE TREES THAN WE HAVE!!!" (fire/base/fmkill.f:73-75).
+- Best argument for the present code: the limit in `UPDATE` may have been meant to be the only one. Then the snags would hold trees that never stood.
+- Run: 12 records of 20 trees per acre and a `FIXMORT` of 2.0 (test/fixtures/repairs1230, `limit_ie`): 120 trees of 60 became snags in one class, 373 of 193 in the total; the rows of the living stand do not change. `VARMRT` of ON called alone (test/fixtures/varmrt_search): of 231 cases 19 had records with more dead trees than trees, 185 records in
+  all; after the correction none. 120 ordinary runs of ON: no summary changes.
+
+The limit is at the start of `GRADD`. What writes `WK2` after it keeps the limit itself: dfb/dfbmrt.f:172 and rd/rdend.f:132 limit it to `PROB`, dftm/tmcoup.f:550 takes a share of `PROB`, and fire/base/fmkill.f:86 takes `FIRKIL`, which line 75 has limited to `PROB`.
+
+**Divergence from stock FVS:** FVSjl has the limit in the same place, and ON uses the search of the other variants. Changed: dead trees, snags and carbon after such a `FIXMORT`; in ON the last digits of `MortPH`. Correction for FVS: [mortality_limit.patch](patches/mortality_limit.patch).
+
 ## Patches without a section of their own
 
 Each keeps FVS from stopping. The two for calls with too few arguments also give a value to arguments that had none.

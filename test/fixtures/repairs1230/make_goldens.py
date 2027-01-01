@@ -83,6 +83,9 @@ for v, cn in (('ws', '23762384010900'), ('bm', '41136808010497')):
     st = lambda name, trees, c='': (f"STDIDENT\n{name}\nDATABASE\nDSNOUT\nout.db\nDSNIN\nstands.db\nSTANDSQL\nSELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '{cn}'\nENDSQL\n" + (f"TREESQL\nSELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '{cn}'\nENDSQL\n" if trees else '')
         + 'SUMMARY            1\nPOTFIRDB           2\nEND\nNUMCYCLE           3\n' + c + 'FMIN\nPOTFIRE\nEND\nPROCESS\nSTOP\n')
     CASES['stands_' + v] = (v, several(st('BARE1', False), st('TREES', True), st('BARE2', False), st('CLEARCUT', True, card('THINBBA', 2, 0))), ('FVS_PotFire', 'FVS_Summary'))
+# FIXMORT with a proportion above 1 and an option it does not have: no tree dies twice (base/gradd.f)
+fix = card('FIXMORT', 1995, 'ALL', 2.0, 5, 999, 4.5) + 'FMIN\nSNAGSUM\nCARBREPT\nEND\n'
+CASES['limit_ie'] = ('ie', stand('LIMIT', '     118.0     530.0      60.0       0.0      30.0      34.0', MIX(['DF', 'GF', 'LP'], [3, 7, 11, 15], tpa=20.0), fix, TL + 'SNAGSUDB           2\nCARBREDB           2\n', cycles=2), ('FVS_TreeList', 'FVS_SnagSum', 'FVS_Carbon', 'FVS_Summary'))
 def cell(x): return 'N' if x is None else x.hex() if isinstance(x, float) else str(x)
 def rows(prog, key, tables, db):
     with tempfile.TemporaryDirectory() as d:

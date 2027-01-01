@@ -14,11 +14,18 @@ returns NaN kills ('diff'), so the hang/diff split depends on machine speed; <v>
 after 2026-12-25); <unfixed_fvs_src> = the same without it (/workspace/.fvsup/tmp/varmrt1225/orig holds the 16 files;
 the include files are read from <fixed_fvs_src>, they are the same in both).
 The driver is built with the upstream makefile's FFLAGS (FP traps on); the fixed routine finishes every case.
+
+    python3 make_goldens.py --out <fvs_src> <v> <routine.f>
+
+writes only <v>.out: what <routine.f> returns for the committed <v>.in. on.out is from canada/on/varmrt.f with
+docs/patches/mortality_limit.patch as well (the last trees of a record are what the passes before left: no record loses
+more trees than it has).
 Kept from a 1500-case pool (seed 11): every 'diff' case, the first 80 'hang' and the first 150 'same' cases.
 """
 import os, random, shutil, struct, subprocess, sys, tempfile
 
-FIXED, UNFIXED, ONLY = sys.argv[1], sys.argv[2], sys.argv[3:]
+AGAIN = sys.argv[1] == '--out'        # --out <fvs_src> <v> <routine.f>
+FIXED, UNFIXED, ONLY = (sys.argv[2], None, [sys.argv[3]]) if AGAIN else (sys.argv[1], sys.argv[2], sys.argv[3:])
 here = os.path.dirname(os.path.abspath(__file__))
 ROUTINES = {'cs': ('cs/varmrt.f', 'VARMRT', 96), 'tt': ('tt/ttmrt.f', 'TTMRT', 18), 'ut': ('ut/utmrt.f', 'UTMRT', 24),
             'on': ('canada/on/varmrt.f', 'VARMRT', 72)}
@@ -126,6 +133,16 @@ def run(exe, cs):
         return ('ok', [l for l in p.stdout.split('\n') if l.strip()])
     with ThreadPoolExecutor(8) as ex:
         return list(ex.map(one, cs))
+
+if AGAIN:
+    v = ONLY[0]
+    with tempfile.TemporaryDirectory() as td:
+        os.makedirs(os.path.join(td, os.path.dirname(ROUTINES[v][0]))); shutil.copy(sys.argv[4], os.path.join(td, ROUTINES[v][0]))
+        p = subprocess.run(f'ulimit -c 0; exec {build(td, v, STOCK, td + "/w")}', shell=True, capture_output=True, text=True,
+                           input=open(os.path.join(here, f'{v}.in')).read(), timeout=100, check=True)
+    outl = [f'C {int(l.split()[1]):8d} {l.split()[2]}' if l.split()[0] == 'C' else l for l in p.stdout.split('\n') if l.strip()]
+    open(os.path.join(here, f'{v}.out'), 'w').write('\n'.join(outl) + '\n')
+    sys.exit()
 
 with tempfile.TemporaryDirectory() as td:
     for v in (ONLY or ROUTINES):

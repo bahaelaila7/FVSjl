@@ -219,19 +219,19 @@ function _varmrt_killall!(temwk2, efftr, tpa, killed, n::Int, temkil::Float32, t
 end
 
 """
-    _varmrt!(killed, efftr, temwk2, s, v, t, n, tokill) -> sumkil
+    _varmrt!(killed, efftr, temwk2, s, v, t, n, tokill, a...) -> sumkil
 
 VARMRT (varmrt.f): distribute `tokill` TPA of mortality across the `n` live records
 by a geometric progression weighted toward suppressed trees (efficiencies from
-`_varmrt_efftr!`, variant-specific). Fills `killed[i]`; returns the total.
+`_varmrt_efftr!`, variant-specific; `a` = the D10 of ON's). Fills `killed[i]`; returns the total.
 """
 function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32},
                   temwk2::AbstractVector{Float32}, s, v::AbstractVariant,
-                  t::TreeList, n::Int, tokill::Float32)
+                  t::TreeList, n::Int, tokill::Float32, a::Vararg{Float32,N}) where {N}
     fill!(view(killed, 1:n), 0f0)
     tokill <= 0f0 && return 0f0
     tpa = t.tpa
-    pass1 = _varmrt_efftr!(efftr, s, v, t, n)
+    pass1 = _varmrt_efftr!(efftr, s, v, t, n, a...)
     pass1 <= 0f0 && return 0f0
     # IFIX truncates toward zero (not floor): PASS1 goes NEGATIVE once exhausted records subtract their EFFTR
     # (varmrt.f:200 PASS1=PASS1-EFFTR(I)), and the stock oracles then run NPASS=IFIX(SHORT/PASS1)+1 ≤ 0, a negative

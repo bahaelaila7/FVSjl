@@ -16,6 +16,7 @@ A condition written for 0.4.4 with the factor of its list of known limitations, 
 - **Runs with several stands:** a stand without trees no longer takes its fuel model from the stand before it. Its fuels and potential fire are those of the stand alone. The same holds for the point number (`ActPt`) and the age (`TreeAge`) in the tree lists.
 - **`TreeAge` after a thinning:** trees of the inventory keep their age.
 - **Root disease report:** `Live_Merch_CuFt` is the merchantable volume. It was a sum of diameter growth in the US variants.
+- **Dead trees:** no tree record loses more trees than it has. After a `FIXMORT` with a rate above 1 and an option above 3 there were too many snags and too much carbon; in ON the last digits of `MortPH` can change.
 
 Growth and the summary do not change in ordinary runs: of 1,125 runs of the US variants 39 change, all only in `Live_Merch_CuFt`, and of 120 runs of ON none changes in the summary. FVS has the same faults; each is described, with a correction for FVS, in [FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md).
 
