@@ -388,6 +388,8 @@ function _dbg_cuts_1100!(s, x::DbgCuts, q::_CutsLoc, icflag::Int, ctc, wk2, lno,
                 (val < q.valmin || val >= q.valmax || !inc) && (wk2[i] = 0f0)
             elseif q.nps == 1
                 t.cut_code[i] < 2 && (wk2[i] = 0f0)
+            elseif q.kutnow == -1                                            # WK6, the shares of a caller (cuts.f:1116)
+                w6 = s.control.ev_x.api; wk2[i] = w6 === nothing || i > length(w6.wk6) ? 0f0 : w6.wk6[i]
             else
                 q.kutnow != t.cut_code[i] && (wk2[i] = 0f0)
             end

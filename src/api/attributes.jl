@@ -447,7 +447,7 @@ function api_stop!(a::ApiCommon, s::StandState, stop::Int; ffe::Bool = false, th
         empty!(a.pct6); empty!(a.pbal6)
         if c.cycle == 0
             @views fill!(d.point_bal[n+1:end], 0f0)                           # the inventory's dead records have their PTBALT elsewhere
-            _ev_load_first!(s)                                                # EVTSTV(-1) (fvs.f:369)
+            dbg_mute(() -> _ev_load_first!(s), s)                             # EVTSTV(-1) (fvs.f:369); its text is that of dbg_evtstv_first!
             api_tstv!(a, s); empty!(c.ev_tstv); c.ev_tstv_cycle = Int32(-1)
             for k in ("BSDIMAX", "BSDI", "BSDI2", "MAI", "BHTWTBA", "BDBHWTBA"); a.tstv[k] = 0f0; end     # evtstv.f:235-239, :351 RETURN
             fill!(ex.sstv, NaN32)
@@ -738,7 +738,7 @@ function fvsAddActivity(x, idt::Integer, iactk::Integer, prms::AbstractVector{<:
     (idt < cycle_year_at(c, k) || idt >= cycle_year_at(c, _api_ncyc(s))) && return 2
     (iactk == 33 || !haskey(_OPLIST_KEY, Int(iactk))) && return 4
     idt <= 0 && return 1
-    api_opadd!(s, Int(idt), Int(iactk), Float32[Float32(p) for p in first(prms, 20)])
+    dbg_at_stop(() -> api_opadd!(s, Int(idt), Int(iactk), Float32[Float32(p) for p in first(prms, 20)]), s)
     op_incr!(s, _op_iy(s), k + 1, _api_ncyc(s))
     return 0
 end
