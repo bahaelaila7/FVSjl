@@ -26,7 +26,6 @@ const _SV_INtoM  = 0.0254001f0
 const _SV_FTtoM  = 0.3048f0
 const _SV_ACRtoHA = 0.4046945f0
 
-const _SVS_SIDE_IMPERIAL = 208.7103f0   # sqrt(43560) — square-acre side, feet (svgtpl.f:46)
 const _SVS_DIAI_FACTOR   = 0.04166667f0 # DBH(in) → stem radius(ft): 1/12 × 0.5 (svestb.f:308)
 
 # --- SVS state: the SVDATA / SVDEAD / FMSVCM commons of one stand -------------------------------------------------
@@ -90,8 +89,6 @@ function SVSState(stem::AbstractString, s::StandState)
              zeros(Float32, _SV_NFLPTS), 0f0, 0, 0f0, 0, Int(c.svs_nfmsvpx), 0f0, String[],
              zeros(Float32, length(s.trees.tpa)), -1, zeros(Float32, _SV_MXDEAD, 4), Float32[])
 end
-
-@inline _svs_on(s::StandState) = s.svs isa SVSState
 
 # __powisf2 (libgcc): gfortran's REAL**INTEGER with a run-time exponent — square-and-multiply in single precision.
 @inline function _svs_powi(x::Float32, m::Integer)::Float32

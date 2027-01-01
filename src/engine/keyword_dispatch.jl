@@ -1777,7 +1777,6 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol; kr = nothing)
     # FMORTMLT (kind :fmort, fmin.f:2506) SWAPS the species/multiplier fields vs the growth mults:
     # it is (date, MULTIPLIER, species, dbh_lo, dbh_hi) (SPDECD reads species from field 3, ARRAY(2) is the
     # multiplier), whereas MORTMULT etc. are (date, species, multiplier). It is also DBH-windowed.
-    windowed = kind === :mort || kind === :fixdg || kind === :fixhtg || kind === :crn || kind === :fmort
     spfield, valfield = kind === :fmort ? (3, 2) : (2, 3)
     if kind === :fmort
         # fire/base/fmin.f:2490-2526 (opt 54, act 2554): IDT=1 unless field 1 (IFIX); species by SPDECD(3) (undecodable ⇒
@@ -1834,32 +1833,18 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol; kr = nothing)
               GrowthMultiplier(kind, idt, Int32(isp), card_prms(s, rec)[2:4]...))
         return
     end
-    if kind === :crn
-        # initre.f option 96 (:3220-3243): IDT=1 unless field 1 (IFIX); species by SPDECD(2) (undecodable ⇒ card dropped);
-        # OPNEW(IDT,81,5,ARRAY(2..6)) stores the RAW fields — the `IF(ARRAY(5).LE.0.) ARRAY(5)=99.` default runs AFTER
-        # OPNEW and only feeds the echo, so a blank upper DBH reaches crown.f as 0 and leaves DHI as it was (PRM(4)>0
-        # rule). A blank multiplier is 1, as on BAIMULT and MORTMULT (docs/patches/initre_crnmult_blank.patch). Field 6 = the DUB FLAG (ICFLG when > 0).
-        # (BC/ON: fields 4-5 arrive already cm→in — canada/bc/initre.f:3242-3243, metric/vbase/initre.f:3267-3268 via
-        # METRIC_CARDS in the dispatch loop.)
-        isp = _spdecd_field(s, rec, spfield)
-        isp === nothing && return
-        idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
-        p = card_prms(s, rec)
-        push!(s.control.multipliers, GrowthMultiplier(kind, idt, Int32(isp), p[2], p[3], p[4], p[5] > 0f0))
-        return
-    end
-    d1 = (windowed && pr[4]) ? Float32(v[4]) : 0f0
-    # CRNMULT: a blank or non-positive upper DBH is filed as it is, and crown.f leaves DHI as it was then (PRM(4) > 0): the DATA
-    # value 99 (AK 999), or the limit of an earlier card. `ARRAY(5)=99.0` (vbase/initre.f, option 96) comes after OPNEW and is
-    # only echoed. The other windowed kinds (MORTMULT/FIXDG/FIXHTG/FMORTMLT) keep the open 99999 default.
-    d2 = (windowed && pr[5] && Float32(v[5]) > 0f0) ? Float32(v[5]) :
-         (kind === :crn ? 0f0 : 99999f0)
-    # CRNMULT field 6 = ARRAY(6), the "DUB FLAG" crown.f turns into ICFLG(ISPC) (a one-shot that
-    # reverts CRNMLT to 1 after the LSTART dub). Only CRNMULT reads a 6th field.
-    oneshot = kind === :crn && length(pr) >= 6 && pr[6] && Float32(v[6]) > 0f0
-    push!(s.control.multipliers,
-          GrowthMultiplier(kind, unsafe_trunc(Int32, v[1]), unsafe_trunc(Int32, v[spfield]), Float32(v[valfield]),
-                           d1, d2, oneshot))
+    # CRNMULT
+    # initre.f option 96 (:3220-3243): IDT=1 unless field 1 (IFIX); species by SPDECD(2) (undecodable ⇒ card dropped);
+    # OPNEW(IDT,81,5,ARRAY(2..6)) stores the RAW fields — the `IF(ARRAY(5).LE.0.) ARRAY(5)=99.` default runs AFTER
+    # OPNEW and only feeds the echo, so a blank upper DBH reaches crown.f as 0 and leaves DHI as it was (PRM(4)>0
+    # rule). A blank multiplier is 1, as on BAIMULT and MORTMULT (docs/patches/initre_crnmult_blank.patch). Field 6 = the DUB FLAG (ICFLG when > 0).
+    # (BC/ON: fields 4-5 arrive already cm→in — canada/bc/initre.f:3242-3243, metric/vbase/initre.f:3267-3268 via
+    # METRIC_CARDS in the dispatch loop.)
+    isp = _spdecd_field(s, rec, spfield)
+    isp === nothing && return
+    idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
+    p = card_prms(s, rec)
+    push!(s.control.multipliers, GrowthMultiplier(kind, idt, Int32(isp), p[2], p[3], p[4], p[5] > 0f0))
     return
 end
 
@@ -2540,8 +2525,6 @@ function _set_defect!(c, dmat::Matrix{Float32}, isp::Integer, vals::NTuple{5,Flo
     end
     return
 end
-
-_defect_vals(v) = (Float32(v[3]), Float32(v[4]), Float32(v[5]), Float32(v[6]), Float32(v[7]))
 
 # sdefet.f:60-82 — the MCDEFECT/BFDEFECT card's 5 defect values sit at DBH 5/10/15/20/25". FVS builds the
 # defect curve from the NON-BLANK fields (prepended with the point (0",0%)), then FILLS each BLANK field via
@@ -5347,7 +5330,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "SITECODE"; kw_sitecode!(s, rec)
     elseif kw == "STDINFO";  kw_stdinfo!(s, rec)
     elseif kw == "MANAGED";  kw_managed!(s, rec)       # managed-stand flag → DGF kplant term (dgf.f:179)
-    elseif kw == "PRMFROST" && s.variant isa Ontario; kerr!(s, 1)   # not in ON, see FIAVBC
+    elseif kw == "PRMFROST" && s.variant isa Ontario; kerr!(s, 1; irecnt = kr.record_count)   # not in ON, see FIAVBC
     elseif kw == "PRMFROST"; kw_permafrost!(s, rec)    # AK permafrost DGF modifier LPERM (keywds.f TABLE(146), grincr.f:203)
     elseif kw == "BAMAX";    kw_bamax!(s, rec)         # max basal area → SDImax override (initre.f:6800)
     elseif kw == "SDIMAX";   kw_sdimax!(s, rec)        # per-species SDImax + PMSDIL/PMSDIU (initre.f:3072)
@@ -5542,7 +5525,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "FIAVBC"                               # initre.f opt 147: LFIANVB ⇒ METHC=10 NSVB volume + biomass/carbon for every
         # species (sitset.f NVBEQDEF, fvsvol.f NVBC, gradd.f:324/cuts.f:1792 PCTILE, dbs_fiavbc_*.f tables, fmsvol.f). MEASURED
         # FVSsn_up: it changes the .sum volumes (1990 TCuFt 1384→1412, MCuFt 1239→1170), so ignoring it would be silently wrong.
-        s.variant isa Union{BritishColumbia,Ontario} ? kerr!(s, 1) : kw_fiavbc!(s, rec)   # BC and ON do not have it (bc_on_keyword_not_in_version.patch)
+        s.variant isa Union{BritishColumbia,Ontario} ? kerr!(s, 1; irecnt = kr.record_count) : kw_fiavbc!(s, rec)   # BC and ON do not have it (bc_on_keyword_not_in_version.patch)
     elseif kw in KNOWN_NOOP || kw in variant_noop_keywords(s.variant)
         # recognized no-op — variant-agnostic, or inert for this variant
     else

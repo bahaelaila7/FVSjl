@@ -59,8 +59,6 @@ end
     end
 end
 
-# em_esgent! (the birth-cycle ESTAB entry) still caps its EMVAR pass at XMAX (LL's is handled in REGENT proper).
-@inline _em_rg_cap(sp::Int) = sp == 5 ? 3.0f0 : EM_RG_XMAX[sp]
 # em/regent.f:322-333 PCTRED from X = AH·(RELDEN/100), used by the calibration pass (em_regent_aspen_calib!).
 @inline function _em_rg_pctred(ah::Float32, relden::Float32)::Float32
     x = ah * (relden / 100f0); x > 300f0 && (x = 300f0)

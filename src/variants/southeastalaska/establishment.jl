@@ -16,7 +16,6 @@
 const AK_ES_MAXTPP = Int[17,30,10,22,21,21,21,10,10,15,15,17,5,0]
 const AK_ES_MAXSPP = Int[4,4,4,5,6,5,6,4,3,4,4,4,3,0]
 const AK_ES_MAXING = Int[3,3,3,3,3,3,3,3,3,3,3,3,3,0]
-const AK_ES_MYHABG = Int[1,1,1,1,2,2,2,2,3,4,5,5,5,5,5,5]
 const AK_ES_MAXPLT = 500
 const AK_ES_REGNBK = 1.0f0            # ak/blkdat.f PDEN REGNBK
 const AK_ES_IDCMP1 = 10000000

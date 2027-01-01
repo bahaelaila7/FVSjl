@@ -2614,9 +2614,6 @@ function _ev_computes!(s::StandState, ctx::EventCtx, fvscyc::Int, yr::Int; only_
     return
 end
 
-# EVMON fires on LREG(1) .AND. IRC.EQ.0 (evmon.f): a defined, nonzero result.
-_ev_true(x::Float32) = !isnan(x) && x != 0f0
-
 # OPSCHD (opadd.f) for one fired event: its activities go to their normal stores dated IY(ICYC) + delay.
 _ev_schedule!(s::StandState, c, yr::Int) = _ev_schedule!(s, c.acts, c.items, yr)
 function _ev_schedule!(s::StandState, acts::Vector{ScheduledActivity}, items, yr::Int)

@@ -48,7 +48,6 @@ function es_pasmax_xcsmax(excess::Real, pasmax::Real)
     return xcsmax, ibrkup
 end
 
-const _ES_MINREP = 50          # MINREP: target plot replication (esinit.f) — the DEFAULT for
                                # Establishment.minrep (state.jl); the live value is per-stand via the
                                # MINPLOTS keyword (esin.f opt 20), read at both idup call sites as est.minrep.
 

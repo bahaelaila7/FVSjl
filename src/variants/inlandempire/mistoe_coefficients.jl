@@ -585,7 +585,6 @@ end
 # its DMR comes from dm_tregro! — so BC's effects must be gated on the ACTIVE DM model, else a BC stand
 # that merely carries DB damage codes (t.dmr>0) but has no MISTOE keyword would wrongly apply DM
 # mortality/growth-loss. `_dm_effects_on(s)` is the s-aware gate the effect functions use.
-@inline _dm_effects_variant(v)::Bool = _ie_mis_variant(v) || v isa BritishColumbia
 # BC: misin0.f:86 MISFLG=.TRUE. by default (only MISTOFF clears it), so misdam.f:63-79 loads IMIST from damage codes
 # 30-34 with no MISTOE/NEWSPRED keyword, and MISHGF/MISDGF/MISMRT act on it. MEASURED FVSbc (DB relink, tiered
 # YSM029-265 none).

@@ -9,8 +9,6 @@ _rdp(rd, f::String, list...) = rpt(rd.tr::StandState, f, list...)
 _rdl(rd, list...) = rptl(rd.tr::StandState, list...)
 rd_tr!(rd, s) = (rd === nothing || (rd.tr = s); nothing)
 
-# A stand without an RDIN block in a variant that links the model: FVS calls the routines and they write their first and last lines.
-_tr_rd_none(s)::Bool = dbg_any(s) && s.root_disease === nothing && rd_extension_linked(s.variant)
 function _tr_rd_mn1(s, inum::Int, enter::Bool)
     inum == 2 && !enter && print(_mrep(s).out, pop!(_mrep(s).e, :tr_rdsetp, "")::String)
     dbg(s, "RDMN1") && (enter ? rptl(s, "ENTER RDMN1:  INUM=", inum) : rptl(s, "EXIT RDMN1"))

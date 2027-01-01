@@ -92,14 +92,6 @@ const _KW_SECTION = Dict{String,String}(
 )
 # Canonical section ordering, used only as a stable tie-break for documentation; the
 # emitter preserves the ORIGINAL keyword order regardless of this list.
-const _SECTION_LABEL = Dict(
-    "setup"=>"stand setup & inventory", "density"=>"density limits",
-    "growth"=>"growth calibration & modifiers", "treatments"=>"treatments (ORDER MATTERS)",
-    "regeneration"=>"establishment & regeneration", "volume"=>"volume & merchandising",
-    "species_groups"=>"species groups (define before use)", "site"=>"site & fertilization",
-    "output"=>"output & database", "event_monitor"=>"event monitor (define before use)",
-    "control"=>"compression & tripling", "other"=>"other",
-)
 
 # Which section a record belongs to. Free-form / unnamed lines (raw continuation
 # lines, an IF condition, a COMPUTE body line, SPGROUP members) inherit the section

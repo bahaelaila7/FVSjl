@@ -55,7 +55,6 @@ const _R9COEF = let
     sort!(rows; by = r -> r.spp)
     rows
 end
-const _R9_GRP_START = findfirst(r -> r.spp >= 1000, _R9COEF)  # grpIdx (first group row)
 
 # r9Prep species→group fallback (r9clark_fvsMod.f:592-651): exact species first,
 # else a group code (conifer/spruce/pine + the hardwood genus groups).

@@ -23,7 +23,6 @@
 # =============================================================================
 
 const ON_M3toFT3 = 35.314455f0   # common/METRIC.F77  (m³ → ft³)
-const ON_CMtoFT  = 0.0328084f0   # common/METRIC.F77  (cm → ft)
 
 # gfortran's `X**4` (__builtin_powi) evaluates as (X²)², which rounds 1 ULP differently from
 # Julia's literal `x^4` (power_by_squaring). The Zak taper integrals are catastrophically

@@ -633,9 +633,6 @@ function _fresh_point_ccf(s::StandState)
     return out
 end
 
-"Number of early cycles that use deterministic record tripling (FVS ICL4)."
-const TRIPLE_CYCLE_LIMIT = 2
-
 # Western variants whose establishment runs the SHARED `estb/` model AND run the recurring AUTOES natural
 # tally: estab.f:1493 calls ESGENT (esgent.f:49 → SPESRT) whenever new regen records were added this cycle,
 # rebuilding IND1 in ascending physical order and DISCARDING the post-TRIPLE REASS lineage interleave. Without

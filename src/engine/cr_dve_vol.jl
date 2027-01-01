@@ -12,8 +12,6 @@
 # Math: **int→x*x/x^3, **frac→fpow, D^-n→1/D^n (openlibm ok — polynomial, no RNG).
 # =============================================================================
 
-@inline _k3h(k, h, dp) = (k * k * k * Float32(h)) / dp    # (k³·HTTOT)/DBHOB^p, p folded into dp arg
-
 "CR DVE per-tree volume (r3d2hv.f). `d`=DBHOB, `h`=HTTOT, `drc`=root-collar dia (0⇒use d), `fclass`=1 single/else
 multistem, `unt`=1|3 (prod 01|02). Returns a 15-vec; caller reads [1]/[4]/[7]/[10] like the Clark path."
 function cr_dve_vol(voleq::AbstractString, d::Float32, h::Float32; unt::Int = 1,

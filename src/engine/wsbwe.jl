@@ -707,7 +707,6 @@ const WSBWE_FOLWTXb=Float32[0.0,1.0,6.0,50.0]; const WSBWE_FOLWTY=Float32[1.0,1.
 const WSBWE_FOLDVX=Float32[0.0,1.0,6.0,50.0]; const WSBWE_FOLDVY=Float32[1.0,1.0,1.1,1.1]
 const WSBWE_DISPMX=Float32[1000.0,400.0,0.0,0.0]; const WSBWE_DISPMY=Float32[.20,.20,.40,.40]
 const WSBWE_OBPHX=Float32[0.0,1.0,6.0,50.0]
-const WSBWE_OBPHAS=reshape(Float32[0.0,0.13,0.128, 0.0,0.375,0.364],(3,2))
 const WSBWE_DISPDR=Float32[.20,.15,.10,.08,.06,.04,.01,.01,.01]
 const WSBWE_PRATE=Float32[-0.071,-0.071,-0.071,-0.039,-0.039,-0.071,-0.039,-0.039,-0.039]
 const WSBWE_ANT_BD=Float32[.40,.60,.80,.10,.30,.60,.10,.10,.30]

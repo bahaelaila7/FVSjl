@@ -176,16 +176,6 @@ end
 # REGENT body) links op/bratio.f — the Olympic method lives in olympic/small_tree_growth.jl.
 @inline _rg_bratio(v, sd, sp::Int, d::Float32) = wc_bratio(sd, sp, d)
 
-# Legacy tripled-copy helper (copies the central record's DG/HTG onto both copies); REGENT now builds each copy
-# from its own slot (_wc_regent_slot), so only non-REGENT callers remain.
-@inline function _wc_rg_stash!(stash, t, i::Int)
-    if stash !== nothing && !isempty(stash.dgU) && i <= length(stash.dgU)
-        stash.dgU[i] = t.diam_growth[i]; stash.dgL[i] = t.diam_growth[i]
-        stash.htgU[i] = t.ht_growth[i]; stash.htgL[i] = t.ht_growth[i]
-        !isempty(stash.is_small) && (stash.is_small[i] = true)
-    end
-end
-
 # One REGENT pass for record I (or, with its tripled copies, for slot K) from label 2 to label 23 of
 # wc/regent.f:230-440. `h`,`d` are record I's values (H=HT(I), D=DBH(I) stay fixed across the L-loop), `lh` the
 # slot's large-tree HTG (HTG(K)), `hg`/`dgr` the SMHGDG 10-yr increments (deterministic in H/D ⇒ shared by the

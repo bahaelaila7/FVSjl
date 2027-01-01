@@ -27,15 +27,6 @@ htg_period(::PacificNorthwest) = 10f0   # /CONTRL/ YR=10 (pn/blkdat.f), like WC
 const PN_RNG_SEED = 55329.0f0           # pn/blkdat.f DATA S0/55329D0/,SS/55329./
 
 # pn/blkdat.f JSP/FIAJSP/PLNJSP (39 species; slot 6 = SS/Sitka, slot 38 blank).
-const PN_JSP = String[
-    "SF","WF","GF","AF","RF","SS","NF","YC","IC","ES","LP","JP","SP","WP","PP","DF","RW","RC","WH","MH",
-    "BM","RA","WA","PB","GC","AS","CW","WO","WJ","LL","WB","KP","PY","DG","HT","CH","WI","__","OT"]
-const PN_FIA = String[
-    "011","015","017","019","020","098","022","042","081","093","108","116","117","119","122","202","211","242","263","264",
-    "312","351","352","375","431","746","747","815","064","072","101","103","231","492","500","768","920","   ","999"]
-const PN_PLANTS = String[
-    "ABAM","ABCO","ABGR","ABLA","ABMA","PISI","ABPR","CANO9","CADE27","PIEN","PICO","PIJE","PILA","PIMO3","PIPO","PSME","SESE3","THPL","TSHE","TSME",
-    "ACMA3","ALRU2","ALRH2","BEPA","CHCHC4","POTR5","POBAT","QUGA4","JUOC","LALY","PIAL","PIAT","TABR2","CONU4","CRATA","PREM","SALIX","","2TREE"]
 
 """
     pn_grinit!(s)

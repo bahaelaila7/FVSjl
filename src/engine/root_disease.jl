@@ -29,7 +29,6 @@ const RD_ITOTRR = 4        # number of modeled root diseases
 # Disease index → name (rd/rdin.f RRTYPE echo; 1=P-annosus 2=S-annosus 3=Armillaria
 # 4=Phellinus). RRTYPE 3 in the turnkey oracle echoes "ARMILLARIA".
 const RD_DISEASE_NAMES = ("ANNOSUS-P", "ANNOSUS-S", "ARMILLARIA", "PHELLINUS")
-const RD_DISEASE_CODES = ('P', 'S', 'A', 'W')   # rd/rdpr.f CHTYPE
 
 # AbstractRootDiseaseState is forward-declared in core/state.jl (StandState field type).
 
@@ -2805,7 +2804,6 @@ end
 # rd/rdinit.f spore-model per-disease defaults (no spore centers in the turnkey path,
 # so SPPROP stays 0 ⇒ the HABSP spore multiplier is identically 1). Kept as the faithful
 # defaults; the SPORE keyword that changes them is a later chunk.
-const RD_SPPROP0 = 0.0f0
 const RD_SPYTK0  = 3.0f0
 
 """
@@ -3762,7 +3760,6 @@ const RD_YRSITF = reshape(Float32[2.0,2.0,1.1111,1.1111,  0.0,0.0,0.0,0.0,
 const RD_RSITFN = reshape(Float32[0.166667,0.166667,0.297,0.2377,  0.0,0.0,0.0,0.0],
                           RD_ITOTRR, 2)                            # RSITFN(idi,i)
 const RD_DSFAC  = Float32[1.0, 0.75]
-const RD_SPYTK  = 3.0f0
 const RD_SPTRAN = 0.5f0
 const RD_ISTEP_MAX = 41                        # rd/RDARRY.F77 PROBI(IRRTRE,41,2)
 

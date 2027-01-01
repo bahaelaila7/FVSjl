@@ -141,7 +141,6 @@ const WS_HGLAT2 = Float32[
 end
 
 # WS-native CASE DEFAULT species = everything NOT in the surrogate branches.
-const WS_HTG_SURR = Set{Int}([21, 41, 4, 9, 10, 12, 14, 15, 16, 17, 19, 20, 23, 25, 26, 27])
 # ENTRY HTCONS zeroes HTCON only for GB(21), MC(41) and the CA-surrogate set; RW/GS (4,23) fall into its CASE
 # DEFAULT (HTCON computed), although htgf routes them to the CA branch and never reads it.
 const WS_HTCON_ZERO = Set{Int}([21, 41, 9, 10, 12, 14, 15, 16, 17, 19, 20, 25, 26, 27])

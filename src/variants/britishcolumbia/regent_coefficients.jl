@@ -38,7 +38,6 @@ const BC_RG_HHT1 = Float32[0.0781,0.0751,0.0828,0.1155,0.0729,0.0730,0.0988,0.06
 const BC_RG_HHT2 = Float32[1.1645,1.1176,1.1713,1.0688,1.1988,1.2343,1.0807,1.3817,1.3817,1.0049,
                            1.1988,1.1988,1.1988,1.1713,1.1988]
 const BC_RG_DIAM = Float32[0.4,0.3,0.3,0.3,0.2,0.2,0.4,0.3,0.3,0.5,0.2,0.2,0.2,0.3,0.2]
-const BC_RG_HSIGMA = 0.59f0                            # V2 ZZRAN mult (V3 uses ST_COEF%SD)
 # small/large blend bounds XMINV3/XMAXV3: regent.f:211-212 DATA XMAXv3/MAXSP*4.0/, XMINv3/MAXSP*2.0/ (every species)
 const BC_RG_XMIN = fill(2.0f0, 15)
 const BC_RG_XMAX = fill(4.0f0, 15)

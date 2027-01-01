@@ -129,8 +129,6 @@ const _ALGKEY = Dict{String,Int}(
     "BDBHWTBA"=>147, "ADBHWTBA"=>216, "POTFTYPE"=>12600, "POTSRATE"=>12700, "POTREINT"=>12800, "CARBSTAT"=>13000, "SILVAHFT"=>148, "FISHERIN"=>149,
     "HERBSHRB"=>13200, "CLSPVIAB"=>13500)
 
-const _EV_KEYNAME = Dict(v => k for (k, v) in sort!(collect(_ALGKEY); rev = true))
-
 # ALGKEY for a token, after EVMKV has made an unknown name a variable
 function _dbg_token(s, tok::AbstractString)::Int
     k = get(_ALGKEY, tok, 0); k == 0 || return k

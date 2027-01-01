@@ -67,7 +67,6 @@ end
 # [0,5) [5,10) [10,20) [20,30) [30,40) [40,50) [50,∞). A tree falls in the class whose lower bound it meets.
 # MORTCLAS (fmin.f:1455) replaces the bounds: `lowdbh` = fs.user.lowdbh (default these seven). fmfout.f:317-322: the class is the one
 # before the first lower bound the DBH is below; a DBH below LOWDBH(1) is in no class (0).
-const _FM_LOWDBH = (0f0, 5f0, 10f0, 20f0, 30f0, 40f0, 50f0)
 @inline function _fm_mort_class(lowdbh::AbstractVector{Float32}, d::Float32)::Int
     @inbounds for c in 1:7
         d < lowdbh[c] && return c - 1

@@ -25,7 +25,6 @@ const DM_NPOOL  = 5
 # With a biological control agent (DMBCI) each record has DMINF_BC behind these pools: the four living ones, suppressed by agent L.
 _dm_npool(ms) = any(!=(0), ms.bcspp) ? DM_NPOOL + 4 * DM_MAXBC : DM_NPOOL
 @inline _dm_bcpool(k::Int, l::Int) = DM_NPOOL + 4 * (l - 1) + k
-const DM_MAXDMR = 6          # DMR (dwarf-mistletoe rating) classes 0..6
 const DM_BPCNT  = DM_CRTHRD + 1   # crown-third breakpoints (4): top, 2 dividers, bottom
 
 # --- DMCOM.F77 spatial-grid PARAMETERs (MESH geometry) ---
@@ -298,7 +297,6 @@ end
 end
 # DMRNSD (dmrann.f:67-76): LSET=.FALSE. resets the stream to the saved seed DMSS (dminitbc.f:281); LSET=.TRUE. (DMSED,
 # metric/newmist/misin.f:657) odd-ifies the REAL seed (AMOD(SEED,2.0).EQ.0 ⇒ +1) and stores it in DMSS and DMS0.
-dm_rnsd_reset!(ms::MistletoeState) = (ms.dms0 = Float64(ms.dmss); ms)
 function dm_rnsd_set!(ms::MistletoeState, seed::Float32)
     (rem(seed, 2f0) == 0f0) && (seed += 1f0)
     ms.dmss = seed; ms.dms0 = Float64(seed); ms

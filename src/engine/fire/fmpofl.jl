@@ -13,7 +13,6 @@
 # =============================================================================
 
 # fmpofl.f:118-119 SWIND = INT(PREWND(IDPL)); POTF* keyword overrides (fs.params.potf) replace the defaults.
-const _POFL_FOLMC = 100f0                         # fminit.f:150 FOLMC (foliar moisture, %)
 
 """
     _pofl_fmfint(s, models, mois, fwind, dpmod) -> NamedTuple

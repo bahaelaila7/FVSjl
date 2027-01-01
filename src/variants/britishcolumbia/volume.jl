@@ -168,8 +168,6 @@ function bc_tree_vol(sp::Integer, d::Real, h::Real, itht::Integer;
     return (vn, vm)
 end
 
-bc_tree_cuft(sp, d, h, itht) = bc_tree_vol(sp, d, h, itht)[1]   # total-only (validation helper)
-
 """Fill `t.cuft_vol` (total) + `t.merch_cuft_vol` (merch) for all trees; BC Kozak taper. No board feet: bc/vols.f:238 sets BFV = 0."""
 function compute_volumes!(s::StandState, ::BritishColumbia)
     s.control.merch_init || init_merch_standards!(s)

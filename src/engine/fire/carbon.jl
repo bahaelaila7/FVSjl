@@ -259,7 +259,6 @@ function stand_carbon(s::StandState)
 end
 
 # short tons/acre → metric tons/hectare (the Stand Carbon Report's units, fmcrbout.f METRIC.F77).
-const _TONAC_TO_MTHA = 0.90718474f0 / 0.40468564f0
 
 # FAPROP — harvested-wood-products fate fractions [habitat 1:2, year-since-harvest 1:101, fate 1:3
 # (in-use/landfill/energy), product 1:2 (pulp/saw), group 1:2 (sw/hw)] (fmcblk.f, Smith et al.). Loaded

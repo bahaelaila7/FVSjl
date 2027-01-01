@@ -119,11 +119,6 @@ function write_dbs_cases!(dbpath::AbstractString, caseid::AbstractString, standi
     return dbpath
 end
 
-"The DBS column names, in FVS_Summary order (for the `.sum`-row mapping below)."
-const FVS_SUMMARY_COLS = (:Year, :Age, :Tpa, :BA, :SDI, :CCF, :TopHt, :QMD, :TCuFt, :MCuFt,
-    :SCuFt, :BdFt, :RTpa, :RTCuFt, :RMCuFt, :RSCuFt, :RBdFt, :ATBA, :ATSDI, :ATCCF, :ATTopHt,
-    :ATQMD, :PrdLen, :Acc, :Mort, :MAI, :ForTyp, :SizeCls, :StkCls)
-
 # one FVS_Summary row tuple from a SummaryRow (dbssumry.f arg order)
 _dbs_row(r::SummaryRow) = (r.year, r.age, r.tpa, r.ba, r.sdi, r.ccf, r.topht, Float64(r.qmd),
     r.cuft, r.mcuft, r.scuft, r.bdft, r.rem_tpa, r.rem_cuft, r.rem_mcuft, r.rem_scuft,

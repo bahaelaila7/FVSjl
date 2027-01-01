@@ -202,24 +202,6 @@ function _fw2_shp(jsp::Int, geosub::AbstractString, d::Float32, h::Float32)
     end
 end
 
-"FDBT_C2 (f_ingy.f): double bark thickness at breast height for INGY JSP 11-21 (GEOSUB '00' path).
-Used to get DBHIB = DBHOB - DBTBH — the INGY profile is calibrated inside bark."
-function _fw2_fdbt_c2(jsp::Int, d::Float32, h::Float32)::Float32
-    a = _FW2_FDBT_A[jsp - 10]                 # (a1,a2,a3,a4,a5,a6)
-    D = Float64(d); H = Float64(h)
-    a00 = a[1]                                # GEOSUB '00' ⇒ A00 = A(1,jspr)
-    duse = D
-    if a[3] < 0.0 && a[6] == 0.0
-        dmax = -(a[2] + a[5] * H) / (2.0 * a[3]); duse = min(D, dmax)
-    elseif a[3] < 0.0 && a[6] == -1.0
-        dmin = -(a[2] + a[5] * H) / (2.0 * a[3]); duse = max(D, dmin)
-    end
-    y2 = a00 + a[2] * duse + a[3] * duse * duse + a[4] * H + a[5] * H * duse
-    y2 = clamp(y2, -8.0, 8.0)
-    ratio = dexp(y2) / (1.0 + dexp(y2))
-    return Float32(ratio * D)
-end
-
 "SF_TAPER (sf_taper.f): RHFW/RFLW → the 12 taper-polynomial coefficients TAPCOE (REAL*4)."
 function _fw2_sf_taper(rhfw, rflw)
     # sf_taper.f: IMPLICIT DOUBLE PRECISION, R1..R5/A3 REAL*8 (widened from RFLW), but RHI1/RHI2/RHC/RHLONGI are

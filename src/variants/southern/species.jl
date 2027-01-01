@@ -22,7 +22,6 @@ const SN_NSPECIES = 90
 # named fields rather than a global unit table (see io layer). The RNG main stream
 # is seeded to 55329 here (blkdat sets S0=SS=55329), matching the establishment seed.
 const SN_RNG_SEED = 55329.0f0
-const SN_REGEN_BARK = 2.999f0      # REGNBK
 
 """
     init_blockdata!(s::StandState, ::Southern)
