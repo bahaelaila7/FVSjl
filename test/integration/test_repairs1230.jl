@@ -17,7 +17,7 @@ using Test, FVSjl, SQLite, DBInterface
     for n in cases
         gold = [split(l, '|') for l in eachline(joinpath(dir, n * ".txt"))]; out = Vector{Any}[]
         mktempdir() do td
-            cp(joinpath(dir, n * ".key"), joinpath(td, "s.key")); db = startswith(n, "stands_") ? "tiered/" * variant(n) : n in ("bc_oc", "mist_bc", "classes_bc") ? "bcv2sei" : ""
+            cp(joinpath(dir, n * ".key"), joinpath(td, "s.key")); db = occursin(r"^(stands|age)_", n) ? "tiered/" * variant(n) : n in ("bc_oc", "mist_bc", "classes_bc") ? "bcv2sei" : ""
             isempty(db) || cp(joinpath(dir, "..", db, "stands.db"), joinpath(td, "stands.db"))
             cd(() -> redirect_stdio(() -> FVSjl.fvs_main(["--keywordfile=s.key"]; variant = FVSjl.variant_from_code(variant(n))), stdout = devnull), td)
             db = SQLite.DB(joinpath(td, "out.db"))

@@ -4103,7 +4103,8 @@ After a thinning an inventory tree loses its age, and a new tree gets one if its
 
 - Independent evidence: `TRIPLE` copies the mark with the tree (base/triple.f:82); `TREMOV` moves all other arrays of the tree, `ABIRTH` too.
 - Best argument for the present code: none found; the mark has no other reader.
-- Run: one stand of EM with a thinning in 2022 (test/fixtures/em_treeage): of 1,461 rows 64 change, all of them inventory trees that had lost an age of 110 to 143 years. Only `TreeAge` changes in the tree lists.
+- Run: one stand of EM with a thinning in 2022 (test/fixtures/em_treeage): of 1,461 rows 64 change, all of them inventory trees that had lost an age of 110 to 143 years. Only `TreeAge` changes in the tree lists. Four stands of KT, UT, PN and WS that are thinned
+  and planted (test/fixtures/repairs1230, age_*): planted trees and sprouts had the ages of the inventory trees whose places they took.
 
 **Divergence from stock FVS:** in FVSjl the mark goes with the tree. Changed: `TreeAge`. Correction for FVS: [tree_age_input_mark.patch](patches/tree_age_input_mark.patch).
 

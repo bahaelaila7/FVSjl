@@ -87,6 +87,10 @@ for v, cn in (('ws', '23762384010900'), ('bm', '41136808010497')):
 fix = card('FIXMORT', 1995, 'ALL', 2.0, 5, 999, 4.5) + 'FMIN\nSNAGSUM\nCARBREPT\nEND\n'
 CASES['limit_ie'] = ('ie', stand('LIMIT', '     118.0     530.0      60.0       0.0      30.0      34.0', MIX(['DF', 'GF', 'LP'], [3, 7, 11, 15], tpa=20.0), fix, TL + 'SNAGSUDB           2\nCARBREDB           2\n', cycles=2), ('FVS_TreeList', 'FVS_SnagSum', 'FVS_Carbon', 'FVS_Summary'))
 CASES['netvol_on'] = ('on', stand('ONNET', '     915.0                60.0       0.0       5.0     300.0', MIX(['PJ', 'PW', 'SB', 'MH'], [12, 18, 25, 33], tpa=20.0), card('THINBBA', 2000, 10), 'SUMMARY            2\n', cycles=3), ('FVS_Summary2_East_Metric',))
+# After a thinning new trees take the places of inventory trees with a known age: planted (estb/estab.f, strp/estab.f) and sprouts (esuckr.f) have none
+for n, cn, sp, more in (('age_kt', '3021216010690', 'DF', ''), ('age_ut', '42642675010690', 'DF', ''), ('age_pn', '720634155290487', 'DF', ''), ('age_ws', '850400255290487', 'DF', '')):
+    CASES[n] = (n[-2:], f"STDIDENT\n{n}\nDATABASE\nDSNOUT\nout.db\nDSNIN\nstands.db\nSTANDSQL\nSELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '{cn}'\nENDSQL\nTREESQL\nSELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '{cn}'\nENDSQL\n" + TL + 'END\nNUMCYCLE           3\n'
+        + card('THINBBA', 2, 20) + 'ESTAB\n' + card('PLANT', 2, sp, 200, 90) + 'END\nTREELIST           0\nPROCESS\nSTOP\n', ('FVS_TreeList',))
 def cell(x): return 'N' if x is None else x.hex() if isinstance(x, float) else str(x)
 def rows(prog, key, tables, db):
     with tempfile.TemporaryDirectory() as d:
@@ -101,7 +105,7 @@ def rows(prog, key, tables, db):
 if __name__ == '__main__':
     ref = os.path.abspath(sys.argv[1]); old = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else None
     for n, (v, key, tables) in CASES.items():
-        db = 'tiered/' + v if n.startswith('stands_') else 'bcv2sei'
+        db = 'tiered/' + v if n.startswith(('stands_', 'age_')) else 'bcv2sei'
         if n not in os.environ.get('ONLY', n).split(','): continue
         if not os.path.exists(f'{ref}/FVS{v}'): print(n, 'no program'); continue
         a, rc = rows(f'{ref}/FVS{v}', key, tables, db)
