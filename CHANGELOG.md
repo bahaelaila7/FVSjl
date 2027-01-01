@@ -105,6 +105,7 @@ height, which is the height of the break for a broken tree, from one tree only. 
 - **Fire (SO):** a `SNAGPBN` card that leaves the proportions of the soft or the small snags blank keeps their defaults, 1.0 and 0.9 on the forests of California. FVSjl used 0, as FVS does: after a fire these snags fell no faster than others.
 - **WS:** the latitude of a stand, which the growth equations of some species use, is set as in FVS. A `LATITUDE` of the stand table or a `LOCATE` card now counts for a location code with a district (for example 50351); FVSjl used the latitude of the
   district. A stand table without `LATITUDE`, but with `REGION` and `FOREST`, gives the latitude of the forest; FVSjl used 39 degrees. Stands with a location code of three digits and their latitude, as in the FIA database, do not change.
+- **THINAUTO in the first cycle:** in a stand without dead trees and with several tree records of the same diameter, the number of trees cut could differ from FVS by the last rounding step (less than 0.001 trees per acre).
 - **CI:** the fuel conditions of 43 habitat types are assigned as in FVS.
 - **NC (0.4.2 and 0.4.3):** the crown ratio of a redwood could differ from FVS by 1 percentage point, if its value was close to the limit of rounding.
 - **OC (0.4.2 and 0.4.3):** after a fire that kills every tree, in a cycle that does not triple the tree records, the tree lists have the crown ratios and crown widths of before the cycle, as in FVS. The summary is the same.
