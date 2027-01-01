@@ -143,7 +143,7 @@ was mostly much too high: of our 228 test runs with such a cut, 112 had revenue,
 - **Root disease:** very large areas of infection no longer take minutes.
 - **Several stands in one run:** values that FVS keeps from one stand to the next (structure class settings, species codes, fuels, snags of the stand pictures) are kept in the same way.
 - **Stop and restart:** the mean annual increment in SO, undated activities, tree labels, ORGANON increments, root disease and mistletoe values and the snags of the stand pictures are the same after a restart as in FVS.
-- **Stand pictures:** numbers and positions of dead trees in stands with more deaths than trees in a record, and after a stand with too many objects.
+- **Stand pictures:** numbers and positions of dead trees in stands with more deaths than trees in a record, and after a stand with too many objects; the crown width of the dead trees of the inventory with `FIXCW`.
 - **Library interface:** `fvsStandID` returns the control number of the stand.
 - **Library interface, values at the stop points (0.4.2 and 0.4.3):** they are those that FVS has there. In OC at stop point 5 the diameters, heights and crown ratios are those before the growth of the cycle,
   and changes made there have their effect; a crown ratio that a fire has reduced is negative at stop points 5 and 6, and a new value replaces it; after a change of the trees `BGMD`, `AGMD`, the row before
