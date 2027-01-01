@@ -65,6 +65,9 @@ was mostly much too high: of our 228 test runs with such a cut, 112 had revenue,
 
 ### Changes that can affect results
 
+- **`PARMS( )` with fewer values than the card has fields:** the missing values are those of blank fields, and the report names them ("FIELDS  5 TO  7 HAVE NO VALUE AND ARE TAKEN AS BLANK."). FVSjl took 0 until 0.4.3; FVS takes 0 or what an earlier activity has left in memory. `THINBBA 2026 PARMS(70)` cut nothing (an
+  efficiency of 0), the trees of `PLANT 2026 PARMS(13, 300)` were not there (a survival of 0 percent), and the fire of `SIMFIRE 2026 PARMS(10, 1, 25)` killed no trees. All now act like the card with the same values and blank fields. A list without a value that the card needs is refused, and the report says so.
+  Please check runs with such lists; complete lists do not change.
 - **Thinning (TT, UT):** a `THINAUTO` without its two stocking limits uses 20 and 35 percent, as in FVS. FVSjl used 45 and 60 percent, the values of the other variants, and left more trees: 3,913 per acre where FVS leaves 1,754 in a test stand of TT.
 - **Thinning:** `THINRDSL` with `PARMS( )` is ignored with a message in all variants but NE, as the plain card is, and as in FVS. FVSjl cut trees.
 - **Expressions:** a `CRNMULT` with `PARMS( )` in the first cycle also applies to the crown ratios that are missing in the tree data, as in FVS and as with the plain card.
@@ -115,7 +118,7 @@ was mostly much too high: of our 228 test runs with such a cut, 112 had revenue,
 - **OP (0.4.2 and 0.4.3):** a maximum stand density index above 1000 leaves the calibration of ORGANON at 1.00, as in FVS; OP and OC count the missing heights of trees with a broken top that ORGANON fills.
 - **Stand data (0.4.2 and 0.4.3):** a sampling weight of 0 stays 0; a photo code without a photo reference is reported and sets the exit code 20; in SN, an unknown location code keeps the forest of the code
   before it, as in FVS.
-- **Expressions (0.4.2 and 0.4.3):** a `PARMS( )` list with fewer values than a fire keyword reads no longer stops the run; the missing values are 0. FVS takes them from memory that nothing has set.
+- **Expressions (0.4.2 and 0.4.3):** a `PARMS( )` list with fewer values than a fire keyword reads no longer stops the run.
 - **Species groups (0.4.2 and 0.4.3):** a negative species number of a group that was not defined with `SPGROUP` no longer stops the run; as in FVS, it stands for no species.
 - **Regeneration (0.4.2 and 0.4.3):** a negative seed on `ESRANSD` gives the same random numbers as FVS.
 - **Snags (0.4.2 and 0.4.3):** a `SNAGINIT` card without an age: the snags fall from the first year on, as in FVS. FVSjl started a year later.
@@ -161,8 +164,6 @@ was mostly much too high: of our 228 test runs with such a cut, 112 had revenue,
 
 The 16 cases in which FVSjl still differed from FVS at the end of the trials are settled: the [table](docs/testing/FINAL_SWEEP.md#the-16-open-cases-of-the-trials) names the program that had the fault.
 
-- **`PARMS` with fewer values than the keyword has fields:** FVS takes the missing values from what an earlier activity left in memory, so that its result depends on the other keywords. FVSjl takes 0. Give all
-  values. In BC and ON this includes the seventh value of `THINQFA`, which says what the target is.
 - **Logs wider than 120 inches (CS, LS, NE, SN):** FVS reads behind the end of its Scribner table and stops or prints arbitrary board feet. FVSjl uses the last entry of the table.
 - **`TALLYONE` and `TALLYTWO` with a disturbance year far outside the projection:** the activity summary of FVS shows a value from outside its table of years.
 - **Known differences:** FVSjl does not copy the limits of FVS where the input can be used:
@@ -235,7 +236,7 @@ intention is not clear is still the same as in FVS.
   fires and mortality. Of 24 stands of ponderosa pine with a fire behind a Black Hills stand the summary changes in 20, in one from 3 trees per acre after the fire to 46.
 - **Tree lists:** in a run with several stands, a stand whose inventory has only dead trees no longer shows percentiles of the stand before. FVS prints there the percentile of an unrelated tree; it is 0 now, as when the stand is run alone.
 - **Root disease:** the infections of cycle 40 no longer pass to the next stand of 40 cycles.
-- **Cards:** an `IF` with an error is no longer evaluated; an activity of an event takes precedence over one without a date; `THINPRSC` with cut code -1 no longer affects the next thinning, and in a keyword file, where only a calling program could give the shares, it selects no tree; `CRNMULT` and `CALBSTAT` act only on their
+- **Cards:** a `PARMS( )` list with fewer values than the card has fields takes the defaults of the card (see above); an `IF` with an error is no longer evaluated; an activity of an event takes precedence over one without a date; `THINPRSC` with cut code -1 no longer affects the next thinning, and in a keyword file, where only a calling program could give the shares, it selects no tree; `CRNMULT` and `CALBSTAT` act only on their
   own stand; the year of spore infections in the root disease model.
 - **Cover:** foliage biomass and crown shapes of the species of AK and NC, and of redwood in CA and OC, which took the coefficients of other species; codes of `SHRUBS` outside their range; the canopy cover rows of a cycle that was stopped at stop point 6, which were 0.
 - **Mistletoe (BC):** the diameter classes of the report; the spread model no longer stops the run on a value that was never set.

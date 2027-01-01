@@ -3928,6 +3928,37 @@ that of tree `I`: `CFVOLI = SCFV(I)` in CS, LS, NE and SN, `MCFV(I)` in the othe
 
 FVSjl had the same fault until 0.4.3. Correction for FVS: [cuts_econ_cubic_volume.patch](patches/cuts_econ_cubic_volume.patch).
 
+## base/opnewc.f — the values that a PARMS( ) list leaves out (all variants; 2027-01-01, repaired in 0.4.4)
+
+**Runs with a `PARMS( )` list that has fewer values than the card has fields give other results from 0.4.4 on, in FVSjl and in comparison with FVS.**
+
+A field of a plain card that is left blank has a default. `PARMS( )` takes the place of fields 2 to 7, and its list can end before the last of them. `OPNEWC` stores the values of the list only. `OPGET` (base/opfind.f) gives the program that carries out the activity these values and their number. Most of these programs
+do not look at the number and read the rest of their array as well: 0, or what an earlier activity has left there. FVSjl took 0.
+
+| Example | Missing values | What they were | What a blank field means |
+|---|---|---|---|
+| `SIMFIRE 2026 PARMS(10, 1, 25)` | 4 to 6 | no mortality, 0 percent of the stand, season 0 | mortality of the model, 100 percent, season 1 |
+| `PLANT 2026 PARMS(13, 300)` | 3 to 6 | survival 0 percent: the 300 trees are not there | survival 100 percent |
+| `THINBBA 2026 PARMS(70)` | 2 to 6 | efficiency 0: nothing is cut | efficiency 1, all trees |
+| `MORTMULT 2026 PARMS(0, 1.5)` | 3 and 4 | diameters 0 to 0: no tree | all diameters |
+
+- Independent evidence: 1. The Event Monitor manual (Crookston 1990, INT-GTR-275, page 6), rule 4: "Supply all of the parameters used by the activity keyword. When the PARMS feature is not used, default values are supplied when a keyword field is left blank." Its example 3 calls a full list and a card with blank fields
+  equivalent. 2. The readers of the 70 cards that accept `PARMS( )` have a default for every field that may be blank. 3. FVS's own test tests/FVSbc/StandStructure.key has `PLANT 0 PARMS(3,400,90)`, three values of six.
+- Best argument for the present code: the manual asks for all values, so that a short list is a fault of the key file. FVS accepts it without a message, however, and the result then depends on which activities came before. No reader of a result can see that.
+- Run: a stand of SO with a fire in 2026 has 82 trees per acre after it with the plain card, 82 with the full list and 119 with the short list, the same number as with a list that ends in zeros. Corrected, it has 82 in all three. The other three examples, in a stand of SN: the card and the full list agree, the short
+  list does nothing, and corrected it does what the card does.
+- Another correction would be to refuse a short list. It would stop the activity in key files that run today; the default is what the card itself says.
+
+The correction completes the list in `OPNEWC`, before the expression is compiled, with the defaults that the card has in the variant, and the report names the fields:
+
+    FIELDS  5 TO  7 HAVE NO VALUE AND ARE TAKEN AS BLANK.
+
+A list without a value that the card needs, for example the number of trees of `PLANT`, is refused: the report says how many values are needed, and the activity is not done. Three rules follow the cards: the efficiency is that of the last `CUTEFF`; the sixth moisture is also the seventh;
+the defaults of `PILEBURN` depend on the type of burn. In BC and ON the values have the units of the card. The number of values keeps its meaning where the program uses it (the second value of `THINPRSC`, the fourth of `FLAMEADJ`, the weights of `FUELMODL`). As before, no limits are applied to the values that are given (rule 3 of the manual).
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. All fields of a card have their default in one table (src/engine/card_defaults.jl), which the card, its text in the report and the list share. Test: test/integration/test_short_parms_lists.jl. Correction for FVS:
+[opnewc_short_parms_lists.patch](patches/opnewc_short_parms_lists.patch).
+
 ## Patches without a section of their own
 
 Each keeps FVS from stopping. The two for calls with too few arguments also give a value to arguments that had none.

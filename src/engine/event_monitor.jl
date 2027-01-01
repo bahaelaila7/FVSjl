@@ -2449,8 +2449,8 @@ end
 OPGET → OPEVAL (opfind.f:83-86, opeval.f) for the PARMS activities due in cycle `cyc` (0-based) whose consumer runs at
 `phase` (see `_PARMS_KW`): ALGEVL over the current event-monitor registers; every argument defined ⇒ PRMS(1..NP) = their
 values and the activity is stored as its keyword's OPNEW would have stored those PRMS (`_parms_store!`); otherwise (an
-undefined or erroneous argument) the activity is deleted with FVS21 (opeval.f:72-77). A PRMS beyond NP reads 0 (FVS reads
-the consumer's uninitialised local — the strict oracles trap on it; keyfiles should supply every parameter). An activity
+undefined or erroneous argument) the activity is deleted with FVS21 (opeval.f:72-77). A list of the key file has all its values
+(`parms_text!`); one that a caller of the library adds with fewer reads 0. An activity
 dated ≤ 0 (every cycle, opexpn.f) is one per cycle since `opexpn_copies!`.
 """
 function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle, every::Bool = true)
@@ -2472,6 +2472,7 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
             here = phase === :cratet ? a.kw == "CRNMULT" : sp[1] === phase && phase !== :resage ||
                    phase === :grincr && a.kw == "CLMXDENMLT"          # SDICAL ahead of EVMON (grincr.f:243); :mult is for what an event adds in this cycle
             here && act_due(s, a.idt) || continue
+            (a.kw == "MOISTURE" || a.kw == "FLAMEADJ") && _due_fire_index(s) == 0 && continue       # fmburn.f:309-385: without a fire no OPGET
             a.kw == "SPROUT" && !(s.control.lsprut && !isempty(s.control.cut_log)) && continue        # esnutr.f:112-119: no ESUCKR in this cycle, no OPGET
             rep = a.idt <= 0
             rep && !every && continue
