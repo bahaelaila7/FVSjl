@@ -432,13 +432,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # OPFIND hands the cycle's activities out by date, then input order (opsort.f); THINAUTO runs after the DO 1400 loop
     # (cuts.f:1850 GO TO 50), so every modifier of the cycle precedes it whatever its date.
     sort!(acts; by = a -> a.icflag == Int32(1) ? typemax(Int) : act_year(s, a.year), alg = MergeSort)
-    # SALVAGE/SALVSP/PILEBURN/FUELMOVE are FFE activities (fmsalv.f/fmtret.f/fmfmov.f), not cuts: a cycle whose only due
-    # activities are those removes no tree, so the CUTS-entry zero-PROB TREDEL below must NOT run here — in FVS the start-of-
-    # cycle DENSE (grincr.f) sees the uncompacted list and compaction happens later; compacting early re-ordered the
-    # swap-from-end records ahead of that DENSE (RDPSRT tie order ⇒ PCT/PBAL ULPs ⇒ growth): jl SALVAGE-only AK
-    # 10706662010497 Acc 63 vs live 62 while the same run without SALVAGE matched. FMSALV itself still runs here (cuts.f:386).
-    # (ESTAB-only cycles — and any other cycle with no cut METHOD due — are handled by the `_CUT_METHOD_FLAGS` guard on the
-    # early compaction below; one rule for the one Fortran mechanism.)
+    # SALVAGE/SALVSP/PILEBURN/FUELMOVE are activities of the fire model (fmsalv.f/fmtret.f/fmfmov.f), not cuts; FMSALV runs here (cuts.f:386).
     # cuts.f:367-370: PRLOST/PRDSNG/PRCRWN are reset at every CUTS entry; a YARDLOSS (activity 203) sets them only for the
     # cut methods after it in this CUTS's date-then-input order (OPMERG → OPSORT(IDATE,ISEQ); cuts.f:1457-1463).
     cc0 = s.control
@@ -457,15 +451,9 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # ties) and the ESTUMP stump order see the compacted list. The .sum driver calls cuts! AHEAD of grow_cycle!
     # (whose CUTS-entry TREDEL runs only after its start-of-cycle DENSE emulation), so a cycle with activities due
     # must compact here; a thin then re-DENSEs the compacted list, as FVS's post-cut density does. Idempotent.
-    # Only a due cut METHOD needs that: with none due (e.g. only an ESTAB PLANT/NATURAL), FVS's CUTS removes nothing and
-    # no DENSE follows, so the growth DGF reads the previous GRADD DENSE over the uncompacted list — grow_cycle!'s own
-    # density emulation + CUTS-entry TREDEL reproduce that. Compacting here first re-summed BA over the compacted list:
-    # MEASURED FVScs_up 152156768010661 PLANT 2017: cycle-2 BA 300.1094 (93 records) vs jl 300.10934 (27) ⇒ every EC
-    # large-tree DG 1 ULP off ⇒ 2057 TCuFt 12316 vs 12317.
-    # (Same cause, FVSwc_up 449724406489998 PLANT 2026: 87 cycle-2 DG off ⇒ 2036 TCuFt 8379 vs 8377. FVS calls CUTS every
-    # cycle — grincr.f:302 — and re-DENSEs only when trees were removed, ONTREM(7)>0 at :318-321.)
+    # Without a cut no DENSE follows (grincr.f:318-321): `save_ptbal` keeps the densities of the last one for the growth of this cycle.
     _cut_point_density!(s, acts)
-    any(a -> a.icflag in _CUT_METHOD_FLAGS, acts) && cuts_entry_tredel!(s; save_ptbal = true)
+    cuts_entry_tredel!(s; save_ptbal = true)
     resize!(s.control.ev_wk3, s.trees.n); fill!(s.control.ev_wk3, 0f0)
     fill!(view(s.trees.yard_loss, 1:s.trees.n), 0f0)          # YRDLOS (cuts.f:362)
     resize!(s.control.ev_dsng, s.trees.n); fill!(s.control.ev_dsng, 0f0)   # cuts.f:358-361 DSNG/SSNG zeroed per CUTS
@@ -502,12 +490,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     autoes_pre_cuft = 0f0
     if s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai || s.variant isa CentralIdaho ||
        s.variant isa SoutheastAlaska   # estb/ak esnutr.f LAUTAL (see the stash below)
-        ind = _ontcur_ind(s)
-        @inbounds for k in s.trees.n:-1:1                        # PCTILE sums from the smallest tree up (gradd.f:289, 315)
-            i = Int(ind[k])
-            autoes_pre_tpa  += s.trees.tpa[i]
-            autoes_pre_cuft += s.trees.tpa[i] * s.trees.cuft_vol[i]   # ONCUR: OCVCUR(7) total cubic vol
-        end
+        autoes_pre_tpa = _ontcur_tpa(s); autoes_pre_cuft = _ocvcur(s)
     end
     # SETPTHIN/THINPT point state for this CUTS call (cuts.f:461-462 JPNUM=0, LPTALL=.FALSE.; :315-321 LPTGROUP, JPT):
     # SETPTHIN sets it in activity order (pass 2); ITHNPN/ITHNPA persist across cycles in s.control (CONTRL).
@@ -1628,6 +1611,14 @@ function _ontcur_tpa(s::StandState)::Float32
     ind = _ontcur_ind(s)
     a = 0f0
     @inbounds for k in n:-1:1; a += t.tpa[Int(ind[k])]; end
+    return a
+end
+
+# OCVCUR(7): the total cubic volume, summed likewise (gradd.f:316, fvs.f:244). RDMN1's compression leaves that of the inventory (rdmn1.f:202 sums ONTCUR only).
+function _ocvcur(s::StandState)::Float32
+    s.control.ev_x.rd_dense === nothing || return s.control.ev_x.dist[7, 4]
+    t = s.trees; ind = _ontcur_ind(s); a = 0f0
+    @inbounds for k in t.n:-1:1; i = Int(ind[k]); a += t.tpa[i] * t.cuft_vol[i]; end
     return a
 end
 

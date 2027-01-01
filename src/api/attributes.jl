@@ -506,7 +506,9 @@ cut or records deleted: keeps what the last DENSE left, for `grow_increments!` (
 first cycle it also moves the calibration's DG and WK2 into the records, which are no longer the ones it was made for.
 """
 function api_keep_dense!(v::ApiView)
-    (v.s === nothing || !(1 <= v.stop <= 4)) && return
+    v.s === nothing && return
+    (c = v.s.climate; v.stop == 6 && c !== nothing && c.dense6 === nothing) && (c.dense6 = (stand_tprob(v.s), stand_qmd(v.s)))     # CLAUESTB's
+    1 <= v.stop <= 4 || return
     s = v.s; ex = s.control.ev_x; d = s.density; t = s.trees; n = Int(t.n)
     if s.control.cycle == 0 && !isempty(s.calib.dub_wk2)
         g = Float32[_api_dg(v, i) for i in 1:n]; w = Float32[_api_wk2(v, i) for i in 1:n]

@@ -748,7 +748,7 @@ function sum_part3!(run::SumRun, wwpb_barrier)
         s.cover === nothing || cover_grincr!(s.cover, s)
         dbg_sec!(s, :svout1)
         svs_grincr!(s)          # grincr.f:287 SVOUT "Beginning of cycle" (ICYC>1), after EVMON/ECSTATUS, before CUTS
-        (s.control.ev_x.api !== nothing && s.control.ev_x.ppe === nothing) && cuts_entry_tredel!(s; save_ptbal = true)                       # with nothing to cut, grow_cycle! does it: after stop points 3 and 4
+        s.control.ev_x.ppe === nothing && cuts_entry_tredel!(s; save_ptbal = true)   # cuts.f:255-302, in every cycle: the values after the cut (ASDI, ADBHWTBA, ...) are sums in the order of the shorter list
         dbg_sec!(s, :cuts)
         rem = cuts!(s; fint = Float32(per))
         rem.tpa > 0f0 && (s.control.ev_x.rd_dense = nothing)     # DENSE (grincr.f:305-312)
@@ -1015,7 +1015,7 @@ function sum_part7!(run::SumRun, wwpb_barrier)
         if (climate_collect !== nothing || mr_climrept(s)) && s.climate !== nothing && s.climate.active
             rep = something(s.climate.pending_report, climate_report(s; report_year = Int(r.year), fint = per))
             climate_collect === nothing || push!(climate_collect, (Int(r.year), rep))
-            mr_climate!(s, Int(r.year), rep)
+            s.climate.pending_report === nothing && mr_climate!(s, Int(r.year), rep)
         end
         if ffe_on                                   # crown-lift from THIS growth (FMSDIT) + FMOLDC snapshot
             # FMSDIT runs in the cycle that follows: CYCLEN = IY(ICYC+1)-IY(ICYC) is that cycle's length (fmsdit.f:77)

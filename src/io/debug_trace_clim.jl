@@ -110,8 +110,7 @@ function _tr_clauestb(s, icyc::Int, fint::Real)
     rpt(s, "('IN CLAUESTB, LCLIMATE,LAESTB=',2L2,' ICYC=',I3)", true, c.laestb, icyc)
     dbg_sdical!(s, 0)                                                        # clauestb.f:53
     xmax = clim_sdical_xmax(s, stand_sdimax(s), fint; icyc = icyc)
-    tmax = (xmax / 0.02483133f0) * fpow(max(5f0, stand_qmd(s)), -1.605f0); tprob = stand_tprob(s)
-    pt = tmax > 1f0 ? clamp(2f0 - 4f0 * (tprob / tmax), 0f0, 1f0) : 1f0
+    tprob, tmax, pt = clim_stocking(s, xmax)
     rpt(s, "('IN CLAUESTB, TPROB,PTREES,TMAXTRS,AESNTREES=',4F12.5,' NESPECIES=',I3)", tprob, pt, tmax, c.aesntrees, c.nespecies)
     ty = Float32(current_cycle_year(s)) + Float32(fint) / 2f0; pot = zeros(Float32, ns); order = Vector{Int32}(undef, ns); nspec = 0
     if pt * c.aesntrees > 0f0

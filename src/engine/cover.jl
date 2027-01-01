@@ -634,9 +634,7 @@ function cover_grincr!(cv::CoverState, s::StandState)
     icyc = Int(s.control.cycle) + 1
     cv.grincr_cyc == icyc && return cv                  # the .sum driver runs CUTS ahead of grow_cycle!
     cv.grincr_cyc = icyc
-    t = s.trees; vol = 0.0f0
-    @inbounds for i in 1:t.n; vol += t.tpa[i]*t.cuft_vol[i]; end
-    cv.oldtpa = stand_oldtpa(s); cv.ocvcur = vol; cv.ormsqd = s.plot.qmd; cv.lfire = false
+    cv.oldtpa = stand_oldtpa(s); cv.ocvcur = _ocvcur(s); cv.ormsqd = s.plot.qmd; cv.lfire = false
     return cv
 end
 

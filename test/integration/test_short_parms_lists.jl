@@ -42,6 +42,7 @@ FIXCW    -      0 1.5          | * * 0 999c
 HTGSTOP  -      0 0 60H .5     | * * * * 1 0
 TOPKILL  -      0 0 60H .5     | * * * * 0 0
 CRNMULT  -      0 .7           | * * 0 0 0
+CRNMULT  -      0              | * 1 0 0 0
 SETSITE  -      0 150B         | * * 0 0 0 0
 RESETAGE -      40             | *
 CCADJ    -      .7             | *
