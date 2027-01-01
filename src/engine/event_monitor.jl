@@ -2463,13 +2463,13 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
     c0 = s.control.cycle
     s.control.cycle = Int32(cyc)
     try
-        ctx = phase === :grincr ? ev_stale_ctx(s) : EventCtx(Int(cyc) + 1, Int(current_cycle_year(s)), s)
+        ctx = phase === :grincr || phase === :cratet ? ev_stale_ctx(s) : EventCtx(Int(cyc) + 1, Int(current_cycle_year(s)), s)
         k = 0
         while k < length(pa)
             k += 1
             a = pa[k]
             sp = _parms_spec(a.kw)
-            (sp[1] === phase && phase !== :resage && act_due(s, a.idt)) || continue
+            (phase === :cratet ? a.kw == "CRNMULT" : sp[1] === phase && phase !== :resage) && act_due(s, a.idt) || continue
             a.kw == "SPROUT" && !(s.control.lsprut && !isempty(s.control.cut_log)) && continue        # esnutr.f:112-119: no ESUCKR in this cycle, no OPGET
             rep = a.idt <= 0
             rep && !every && continue

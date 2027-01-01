@@ -61,6 +61,7 @@ function setup_calibrate!(s::StandState)
     end
     (s.variant isa OregonCoast || s.variant isa Olympic) && (dbg_sec!(s, :heights); dbg_prepare_crowns!(s))
     s.control.crn_lstart_pass = cr_any_missing_crown(s)   # cratet.f MISSCR (live + cycle-0 dead ICR≤0), after PREPARE, before any dub
+    s.control.crn_lstart_pass && ev_opeval!(s, :cratet)   # a CRNMULT list of cycle 1: CRATET's CROWN fetches it, ICYC = 1 (fvs.f:179, 207)
     crn_lstart_species!(s)
     dbg_sec!(s, :sitear)
     s.plot.site_index = _sitear_isisp(s)              # initre.f:444, before CRATET changes SITEAR
