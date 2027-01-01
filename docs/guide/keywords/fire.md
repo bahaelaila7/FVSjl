@@ -513,6 +513,8 @@ END
 - `fallx`(2) — rate-of-fall correction (`FALLX`), clamped `≥ 0.001`.
 - `alldwn`(3) — snag age (yr) by which the last 5 % fall (`ALLDWN`), clamped `≥ 0`.
 
+A blank `fallx` or `alldwn` keeps the default of the species.
+
 **Example:**
 ```text
 FMIN
@@ -604,6 +606,8 @@ END
 - `pb_time`(3) — accelerated-fall window (`PBTIME`), years, min `1`.
 - `pb_size`(4) — size threshold (`PBSIZE`), min `0`.
 - `pb_scorch`(5) — scorch threshold (`PBSCOR`), min `0`.
+
+A blank field keeps the default of the variant (in SO, of the forest).
 
 **Example:**
 ```text

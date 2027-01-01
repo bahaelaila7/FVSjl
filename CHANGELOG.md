@@ -73,6 +73,7 @@ was mostly much too high: of our 228 test runs with such a cut, 112 had revenue,
 - **Expressions:** a `CRNMULT` with `PARMS( )` in the first cycle also applies to the crown ratios that are missing in the tree data, as in FVS and as with the plain card.
 - **Climate model:** the table `FVS_Climate` and its report no longer count the sprouts of the same cycle (trees per acre, basal area and rows of the species in the cycle of a cut). If `SPROUT` follows `AUTOESTB`, these sprouts no longer keep `AUTOESTB` from adding trees.
 - **Climate model:** the expressions of `MXDENMLT` with `PARMS( )` are computed before the Event Monitor runs, so that `YEAR`, `BBA` and so on have the values of the cycle before, as in FVS.
+- **Fire (SO):** a `SNAGPBN` card that leaves the proportions of the soft or the small snags blank keeps their defaults, 1.0 and 0.9 on the forests of California. FVSjl used 0, as FVS does: after a fire these snags fell no faster than others.
 - **CI:** the fuel conditions of 43 habitat types are assigned as in FVS.
 - **NC (0.4.2 and 0.4.3):** the crown ratio of a redwood could differ from FVS by 1 percentage point, if its value was close to the limit of rounding.
 - **OC (0.4.2 and 0.4.3):** after a fire that kills every tree, in a cycle that does not triple the tree records, the tree lists have the crown ratios and crown widths of before the cycle, as in FVS. The summary is the same.
@@ -228,7 +229,7 @@ intention is not clear is still the same as in FVS.
 - **Blister rust:** the canker status of all host species; `DEVFACT` and `STOCK` for the second host; the smallest diameter of a dated `EXSPECS`; the diameter classes of the
   report; the trees per acre of tripled records.
 - **Stand Visualization:** the number of logs from trees that a fire killed, with tripled records; trees removed by `COMPRESS` with 0 records leave the picture.
-- **Fire and fuels:** crowns pruned with `PRUNE` enter the fuels for all trees of the record; `DROUGHT` no longer replaces the dryness class of the habitat type (BC, IE, KT); carbon and fuels of cut trees (BC); first-cycle cuts and lodgepole pine (SO); oaks (CR); fuel models of spruce and larch stands (EC); fuel model 106; the snag and fuel cards for a species group; moisture columns of
+- **Fire and fuels:** crowns pruned with `PRUNE` enter the fuels for all trees of the record; `DROUGHT` no longer replaces the dryness class of the habitat type (BC, IE, KT); carbon and fuels of cut trees (BC); first-cycle cuts, lodgepole pine and blank fields of `SNAGPBN` (SO); oaks (CR); fuel models of spruce and larch stands (EC); fuel model 106; the snag and fuel cards for a species group; moisture columns of
   `FVS_PotFire_Cond_Metric` (BC, ON).
 - **Stop and restart:** a stop in the first cycle no longer changes the growth measurement period, and with it diameter growth and mortality; the stand after a restarted one no longer stops with the error FVS19.
 - **Root disease with stump sprouts; this changes ordinary runs:** sprouts after a cut or a fire enter the root disease model as planted trees do, uninfected, and inside and outside the disease centers by their areas. In FVS they stand outside all centers or have the infections of an

@@ -2144,6 +2144,30 @@ table (data/centralrockies/nvb/ecoprov.csv) holds what the search finds. **Diver
 
 **Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: down wood from the crowns of the inventory snags and of the trees cut in the first cycle (SO). Correction for FVS: [so_first_cycle_decayx.patch](patches/so_first_cycle_decayx.patch).
 
+## fire/base/fmin.f: SNAGFALL, SNAGDCAY and SNAGPBN with a blank field in SO (2027-01-01, repaired in 0.4.4)
+
+In SO the defaults of the snag values depend on the forest. so/fmvinit.f:227-229 and 240-241 therefore set ALLDWN, DECAYX, FALLX, PBSOFT and PBSMAL to -1, "an unset state", and FMCBA gives each value that is
+still below 0 its default in the first cycle (so/fmcba.f:898-994). The cards change the mark: after the test for a blank field, fmin.f applies the limits to the stored value in any case. A blank field leaves 0.001 in FALLX
+(fmin.f:472, 481) and 0 in ALLDWN (:475, :483), DECAYX (:638, :643), PBSOFT (:1236) and PBSMAL (:1238). FMCBA takes these for values of the user.
+
+| Card (SO) | Blank field | FVS uses | Default of the forest |
+|---|---|---|---|
+| `SNAGFALL`, species and age | rate | 0.001: these snags hardly fall | 0.687 to 1.235 (California), 1 (Oregon) |
+| `SNAGFALL`, species and rate | age | 0: the last 5 percent of the large snags fall at once | 100 or 150 years (California; the forests of Oregon do not use the age) |
+| `SNAGDCAY`, species only | rate | 0 | 999 (California: snags stay hard), 1 (Oregon) |
+| `SNAGPBN`, for example the years only | proportions | 0: no faster fall after a fire | 1.0 and 0.9 (California), 0 (Oregon) |
+
+- Evidence: 1. The comment in so/fmvinit.f:221-224 and 236-237, and the tests `.LT. 0.0` in FMCBA for every one of these values. 2. The blank test in fmin.f itself: a blank field is meant to change nothing. 3. In the other variants the
+  values are set before the cards are read, and there a blank field keeps the default. 4. `SNAGBRK` leaves the mark of its values alone, and FMCBA completes them.
+- Best argument for the present code: the limits keep out values that make no sense. They still do so for values that are given.
+- Runs, FVS and corrected FVS: `SNAGFALL` for ponderosa pine with an age of 60 years only (Oregon), standing dead carbon in 2047 3.73 and 2.74, the second as without the card. `SNAGFALL` with a rate of 1.5 for all species (California), 0.11 and
+  0.13. `SNAGPBN` with the years only (California, fire in 2011), snags per acre after the fire 123 and 10, standing dead carbon 2.60 and 2.15, the second as without the card.
+
+The report prints the value of the card, as before 0.001 or 0 for a blank field; the default follows in the first cycle.
+
+**Divergence from stock FVS:** FVSjl has the corrected result; for `SNAGPBN` since 0.4.4, for `SNAGFALL` and `SNAGDCAY` in earlier versions too. Changed: snags, down wood, fuels and carbon in SO with one of these cards and a blank field. Test: sweep_trial F-SO-FMIN. Correction for FVS:
+[fmin_so_snag_cards_blank_fields.patch](patches/fmin_so_snag_cards_blank_fields.patch).
+
 ## base/sstage.f with one tree record: the class before the cuts uses last cycle's SDI (2026-12-27, repaired in 0.4.4)
 
 For a stand with a single tree record the test on stand density reads SDIAC (sstage.f:252). GRINCR computes SDIAC after CUTS, so the row

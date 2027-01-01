@@ -4599,14 +4599,13 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             _fmin_opnew!(s, 2505, idt, pr)
         elseif k == "SNAGPBN"                              # post-burn snag-fall params (fmin.f:1233, opt 24)
             v = r.values; p = fs.params
-            r.present[1] && (p.pb_soft = Float32(v[1])); r.present[2] && (p.pb_smal = Float32(v[2]))
+            # fmin.f:1230-1242; a blank field keeps SO's −1 "unset" for FMCBA (docs/patches/fmin_so_snag_cards_blank_fields.patch)
+            r.present[1] && (p.pb_soft = clamp(Float32(v[1]), 0f0, 1f0)); r.present[2] && (p.pb_smal = clamp(Float32(v[2]), 0f0, 1f0))
             r.present[3] && (p.pb_time = Float32(v[3])); r.present[4] && (p.pb_size = Float32(v[4]))
             r.present[5] && (p.pb_scor = Float32(v[5]))
-            # fmin.f:1236-1242: the limits apply whether or not the field was given (SO's −1 "unset" becomes 0)
-            p.pb_soft = clamp(p.pb_soft, 0f0, 1f0); p.pb_smal = clamp(p.pb_smal, 0f0, 1f0)
             p.pb_time = max(p.pb_time, 1f0); p.pb_size = max(p.pb_size, 0f0); p.pb_scor = max(p.pb_scor, 0f0)
             met = _metric_variant(s.variant)
-            xe(s, :fmin, 2420, r.name, p.pb_soft, p.pb_smal, p.pb_time, met ? p.pb_size * IN_TO_CM : p.pb_size,
+            xe(s, :fmin, 2420, r.name, max(p.pb_soft, 0f0), max(p.pb_smal, 0f0), p.pb_time, met ? p.pb_size * IN_TO_CM : p.pb_size,
                met ? p.pb_scor * FT_TO_M : p.pb_scor)
         elseif k == "FUELOUT"
             gen_id!(s, :fuels); s.control.ffe_fuelout = true   # fmin.f:1500 the all-fuels report window IY(1)..IY(1)+999 (DBSFUELS gate)
