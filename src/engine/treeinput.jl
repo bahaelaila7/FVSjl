@@ -117,7 +117,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     dead = Tuple{Any,Int32,Int32,Int32,Bool,Int32,Bool}[]  # (record, species idx, subplot, input seq, dub01, DECAYCD, first) for dead trees
     n0 = t.n
     live_seq = Int32[]; seqc = Int32(0)   # intree read order of the KEPT records (see Calibration.input_seq)
-    tail = Int8(-1)               # LBIRTH left in slot IREC1+1 by the records after the last live one (Control.intree_tail)
+    tail = false                  # true when a record was read into the slot after the last live one (Control.intree_tail)
 
     # (ICR, HT, DBH) left in that slot: a rejected record's own values, 0 after a dead one (intree.f:591-610)
     slot = nothing
@@ -188,7 +188,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
                 (sev == 1 || sev == 2) && (p.site_trees[k, 6] = 1f0)
                 if sev == 3 || sev == 4
                     p.site_trees[k, 6] = 2f0
-                    tail = Int8(rec.has_age)          # LBIRTH(I) of the slot the next record overwrites
+                    tail = true
                     slot = reject!(rec; site = true)
                     continue
                 end
@@ -237,7 +237,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         seqc += Int32(1)
         if 6 <= rec.history <= 9
             push!(dead, (rec, idx, Int32(pj), seqc, dub01, dec, rec_first))
-            tail = Int8(0)                  # intree.f:609 LBIRTH(I)=.FALSE. after moving the record to IREC2
+            tail = true
             slot = (Int32(0), 0f0, 0f0, Int32(0))
             room() || (errgro_fatal!(s, 13; irecrd = irecrd, irec1 = npt0 + length(plot_ids)); return t.n - n0)
             continue
@@ -249,8 +249,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         _wdldstem!(s, i, idx)
         t.decay_code[i] = dec; rec_first && (fvb.first_slot = i)
         dub01 && (t.dbh[i] = 0.1f0)
-        t.slot_lbirth[i] = t.lbirth[i]          # intree.f:190-194 sets LBIRTH of live slot IREC1
-        tail = Int8(-1)
+        tail = false
         # intree.f:621-623 (label 100): a live record's IMC = IMC1 clamped to 1..3 (blank/0 ⇒ 1).
         imc = t.mort_code[i]; t.mort_code[i] = imc > 3 ? Int32(3) : imc <= 0 ? Int32(1) : imc
         t.n = i
@@ -282,9 +281,6 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         t.ndead += 1
         push!(dead_seq, sq)
     end
-    for (k, (rec,)) in enumerate(dead)                          # intree.f:544-564 LBIRTH(IREC2), filled from MAXTRE down
-        k < length(t.slot_lbirth) - t.n && (t.slot_lbirth[end + 1 - k] = rec.has_age)
-    end
     # intree.f:544-546: the first dead record read goes to IREC2 = MAXTRE (IREC2 restarts at MAXTP1 for every read,
     # intree.f:88), so IDTREE(MAXTRE) = its id — kept until another load files a dead record there.
     t.ndead > 0 && (s.control.idtree_maxtre = Int32(t.tree_id[t.n + 1]))
@@ -303,7 +299,6 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     # inventory point can map it (FVS_TreeList ActPt = IPVEC(ITRE), dbstrls.f:292). plot_id holds the
     # internal index (1..NPTS); plot_ids[plot_id] is the original .tre point number.
     for k in 1:length(plot_ids); s.control.ipvec[npt0 + k] = plot_ids[k]; end
-    s.control.intree_npts = Int32(npts)
     isempty(records) || (s.control.intree_tail = tail)
     isempty(records) || (fvb.last_ith = prev_ith)
     iscrn > 0 && rpt(s, "(/,T12,'**** NOTE: ',I5,' TREE RECORDS HAVE BEEN',' SCREENED OUT BY THE DIAMETER SCREEN.')", iscrn)
@@ -315,27 +310,14 @@ end
 """
     carry_intree_commons!(s, prev)
 
-The intree COMMON FVS carries from the previous stand of the same run into `s` (called once the new stand is read,
-before it is projected): IPVEC beyond the points `s` read (Control.ipvec, the reported ActPt) and LBIRTH of every slot
-above ITRN (TreeList.slot_lbirth, the reported TreeAge of the records that later occupy those slots — ESTAB and TRIPLE
-never set it). Slot ITRN+1 instead takes Control.intree_tail when a record was read after the last live one.
-MEASURED FVSkt_up, 10 FIA stands in one keyfile: the bare stand 22404917010497 after 196396140020004 reports ActPt 2
-(the previous stand's IPVEC(1)) and its ES records the ages of the slots the previous stand left LBIRTH on; FVSjl wrote
-0/0 (single-stand runs: 0/0 on both). The input-dead records leave theirs at MAXTRE, MAXTRE−1, …
+What tree input sees of the stand before it in the same run (called once the new stand is read, before it is projected): /ESHAP/ and ITH.
 """
 function carry_intree_commons!(s::StandState, prev::StandState)
-    c = s.control; pc = prev.control
-    @inbounds for k in (Int(c.intree_npts) + 1):min(length(c.ipvec), length(pc.ipvec))
-        c.ipvec[k] = pc.ipvec[k]
-    end
-    t = s.trees; pt = prev.trees; lo = t.n + 1
+    c = s.control; t = s.trees
     # intree.f:157-158: the stand's first FILE record saw the previous stand's last ITH (SAVEd) ⇒ DECAYCD 3 after a dead one
     carry_eshap!(s, prev)                  # /ESHAP/ plot arrays (esinit.f does not reset them)
     fs = c.fvb.first_slot
     (fs > 0 && prev.control.fvb.last_ith > 5) && (t.decay_code[fs] = Int32(3))
-    @inbounds for k in lo:min(length(t.slot_lbirth), length(pt.slot_lbirth))
-        t.slot_lbirth[k] = (k == lo && c.intree_tail >= 0) ? c.intree_tail == 1 : pt.slot_lbirth[k]
-    end
     return s
 end
 

@@ -1,0 +1,348 @@
+--- a/ak/estab.f
++++ b/ak/estab.f
+@@ -2049,6 +2049,7 @@
+       OLDPCT(ITRN)=0.0
+       OLDRN(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.0
+       WK4(ITRN)=HTIMLT(N)
+       BFV(ITRN)=0.0
+@@ -2168,6 +2169,7 @@
+       OLDPCT(ITRN)=0.0
+       OLDRN(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.0
+       WK4(ITRN)=STOMLT(I)
+       BFV(ITRN)=0.0
+@@ -2265,6 +2267,7 @@
+       OLDPCT(ITRN)=0.0
+       OLDRN(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.0
+       WK4(ITRN)=HTIMLT(ITPP+JJ)
+       BFV(ITRN)=0.0
+--- a/base/apisubs.f
++++ b/base/apisubs.f
+@@ -943,6 +943,7 @@
+         call misputz(itrn,0)
+ c       
+         abirth(itrn)=5
++        lbirth(itrn)=.false.
+         defect(itrn)=0
+         ispecl(itrn)=0
+         oldrn(itrn)=0.
+--- a/base/tremov.f
++++ b/base/tremov.f
+@@ -26,6 +26,7 @@
+ C----------
+       REAL RTEM(36)
+       INTEGER ITEM(15),IREC2,IREC1,IDMR,JDMR
++      LOGICAL LTEM
+ C
+       RTEM( 1) = BFV(IREC1)
+       RTEM( 2) = CFV(IREC1)
+@@ -43,6 +44,7 @@
+       RTEM(14) = WK3(IREC1)
+       RTEM(15) = PROB(IREC1)
+       RTEM(16) = ABIRTH(IREC1)
++      LTEM     = LBIRTH(IREC1)
+       RTEM(17) = ZRAND(IREC1)
+       RTEM(18) = PTOCFV(IREC1)
+       RTEM(19) = PMRCFV(IREC1)
+@@ -106,6 +108,7 @@
+       PROB(IREC1)   = PROB(IREC2)
+       IESTAT(IREC1) = IESTAT(IREC2)
+       ABIRTH(IREC1) = ABIRTH(IREC2)
++      LBIRTH(IREC1) = LBIRTH(IREC2)
+       IDTREE(IREC1) = IDTREE(IREC2)
+       ZRAND(IREC1)  = ZRAND(IREC2)
+       PTOCFV(IREC1) = PTOCFV(IREC2)
+@@ -150,6 +153,7 @@
+       WK3(IREC2)         = RTEM(14)
+       PROB(IREC2)        = RTEM(15)
+       ABIRTH(IREC2)      = RTEM(16)
++      LBIRTH(IREC2)      = LTEM
+       ZRAND(IREC2)       = RTEM(17)
+       PTOCFV(IREC2)      = RTEM(18)
+       PMRCFV(IREC2)      = RTEM(19)
+--- a/ca/esuckr.f
++++ b/ca/esuckr.f
+@@ -295,6 +295,7 @@
+       PCT(ITRN)=0.0
+       OLDPCT(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.
+       WK4(ITRN)=0.
+       BFV(ITRN)=0.0
+--- a/canada/bc/estab.f
++++ b/canada/bc/estab.f
+@@ -607,6 +607,7 @@
+       OLDPCT(ITRN)=0.0
+       OLDRN(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.0
+       WK4(ITRN)=HTIMLT(ITPP+JJ)
+       BFV(ITRN)=0.0
+--- a/canada/bc/esuckr.f
++++ b/canada/bc/esuckr.f
+@@ -267,6 +267,7 @@
+       PCT(ITRN)=0.0
+       OLDPCT(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.
+       WK4(ITRN)=0.
+       BFV(ITRN)=0.0
+--- a/canada/on/esuckr.f
++++ b/canada/on/esuckr.f
+@@ -272,6 +272,7 @@
+       PCT(ITRN)=0.0
+       OLDPCT(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.
+       WK4(ITRN)=0.
+       BFV(ITRN)=0.0
+--- a/ci/esuckr.f
++++ b/ci/esuckr.f
+@@ -332,6 +332,7 @@
+       PCT(ITRN)=0.0
+       OLDPCT(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.
+       WK4(ITRN)=0.
+       BFV(ITRN)=0.0
+--- a/cr/esuckr.f
++++ b/cr/esuckr.f
+@@ -314,6 +314,7 @@
+       PCT(ITRN)=0.0
+       OLDPCT(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.
+       WK4(ITRN)=0.
+       BFV(ITRN)=0.0
+--- a/em/esuckr.f
++++ b/em/esuckr.f
+@@ -271,6 +271,7 @@
+       PCT(ITRN)=0.0
+       OLDPCT(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.
+       WK4(ITRN)=0.
+       BFV(ITRN)=0.0
+--- a/estb/estab.f
++++ b/estb/estab.f
+@@ -1253,6 +1253,7 @@
+       OLDPCT(ITRN)=0.0
+       OLDRN(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.0
+       WK4(ITRN)=HTIMLT(N)
+       BFV(ITRN)=0.0
+@@ -1342,6 +1343,7 @@
+       OLDPCT(ITRN)=0.0
+       OLDRN(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.0
+       WK4(ITRN)=STOMLT(I)
+       BFV(ITRN)=0.0
+@@ -1432,6 +1434,7 @@
+       OLDPCT(ITRN)=0.0
+       OLDRN(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.0
+       WK4(ITRN)=HTIMLT(ITPP+JJ)
+       BFV(ITRN)=0.0
+--- a/estb/esuckr.f
++++ b/estb/esuckr.f
+@@ -324,6 +324,7 @@
+       PCT(ITRN)=0.0
+       OLDPCT(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.
+       WK4(ITRN)=0.
+       BFV(ITRN)=0.0
+--- a/ls/estab.f
++++ b/ls/estab.f
+@@ -652,6 +652,7 @@
+       OLDPCT(ITRN)=0.0
+       OLDRN(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.0
+       WK4(ITRN)=HTIMLT(ITPP+JJ)
+       BFV(ITRN)=0.0
+--- a/metric/ak/estab.f
++++ b/metric/ak/estab.f
+@@ -1181,6 +1181,7 @@
+       OLDPCT(ITRN)=0.0
+       OLDRN(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.0
+       WK4(ITRN)=HTIMLT(N)
+       BFV(ITRN)=0.0
+@@ -1252,6 +1253,7 @@
+       OLDPCT(ITRN)=0.0
+       OLDRN(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.0
+       WK4(ITRN)=STOMLT(I)
+       BFV(ITRN)=0.0
+@@ -1324,6 +1326,7 @@
+       OLDPCT(ITRN)=0.0
+       OLDRN(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.0
+       WK4(ITRN)=HTIMLT(ITPP+JJ)
+       BFV(ITRN)=0.0
+--- a/metric/cr/esuckr.f
++++ b/metric/cr/esuckr.f
+@@ -301,6 +301,7 @@
+       PCT(ITRN)=0.0
+       OLDPCT(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.
+       WK4(ITRN)=0.
+       BFV(ITRN)=0.0
+--- a/metric/estb/estab.f
++++ b/metric/estb/estab.f
+@@ -1209,6 +1209,7 @@
+       OLDPCT(ITRN)=0.0
+       OLDRN(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.0
+       WK4(ITRN)=HTIMLT(N)
+       BFV(ITRN)=0.0
+@@ -1284,6 +1285,7 @@
+       OLDPCT(ITRN)=0.0
+       OLDRN(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.0
+       WK4(ITRN)=STOMLT(I)
+       BFV(ITRN)=0.0
+@@ -1360,6 +1362,7 @@
+       OLDPCT(ITRN)=0.0
+       OLDRN(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.0
+       WK4(ITRN)=HTIMLT(ITPP+JJ)
+       BFV(ITRN)=0.0
+--- a/metric/estb/esuckr.f
++++ b/metric/estb/esuckr.f
+@@ -231,6 +231,7 @@
+       PCT(ITRN)=0.0
+       OLDPCT(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.0
+       WK4(ITRN)=0.0
+       BFV(ITRN)=0.0
+--- a/metric/ls/estab.f
++++ b/metric/ls/estab.f
+@@ -634,6 +634,7 @@
+       OLDPCT(ITRN)=0.0
+       OLDRN(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.0
+       WK4(ITRN)=HTIMLT(ITPP+JJ)
+       BFV(ITRN)=0.0
+--- a/metric/strp/estab.f
++++ b/metric/strp/estab.f
+@@ -641,6 +641,7 @@
+       OLDPCT(ITRN)=0.0
+       OLDRN(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.0
+       WK4(ITRN)=HTIMLT(ITPP+JJ)
+       BFV(ITRN)=0.0
+--- a/metric/strp/esuckr.f
++++ b/metric/strp/esuckr.f
+@@ -307,6 +307,7 @@
+       PCT(ITRN)=0.0
+       OLDPCT(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.
+       WK4(ITRN)=0.
+       BFV(ITRN)=0.0
+--- a/metric/wc/esuckr.f
++++ b/metric/wc/esuckr.f
+@@ -271,6 +271,7 @@
+       PCT(ITRN)=0.0
+       OLDPCT(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.
+       WK4(ITRN)=0.
+       BFV(ITRN)=0.0
+--- a/strp/estab.f
++++ b/strp/estab.f
+@@ -648,6 +648,7 @@
+       OLDPCT(ITRN)=0.0
+       OLDRN(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.0
+       WK4(ITRN)=HTIMLT(ITPP+JJ)
+       BFV(ITRN)=0.0
+--- a/strp/esuckr.f
++++ b/strp/esuckr.f
+@@ -320,6 +320,7 @@
+       PCT(ITRN)=0.0
+       OLDPCT(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.
+       WK4(ITRN)=0.
+       BFV(ITRN)=0.0
+--- a/tt/esuckr.f
++++ b/tt/esuckr.f
+@@ -311,6 +311,7 @@
+       PCT(ITRN)=0.0
+       OLDPCT(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.
+       WK4(ITRN)=0.
+       BFV(ITRN)=0.0
+--- a/ut/esuckr.f
++++ b/ut/esuckr.f
+@@ -284,6 +284,7 @@
+       PCT(ITRN)=0.0
+       OLDPCT(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.
+       WK4(ITRN)=0.
+       BFV(ITRN)=0.0
+--- a/wc/esuckr.f
++++ b/wc/esuckr.f
+@@ -284,6 +284,7 @@
+       PCT(ITRN)=0.0
+       OLDPCT(ITRN)=0.0
+       WK1(ITRN)=0.0
++      LBIRTH(ITRN)=.FALSE.
+       WK2(ITRN)=0.
+       WK4(ITRN)=0.
+       BFV(ITRN)=0.0

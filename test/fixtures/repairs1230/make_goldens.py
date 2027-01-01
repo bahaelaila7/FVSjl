@@ -77,10 +77,16 @@ CASES['mist_bc'] = ('bc', MB, ('FVS_TreeList_Metric', 'FVS_Summary_Metric'))
 # MISTHMOD gives the factors that FVS does not set in BC, so this case shows the diameter classes alone
 CASES['classes_bc'] = ('bc', MB.replace('NUMCYCLE ', 'MISTOE\nMISTPRT\n' + card('MISTHMOD', 2020, 0) + ''.join(f'{1.0:10.1f}' for _ in range(6)) + '\nEND\nNUMCYCLE ').replace('TREELIDB\n', 'TREELIDB\nMISRPTS\n'),
     ('FVS_DM_Sz_Sum_Metric',))
+# The stands of one run, each with its own results: without trees, with trees, without trees again, and cut down in the second period (fire/<v>/fmcba.f, FMINIT)
+def several(*keys): return ''.join(k[:-len('STOP\n')] for k in keys) + 'STOP\n'
+for v, cn in (('ws', '23762384010900'), ('bm', '41136808010497')):
+    st = lambda name, trees, c='': (f"STDIDENT\n{name}\nDATABASE\nDSNOUT\nout.db\nDSNIN\nstands.db\nSTANDSQL\nSELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '{cn}'\nENDSQL\n" + (f"TREESQL\nSELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '{cn}'\nENDSQL\n" if trees else '')
+        + 'SUMMARY            1\nPOTFIRDB           2\nEND\nNUMCYCLE           3\n' + c + 'FMIN\nPOTFIRE\nEND\nPROCESS\nSTOP\n')
+    CASES['stands_' + v] = (v, several(st('BARE1', False), st('TREES', True), st('BARE2', False), st('CLEARCUT', True, card('THINBBA', 2, 0))), ('FVS_PotFire', 'FVS_Summary'))
 def cell(x): return 'N' if x is None else x.hex() if isinstance(x, float) else str(x)
-def rows(prog, key, tables):
+def rows(prog, key, tables, db):
     with tempfile.TemporaryDirectory() as d:
-        open(d + '/s.key', 'w').write(key); os.symlink(HERE + '/../bcv2sei/stands.db', d + '/stands.db')
+        open(d + '/s.key', 'w').write(key); os.symlink(f'{HERE}/../{db}/stands.db', d + '/stands.db')
         r = subprocess.run(f'ulimit -c 0; ulimit -f 200000; timeout 100 {prog} --keywordfile=s.key', shell=True, cwd=d, capture_output=True, text=True, errors='replace')
         c = sqlite3.connect(d + '/out.db'); have = {t for (t,) in c.execute("select name from sqlite_master where type='table'")}; out = []
         for t in tables:
@@ -91,9 +97,10 @@ def rows(prog, key, tables):
 if __name__ == '__main__':
     ref = os.path.abspath(sys.argv[1]); old = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else None
     for n, (v, key, tables) in CASES.items():
+        db = 'tiered/' + v if n.startswith('stands_') else 'bcv2sei'
         if n not in os.environ.get('ONLY', n).split(','): continue
         if not os.path.exists(f'{ref}/FVS{v}'): print(n, 'no program'); continue
-        a, rc = rows(f'{ref}/FVS{v}', key, tables)
+        a, rc = rows(f'{ref}/FVS{v}', key, tables, db)
         open(f'{HERE}/{n}.key', 'w').write(key); open(f'{HERE}/{n}.txt', 'w').write('\n'.join(a) + '\n'); m = ''
-        if old: b, rb = rows(f'{old}/FVS{v}', key, tables); m = f'{sum(x != y for x, y in zip(a, b)) + abs(len(a) - len(b))} rows differ without the repairs (exit {rb})'
+        if old: b, rb = rows(f'{old}/FVS{v}', key, tables, db); m = f'{sum(x != y for x, y in zip(a, b)) + abs(len(a) - len(b))} rows differ without the repairs (exit {rb})'
         print(n, v, len(a), 'rows, exit', rc, m, flush=True)

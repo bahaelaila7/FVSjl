@@ -1033,6 +1033,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
             t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0     # no esuckr.f sets HT2TD: docs/patches/esuckr_ht2td_unset.patch
             t.defect[n]      = Int32(0); t.special[n] = Int32(0)
             t.cut_code[n]    = t.stale_cut[n]      # KUTKOD(ITRN) is not set: the slot's old code
+            t.lbirth[n]      = false               # its age was not read with the tree
             t.cull[n]        = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)
             zero_fiavbc_bio!(t, n)   # estab.f:1216-1224 / esuckr.f: ABVGRD_BIO … FOLI_CARB, CARB_FRAC = 0
             t.old_random[n]  = 0f0; t.old_crown_pct[n] = 0f0

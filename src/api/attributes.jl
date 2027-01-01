@@ -280,7 +280,7 @@ function fvsAddTrees(x, dbh::AbstractVector, species::AbstractVector, ht::Abstra
         end
         t.dbh[n] = Float32(dbh[i]); t.species[n] = _api_int(species[i]); t.height[n] = Float32(ht[i])
         t.crown_pct[n] = _api_int(cratio[i]); t.plot_id[n] = _api_int(plot[i]); t.tpa[n] = Float32(tpa[i])
-        t.mort_code[n] = Int32(2); t.birth_age[n] = 5f0; t.age_known[n] = false; t.zrand[n] = -999f0
+        t.mort_code[n] = Int32(2); t.birth_age[n] = 5f0; t.age_known[n] = false; t.lbirth[n] = false; t.zrand[n] = -999f0
         t.tree_id[n] = Int32(10000000 + icyc * 10000 + n)
         s.density.point_bal[n] = 0f0
         isempty(v.common.pct6) || (push!(v.common.pct6, 0f0); push!(v.common.pbal6, 0f0))

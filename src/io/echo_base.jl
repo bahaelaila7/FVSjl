@@ -929,8 +929,7 @@ function rpt_default2(s)
         end
     end
     kw!(s, 215); 
-    old = get(_mrep(s).e, :ipvec, s.control.ipvec); nr = Int(s.control.intree_npts)                     # beyond the points read: as they were
-    kw!(s, 216, [(i, (i <= nr ? s.control.ipvec : old)[i]) for i in 1:Int(p.points_inv)])
+    kw!(s, 216, [(i, s.control.ipvec[i]) for i in 1:Int(p.points_inv)])
     rpt_lbdset(s)
     ke(s, 120)
     return

@@ -89,11 +89,7 @@ end
 function fm_sav11_carry!(s::StandState, prev::StandState)
     d = merge!(s.control.ev_x.fm_sav11, prev.control.ev_x.fm_sav11)
     prev.fire === nothing || for (m, x) in prev.fire.defulmod; d[m] = x[2][1, 1]; end
-    # FMTBA (FMCOM), too: FMCBA fills it only when there are tree records (ws/fmcba.f:417-434), so FMCFMD of a stand without
-    # trees goes by the species of the stand before it.
-    e = s.control.ev_x; e.fmtba = prev.fire === nothing || isempty(prev.fire.fmtba) ? prev.control.ev_x.fmtba : copy(prev.fire.fmtba)
-    s.fire === nothing || !isempty(s.fire.fmtba) || (s.fire.fmtba = copy(e.fmtba))
-    e.rfinal = prev.control.ev_x.rfinal                                       # RFINAL (FMFCOM): FMCFIR sets it only where there is a canopy
+    s.control.ev_x.rfinal = prev.control.ev_x.rfinal     # RFINAL (FMFCOM): FMCFIR sets it only where there is a canopy
     return
 end
 

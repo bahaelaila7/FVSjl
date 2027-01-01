@@ -2,7 +2,7 @@
 """Goldens of the older fixtures that have no make_goldens.py of their own, from the repaired reference (FVS with the corrections of docs/patches that FVSjl has; docs/testing/FINAL_SWEEP.md).
 Run from this directory:  FVS_REPAIRED=<folder of FVS<v>> python3 make_repaired.py [set ...]
 Every set runs its key files as the test does and rewrites a golden only if a row changed: timeint5, crnmult, besttree, metric_dbs, svs_engine, scenarios, kwgap, westside_volume,
-escprs, tiered_ti10, mainout;
+escprs, tiered_ti10, rd_tables, mainout;
 and cells:<folder>[:<cases>] for the folders of the tiered suite and of the keyword cases (see `cells`)."""
 import csv, glob, os, re, shutil, sqlite3, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); REF = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/ref4'); PROJECT = os.path.abspath(HERE + '/../..')
@@ -102,6 +102,15 @@ def tiered_ti10():
         j = f'''include("{HERE}/../harness/tiered/tiered_common.jl"); for x in db_tables("{d}/out.db"); h, r = db_table_rows("{d}/out.db", x); write_csv("{d}/$x.csv", h, r); end'''
         if v == 'oc': subprocess.run(['julia', '--startup-file=no', f'--project={PROJECT}', '-e', j], check=True)
         for c in sorted(glob.glob(s + '.*.csv')): v == 'oc' and put(c, text(f"{d}/{c.split('.')[-2]}.csv"))
+
+def rd_tables():
+    """rd_kw and rd_regen_wk1: the root disease summary and the tree lists with all columns, as their tests read them."""
+    for k in sorted(glob.glob(HERE + '/rd_kw/*.key') + glob.glob(HERE + '/rd_regen_wk1/*.key')):
+        s = k[:-4]; n = os.path.basename(s); d = run('tt', text(k), [s + '.tre'], n); db = glob.glob(d + '/*.db')[0]; put(s + '.live.sum', '\n'.join(rows(text(f'{d}/{n}.sum'))) + '\n', key=rows)
+        for t, e, order in (('FVS_RD_Sum', '.rd_sum.tsv', 'rowid'), ('FVS_TreeList', '.tl_full.tsv', 'Year,TreeIndex')):
+            if not os.path.exists(s + e): continue
+            old = text(s + e).split('\n'); cols = old[0].split('\t'); q = sqlite3.connect(db).execute(f'select {",".join(cols)} from {t} order by {order}'); show = repr if "'" in old[1] else str
+            put(s + e, '\n'.join([old[0]] + ['\t'.join(show(x) for x in r) for r in q]) + '\n')
 
 def cells(folder, pattern='.'):
     """cells:<folder>[:<regular expression>], for example cells:tiered/bc:mistletoe or cells:kwcov: the .live.sum and the tables of each key file. The variant is the folder's

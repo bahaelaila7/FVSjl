@@ -3952,6 +3952,53 @@ Not changed, because the sources do not settle the unit: `ARDEN` and its use in 
 
 **Divergence from stock FVS:** FVSjl has the corrected units (one table, `EV_VALUE_UNITS` and `EV_FUNCTION_UNITS` in src/engine/event_monitor.jl). Changed: `COMPUTE` and conditions in BC and ON that use one of these values. Correction for FVS: [metric_evldx_units.patch](patches/metric_evldx_units.patch).
 
+## Values of the stand before (all variants; 2027-01-01, repaired in 0.4.5)
+
+FVS keeps its arrays between the stands of one run. Three values of a stand came from the stand before it, so the result of a stand depended on its place in the keyword file.
+
+### fire/base/fminit.f — the fuel model of a stand without trees
+
+`FMCBA` fills `FMTBA`, the basal area by species, only if the stand has trees (fire/ws/fmcba.f:424-432). `FMCFMD` reads it in every stand to choose the fuel model (fire/bm/fmcfmd.f:132-139, and the other variants in the same way). `FMINIT` does not clear it. A stand that starts without trees has the fuel model of the species of the
+stand before.
+
+- Independent evidence: `FMCBA` clears the array itself before it fills it, so no value is meant to last; the same stand alone, or first in the file, has the default model of its cover type.
+- Best argument for the present code: the cover type is kept on purpose when a stand loses its trees. That is another variable (`OLDCOVTYP`) and the same stand; the correction does not touch it.
+- Run: six stands in each of 22 variants, first without trees alone, then after a stand with trees. After the correction 132 of 132 have the result of the stand alone; stands with trees and a stand that is cut down keep their results. Potential flame lengths change in WS and BM (test/fixtures/repairs1230, `stands_ws`, `stands_bm`).
+
+**Divergence from stock FVS:** FVSjl starts each stand with an empty array. Changed: fuels and potential fire of a stand without trees at the inventory that follows a stand with trees. Correction for FVS: [fminit_species_basal_area.patch](patches/fminit_species_basal_area.patch).
+
+### base/tremov.f, estb/estab.f and 24 more — the age mark belongs to the place in the list, not to the tree
+
+`LBIRTH` says whether `ABIRTH` is the age of a tree at the inventory (base/intree.f:190-194), and the tree list prints `TreeAge` only with it (dbsqlite/dbstrls.f:207, 353). `TREMOV`, which moves a tree after a cut, moves `ABIRTH` and all other values but not the mark, and the routines that add a tree set `ABIRTH` and not the mark.
+After a thinning an inventory tree loses its age, and a new tree gets one if its place belonged to an inventory tree, also of the stand before.
+
+- Independent evidence: `TRIPLE` copies the mark with the tree (base/triple.f:82); `TREMOV` moves all other arrays of the tree, `ABIRTH` too.
+- Best argument for the present code: none found; the mark has no other reader.
+- Run: one stand of EM with a thinning in 2022 (test/fixtures/em_treeage): of 1,461 rows 64 change, all of them inventory trees that had lost an age of 110 to 143 years. Only `TreeAge` changes in the tree lists.
+
+**Divergence from stock FVS:** in FVSjl the mark goes with the tree. Changed: `TreeAge`. Correction for FVS: [tree_age_input_mark.patch](patches/tree_age_input_mark.patch).
+
+### vbase/initre.f, metric/vbase/initre.f, canada/bc/initre.f — the point number of a stand without trees
+
+`INTREE` sets `IPVEC`, the numbers of the points, for the points that have trees (base/intree.f:338, 346). The tree list prints `IPVEC` of a tree's point as `ActPt` (dbsqlite/dbstrls.f:292, 442), and the report lists all points. In a stand without trees both show numbers of the stand before.
+
+- Independent evidence: the same stand alone prints 0.
+- Best argument for the present code: none found.
+- Run: ten stands of KT in one file (test/fixtures/kt_match, `multi`): `ActPt` of a stand without trees was 2, the number of another stand, and is 0.
+
+**Divergence from stock FVS:** FVSjl starts with no point numbers. Changed: `ActPt` and the list of points of a stand without trees. Correction for FVS: [initre_point_numbers.patch](patches/initre_point_numbers.patch).
+
+## rd/rdpr.f:213 — the live merchantable volume of the root disease report is a sum of diameter growth (variants with the root disease model; 2027-01-01, repaired in 0.4.5)
+
+`RDPR` sums `WK1` for the column `Live_Merch_CuFt` of `FVS_RD_Sum` and for the same column of the text report. `WK1` once held the merchantable volume of a tree. In the US variants the volume is now in `MCFV`, and `DGDRIV` fills `WK1` with the diameter growth of the last period (ie/dgdriv.f:138-142). The column is a sum of diameter
+growth, and 0 in a stand without measured growth.
+
+- Independent evidence: ie/vols.f:202-205, "WK1 array has been replaced with MCFV", with the old statement as a comment; the title of the column; `RDPR` uses `CFV`, the total volume, for the trees that die, four lines above.
+- Best argument for the present code: none; no reader of a volume can want a growth. In the US programs this is the last reader of `WK1` that means the volume; the others carry, clear or compress the array.
+- Run: 2,400 keyword files of 24 variants (the tiered tests): 415 numbers change, all in this column. In 1,125 ordinary runs of the 22 US variants the same column changes in 39 runs and nothing else. In one stand of TT the column was 0, 29, 263, 257 and is 510, 592, 599, 601 ft3/acre.
+
+**Divergence from stock FVS:** FVSjl prints the volume. Correction for FVS: [rdpr_merch_volume.patch](patches/rdpr_merch_volume.patch). In BC it needs [vols_merch_volume_bc_on.patch](patches/vols_merch_volume_bc_on.patch), which fills `MCFV`; without that the column would be 0.
+
 ## Patches without a section of their own
 
 Each keeps FVS from stopping. The two for calls with too few arguments also give a value to arguments that had none.

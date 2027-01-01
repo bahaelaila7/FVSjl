@@ -3,7 +3,7 @@
 # the names of the Fortran variables. The arrays of the trees, of which the stand has `n`, are in `RDDriver`; the places above `n` have `backing`.
 # =============================================================================
 
-const _RD_OTHER = (:probi, :probiu, :fprob, :propi, :probl, :propn, :prinf, :prinf_sp, :driver, :backing, :oldtpa, :ormsqd, :icyc, :acts, :wk1)       # not alike
+const _RD_OTHER = (:probi, :probiu, :fprob, :propi, :probl, :propn, :prinf, :prinf_sp, :driver, :backing, :oldtpa, :ormsqd, :icyc, :acts)       # not alike
 _rd_fields(c::FvsCommon, T) = [(f, k) for f in fieldnames(T) if !(f in _RD_OTHER && T === RootDiseaseState) for k in (Symbol(uppercase(String(f))),) if haskey(c, k)]
 "(x, i): element `i` of IRGEN is FVSjl's `x`; IRGEN(7) is a switch."
 const _RD_IRGEN = (:irgen2 => 2, :irgen4 => 4, :irgen8 => 8, :irgen9 => 9)
@@ -64,7 +64,6 @@ function _r_rd!(c::FvsCommon, s::StandState, code::Int)
     for (f, k) in _rd_fields(c, RDDriver); _rst_copy!(getfield(full, f), c[k]); end
     d = rd_build_driver!(rd, n); for (f, k) in _rd_fields(c, RDDriver); _rst_copy!(getfield(d, f), c[k]); end
     rd.driver = d; rd.backing = full
-    rd.wk1 = c[:WK1][1:n]
     empty!(rd.genrpt); id = [(val(c, f), k) for (f, k) in ((:IDRDOUT_2, :det), (:IDRDOUT_1, :pr), (:IDRDOUT_3, :bb))]
     for (q, k) in sort(id); q > 0 && push!(rd.genrpt, k); end; rd.bbout_id = val(c, :IDRDOUT_3) > 0
     for f in (:pr_lines, :det_lines, :bbout_lines, :isd_lines, :rrecho_lines, :smc_lines); empty!(getfield(rd, f)); end

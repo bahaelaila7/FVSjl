@@ -376,12 +376,11 @@ function ppe_instnd!(P::PpeRun)
         c.ak_forfound = prev.control.ak_forfound; c.dbs_out_file = prev.control.dbs_out_file; c.dbs_inited = prev.control.dbs_inited
     end
     m = MainReport(P.date, P.time); m.out = ppo(P); c.ev_x.mrep = m
-    prev === nothing || (m.e[:ipvec] = prev.control.ipvec; m.e[:imodty] = Int(prev.plot.model_type))    # still in COMMON, as in next_stand!
+    prev === nothing || (m.e[:imodty] = Int(prev.plot.model_type))    # still in COMMON, as in next_stand!
     m.e[:ppe] = true; m.e[:gen] = P.gen; m.e[:regt] = P.regt
     c.ev_x.ppe = PpeLink(P, ist); c.es_iprint = Int32(0)                  # esinit.f:50: PPE prints no regeneration tables by default
     kr.rep_state = s
     tm = P.ltmpac ? ppe_template_load!(P, s) : nothing
-    prev === nothing || copyto!(c.ipvec, prev.control.ipvec)             # IPVEC, as in read_stand
     d = kr.dbstk::Union{Nothing,DbStack}                                 # GRINIT: DBINIT; each stand keeps its own /DBSTK/ (putstd.f, chput.f)
     d === nothing || (kr.dbstk = DbStack(copy(d.subnam), 0, d.wk4, d.sdi, d.ieqn, d.itodo, d.saved))      # the SAVEd locals are the program's
     reason = initialize!(s, kr, P.base; inherited_format = prev === nothing ? "" : prev.control.tree_format,
@@ -424,7 +423,7 @@ function ppe_carry_commons!(s::StandState, prev::StandState)
     c = s.control; pc = prev.control
     ev_carry!(s, prev)
     copyto!(c.fm_tcwd, pc.fm_tcwd); cfim_carry!(c.cfim, pc.cfim, s.variant)
-    carry_tree_slots!(s.trees, prev.trees; own_tail = c.intree_tail >= 0)
+    carry_tree_slots!(s.trees, prev.trees; own_tail = c.intree_tail)
     op_carry_iseq!(s, prev)
     carry_intree_commons!(s, prev)
     s.calib.organon_com = [copy(v) for v in prev.calib.organon_com]

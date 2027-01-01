@@ -170,12 +170,6 @@ mutable struct TreeList
     # Per-SLOT shadow of DBH above ITRN (like stale_ht): what TREDEL left in a slot it vacated (TREMOV swaps the records,
     # tremov.f), 0 for a slot never used — the DBH(14) ec/fmcfmd.f:171-176 reads when ITRN < 14.
     stale_dbh::Vector{Float32}
-    # Per-SLOT LBIRTH (the TreeAge gate of dbstrls/dbscuts/dbsatrtls: TREAGE = LBIRTH(I) ? ABIRTH(I) : 0). FVS sets
-    # LBIRTH only at input (intree.f:190-194, the IREC1 live slots) and in TRIPLE (triple.f:82 LBIRTH(ITFN)=LBIRTH(I));
-    # TREMOV (tremov.f), COMPRS and ESTAB never touch it, so it stays with the SLOT: a record TREDEL moves into a hole
-    # reports the hole's flag, and a cohort record booked in a reused slot reports the flag its old occupant left.
-    # Never copied by copy_tree!. (The per-record `lbirth` is kept for the input-dead records, intree.f:564.)
-    slot_lbirth::Vector{Bool}
     # Per-SLOT shadow of KUTKOD above ITRN: ESTAB and ESUCKR never set the THINPRSC code, so a new record has the code that
     # the slot's last occupant (TREMOV's swap, tremov.f:72/102/179; INTREE; an earlier stand) left there.
     stale_cut::Vector{Int32}
@@ -215,7 +209,6 @@ function TreeList(maxtre::Int = MAXTRE)
         zeros(Float32, maxtre),                 # fm_oldcrl
         zeros(Float32, maxtre),                 # fm_prob (fminit.f:947 FMPROB=0)
         zeros(Float32, maxtre),                 # stale_dbh
-        zeros(Bool, maxtre),                    # slot_lbirth
         zeros(Int32, maxtre),                   # stale_cut
         zeros(Float32, maxtre),                 # stale_dg
         zeros(Float32, maxtre),                 # ffe_oldcrw0

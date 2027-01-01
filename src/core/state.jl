@@ -231,7 +231,6 @@ Base.@kwdef mutable struct EvExtra
     fm_sav11::Dict{Int32,Float32} = Dict{Int32,Float32}()   # SURFVL(I,1,1) of fuel models no table defines: FMINIT leaves the last stand's (fminit.f:166-181)
     crn_bare::BitSet = BitSet()                  # cycles (from 0) whose CROWN call found no live tree and returned ahead of the CRNMULT activities (crown.f, `IF (ITRN.EQ.0) … RETURN`)
     kw_found::Bool = false                       # .NOT. LFIRST: INITRE has found a keyword of this stand and set its variables (initre.f:172-196)
-    fmtba::Vector{Float32} = Float32[]           # FMTBA as the stands before left it
     ldx_k0::Int = 0                              # the register (XREG index) of an EVLDX call's first argument, XLDREG(1)
     mrep::Any = nothing                          # MainReport (io/main_report.jl) when the .out report is requested
     trem::Any = nothing                          # FMTREM's removed-tree list (PREMST/PREMCR, ICYCRM) of the last CUTS, for TREEBIO
@@ -779,14 +778,11 @@ mutable struct Control
     # FMDOUT/FMCRBOUT/FMCHRVOUT/DBSFMPF for the year come after the fatal and are never written.
     fatal_year::Int32
     fatal_snags::Bool
-    # FVS COMMON that survives from one stand of a run to the next (nothing re-initializes it between stands):
-    # `ipvec` = PLOT.F77 IPVEC — intree.f:346 writes only the IPTKNT points the stand reads (`intree_npts`), the rest keep
-    # the previous stand's values, and FVS_TreeList/CutList/ATRTList report ActPt = IPVEC(ITRE(I)) (dbstrls.f:413).
-    # `intree_tail` = the LBIRTH intree.f leaves in slot IREC1+1 (= ITRN+1): a nonstockable/LDELTR record read after the
-    # last live one re-reads into it (GO TO 30) and keeps its own LBIRTH, a dead one zeroes it (:609); −1 ⇒ untouched.
+    # `ipvec` = PLOT.F77 IPVEC, the numbers of the points the stand has read, 0 for the others: FVS_TreeList/CutList/
+    # ATRTList report ActPt = IPVEC(ITRE(I)) (dbstrls.f:413).
+    # `intree_tail`: a tree was read after the last live one, so the place ITRN+1 holds its values and not those of the stand before.
     ipvec::Vector{Int32}
-    intree_npts::Int32
-    intree_tail::Int8
+    intree_tail::Bool
     cw_regen::Bool                # records were added in this cycle's GRADD: see _cwcalc_species
     ev_x::EvExtra                   # event-monitor function state (IOSUM rows, BCCFSP/ACCFSP, deleted COMPUTEs, FFE values)
     acts::OpActs                    # activity stores of OPNEW keywords consumed by their own subroutine (FIXCW, PRMFROST, …)
@@ -910,7 +906,7 @@ function Control()
         Bool[],                                                  # crn_lstart_sp
         5f0, 5,                                                  # cal_fnmin (FNMIN), cal_ncalht (NCALHT) — grinit.f
         false, false, false, false, Int32(0), false,             # forkod_ran, ak_forfound, unprocessed, fatal, fatal_year, fatal_snags
-        zeros(Int32, MAXPLT), Int32(0), Int8(-1), false,   # ipvec, intree_npts, intree_tail, cw_regen
+        zeros(Int32, MAXPLT), false, false,   # ipvec, intree_tail, cw_regen
         EvExtra(),                                               # ev_x
         OpActs(),                                                # acts
         false,                                                   # lorgprep (INPFILE)

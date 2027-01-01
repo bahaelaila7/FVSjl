@@ -418,14 +418,13 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
     s.control.dbs_case_no = r.ncase + 1
     if r.report !== nothing                                                # LFLAG=.TRUE. (fvs.f:94): each stand starts a page
         s.control.ev_x.mrep = MainReport(r.report...)
-        prev === nothing || (e = _mrep(s).e; q = prev.plot; e[:ipvec] = prev.control.ipvec; e[:imodty] = Int(q.model_type);   # still in COMMON
+        prev === nothing || (e = _mrep(s).e; q = prev.plot; e[:imodty] = Int(q.model_type);   # still in COMMON
                              e[:fortyp0] = (Int(q.size_class), Int(q.stocking_class), Int(q.inv_forest_type)))
         prev === nothing || for u in (:joregt, :josum1, :lscrn, :joscrn, :hab_pcom, :sitset_si); haskey(_mrep(prev).e, u) && (_mrep(s).e[u] = _mrep(prev).e[u]); end      # JOREGT, JOSUM, PCOM: no stand resets them
         kr.rep_state = s; kr.heading_done = false
         dbg_new_stand!(s, kr)
     end
     kr.icl1 = 0                                     # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it
-    prev === nothing || copyto!(s.control.ipvec, prev.control.ipvec)      # IPVEC is COMMON: a stand without trees prints the number left in it (intree.f:346)
     reason = initialize!(s, kr, r.base; inherited_format = prev === nothing ? "" : prev.control.tree_format,
                          inherited_seed = prev === nothing ? nothing : prev.rng.ss, inherited_jsp = prev === nothing ? nothing : prev.coef.code_alpha)
     r.dbsinit = s.control.dbs_inited

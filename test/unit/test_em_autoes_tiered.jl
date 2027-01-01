@@ -316,16 +316,15 @@ end
     @test isempty(compare_case("EM", "196420598020004", "mistletoe", txt, db))
 end
 
-# rdpr.f's Live_Merch_CuFt sums TCLAS·WK1(I), WK1 = DGDRIV's start-of-cycle DG (dgdriv.f:144) — at cycle 1 the
-# calibration DO-220 value (measured increment, 0 at HT≤4.5, else the DGF dub), carried in dg_prev. jl snapshotted the
-# raw input DG, 0 for every unmeasured tree (MEASURED FVSem_g16 3087467010690 rootdis 1998: live 472.70956, jl 0.0).
-@testset "FVS_RD_Sum Live_Merch_CuFt reads the DO-220 WK1 at cycle 1 (rdpr.f/dgdriv.f) vs FVSem_g16" begin
+# Live_Merch_CuFt is the merchantable volume of the living trees in the disease areas (rdpr.f:213 with docs/patches/rdpr_merch_volume.patch).
+# Unchanged FVS sums WK1, the diameter growth of the last period: 472.70956 in 1998.
+@testset "FVS_RD_Sum Live_Merch_CuFt is the merchantable volume (rdpr.f:213)" begin
     d = mktempdir()
     txt, db, crashed, _ = run_case("EM", "3087467010690", "rootdis"; dir = d)
     @test !crashed
     hdr, rows = db_table_rows(db, "FVS_RD_Sum")
     iy = findfirst(==("Year"), hdr); ic = findfirst(==("Live_Merch_CuFt"), hdr)
-    @test parse(Float64, rows[findfirst(r -> r[iy] == "1998", rows)][ic]) == 472.7095642089844
+    @test parse(Float64, rows[findfirst(r -> r[iy] == "1998", rows)][ic]) == 674.342041015625
 end
 
 # esuckr.f:332 IDTREE=10000000+ICYC*10000+ITRN — ICYC is FVS's 1-based cycle of the ESNUTR call; jl used its 0-based
@@ -369,12 +368,12 @@ end
                                                            "dClimMort", "ViabMort", "MxDenMult"), ms) == 0
 end
 
-# LBIRTH (the TreeAge gate, dbstrls.f:207) is set only by intree.f:190-194 and triple.f:82 — TREMOV (tremov.f),
-# COMPRS and ESTAB never touch it, so it belongs to the SLOT. jl moved it with the record: after the 2022 thin TREDEL
-# (tredel.f) moved late records into holes, live reported TreeAge 0 for them where jl kept the input age (1 @2032: live
-# 0, jl 143), and the 2031 cohort booked in reused slots reports the old occupant's flag (ES020100 @2032: live 5, jl 0).
-# Golden: FVSem_g16 on the thinbba key + TREELIST, TreeAge of every FVS_TreeList row 2012-2062.
-@testset "TreeAge follows the slot's LBIRTH through TREDEL and ESTAB vs FVSem_g16" begin
+# TreeAge is the input age plus the years since the inventory for a tree read with an age, and 0 for every other tree. The mark
+# (LBIRTH, dbstrls.f:207) goes with the tree when the 2022 thinning moves late records into the holes (tredel.f), and a tree of
+# the 2031 regeneration has none. Unchanged FVS leaves the mark in the place of the list: tree 1 in 2032 has age 0 instead of 143
+# (docs/patches/tree_age_input_mark.patch).
+# Golden: FVSem with the repairs of docs/patches on the thinbba key + TREELIST, TreeAge of every FVS_TreeList row 2012-2062.
+@testset "TreeAge stays with the tree through TREDEL and ESTAB vs FVSem" begin
     fx = joinpath(@__DIR__, "..", "fixtures", "em_treeage")
     d = mktempdir()
     key = replace(read(joinpath(fx, "196378260020004_thinbba_tl.key"), String),

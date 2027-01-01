@@ -1,19 +1,16 @@
-# test_rd_regen_wk1_live.jl — WRD RDPR Live_Merch_CuFt of last cycle's regeneration (FVS_RD_Sum vs FVStt_up).
+# test_rd_regen_wk1_live.jl — WRD RDPR Live_Merch_CuFt with last cycle's regeneration (FVS_RD_Sum vs FVStt).
 #
-# rdpr.f:213 CFVPA = Σ TCLAS·WK1(I), WK1 = DGDRIV's start-of-cycle DG (tt/dgdriv.f:149-151 DO 5 WK1(I)=DG(I), over every
-# record). ESTAB zeroes a booked record's WK1 (estab.f:650/1255) but its closing ESGENT → REGENT(LESTB) gives the record a
-# DG (tt/regent.f:935-962, strp/esgent.f:57-62), which the next DGDRIV copies; only an ESUCKR sprout keeps DG=0
-# (esuckr.f:322). jl held last cycle's ESTAB records at WK1=0 in every variant but EM/IE (rd.wk1_nold), so the PLANT
-# cohort vanished from Live_Merch_CuFt: 2022 23.734 jl vs 262.808 live.
+# The column is the merchantable volume of the living trees in the disease areas (rdpr.f:213 with docs/patches/rdpr_merch_volume.patch;
+# unchanged FVS sums WK1, the diameter growth of the last period), also of the trees that were planted in the period before.
 #
 #   ttrb  synthetic TT stand (300 records), ESTAB/PLANT 2005 LP 300 TPA, RDIN RRTYPE 3 (Armillaria). Expectations: the
-#         FVStt_up .sum data rows and FVS_RD_Sum (all 18 data columns, Float32 values as the oracle DB stores them).
+#         .sum data rows of FVStt and FVS_RD_Sum (all 18 data columns, Float32 values as the oracle DB stores them).
 #         Spread_Ft_per_Year (RRRATE) is exact since RDSPRD's NEWDEN is summed in record order (rdsprd.f DO 30).
 
 using Test, FVSjl, SQLite, DBInterface
 const _RW_FX = joinpath(@__DIR__, "..", "fixtures", "rd_regen_wk1")
 
-@testset "WRD Live_Merch_CuFt keeps last cycle's regen WK1 (FVS_RD_Sum vs FVStt_up)" begin
+@testset "WRD Live_Merch_CuFt with last cycle's regeneration (FVS_RD_Sum vs FVStt)" begin
     dir = mktempdir()
     for ext in (".key", ".tre"); cp(joinpath(_RW_FX, "ttrb" * ext), joinpath(dir, "ttrb" * ext)); end
     txt = cd(() -> FVSjl.run_keyfile("ttrb.key"; variant = FVSjl.Teton(), output = :sum), dir)

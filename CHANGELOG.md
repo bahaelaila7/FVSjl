@@ -11,6 +11,14 @@ runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.4 and so on.
 `SNAGS(1,...)`, `SNAGS(2,...)` and, in ON, `ACORNS(1,...)`. **Please check the limits in conditions (`IF`) that use one of them:** a condition can now decide differently, and with it the treatments that follow. Other variants do not change.
 A condition written for 0.4.4 with the factor of its list of known limitations, such as `PAI LT MAI*0.06997`, must be written without it: `PAI LT MAI`. The ready conditions of the web app need no change.
 
+### Other changes that can affect results
+
+- **Runs with several stands:** a stand without trees no longer takes its fuel model from the stand before it. Its fuels and potential fire are those of the stand alone. The same holds for the point number (`ActPt`) and the age (`TreeAge`) in the tree lists.
+- **`TreeAge` after a thinning:** trees of the inventory keep their age.
+- **Root disease report:** `Live_Merch_CuFt` is the merchantable volume. It was a sum of diameter growth in the US variants.
+
+Growth and the summary do not change in ordinary runs: of 1,125 runs of the US variants 39 change, all only in `Live_Merch_CuFt`, and of 120 runs of ON none changes in the summary. FVS has the same faults; each is described, with a correction for FVS, in [FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md).
+
 ## 0.4.4
 
 FVSjl 0.4.4 corrects the differences from FVS that a large trial found: 4,291 runs with random combinations of stands, keywords, reports and extensions in all 24 variants, each compared with FVS in every table, report,

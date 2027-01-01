@@ -63,14 +63,6 @@ end
     @test p.pbspec == 1 && p.iscmin[1] == 2 && p.usera[1] == 2f0 && p.selfa[1] == 0.1f0
 end
 
-@testset "Age flag of dead input trees" begin
-    s, _ = _um_stand(); q, _ = _um_stand()
-    m = length(s.trees.slot_lbirth)
-    s.trees.slot_lbirth[m] = true; s.trees.slot_lbirth[m - 1] = false
-    FVSjl.carry_intree_commons!(q, s)
-    @test q.trees.slot_lbirth[m] && !q.trees.slot_lbirth[m - 1]
-end
-
 # INTREE has used slot ITRN+1 for a last record that is not kept: what it left there stays, the rest of the slots come from the stand before
 # (carry_tree_slots!). No stand of the other tests has a reader that shows the difference.
 @testset "the slot after a rejected last tree record" begin

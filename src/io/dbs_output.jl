@@ -1807,7 +1807,7 @@ function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64;
     mdef = div(df - div(df, 10000) * 10000, 100); bdef = df - div(df, 100) * 100
     # EstHt = (REAL(NORMHT)+5)/100 in REAL (Float32) arithmetic, else HT (dbstrls.f:199-203 / dbscuts.f)
     estht = t.norm_ht[i] > 0 ? Float64((Float32(t.norm_ht[i]) + 5f0) / 100f0) : Float64(t.height[i])
-    actpt = (1 <= pid <= length(s.control.ipvec)) ? Int(s.control.ipvec[pid]) : pid   # IPVEC(ITRE), carried COMMON
+    actpt = (1 <= pid <= length(s.control.ipvec)) ? Int(s.control.ipvec[pid]) : pid   # IPVEC(ITRE)
     return Any[_fvs_tree_id(t.tree_id[i]), Int(i), _jsp(c, sp),
         strip(c.code_plants[sp]), _fiajsp3(c.code_fia[sp]),
         Int(t.mort_code[i]), Int(t.special[i]), pid,           # TreeVal, SSCD, PtIndex
@@ -1831,9 +1831,8 @@ function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64;
         Float64(t.cuft_vol[i]), Float64(list_merch(s)[i]), Float64(t.saw_cuft_vol[i]),
         Float64(t.bdft_vol[i]), mdef, bdef, div(Int(t.trunc[i]) + 5, 100),  # BdFt, MDefect, BDefect, TruncHt
         estht, actpt,                                          # EstHt, ActPt (dbstrls.f: (ITRUNC+5)/100)
-        # TreeAge: ABIRTH only when the SLOT's LBIRTH is set (intree.f:190-195 / dbstreesin.f AGE / triple.f:82 —
-        # LBIRTH stays with the slot through TREDEL and ESTAB, see TreeList.slot_lbirth), else 0
-        Float64(t.merch_top_cf[i]), Float64(t.merch_top_bf[i]), t.slot_lbirth[i] ? Float64(t.birth_age[i]) : 0.0]
+        # TreeAge: ABIRTH only when LBIRTH is set (intree.f:190-195, dbstreesin.f AGE, triple.f:82): the age was read with the tree
+        Float64(t.merch_top_cf[i]), Float64(t.merch_top_bf[i]), t.lbirth[i] ? Float64(t.birth_age[i]) : 0.0]
 end
 
 # FIAJSP as FVS writes it (CSPECIE3 = FIAJSP(ISP), dbstrls.f:222): every variant's blkdat.f DATA holds 3-digit zero-padded
@@ -1909,7 +1908,7 @@ function _treelist_dead_row(s::StandState, i::Integer; estimated::Bool = false)
     df = Int(t.defect[i])
     mdef = div(df - div(df, 10000) * 10000, 100); bdef = df - div(df, 100) * 100
     estht = t.norm_ht[i] > 0 ? Float64((Float32(t.norm_ht[i]) + 5f0) / 100f0) : Float64(t.height[i])
-    actpt = (1 <= pid <= length(s.control.ipvec)) ? Int(s.control.ipvec[pid]) : pid   # IPVEC(ITRE), carried COMMON
+    actpt = (1 <= pid <= length(s.control.ipvec)) ? Int(s.control.ipvec[pid]) : pid   # IPVEC(ITRE)
     # intree.f:543-544: input dead records are stored from MAXTRE DOWNWARD (IREC2), so TreeIndex = MAXTRE+1-k.
     rimp = Any[_fvs_tree_id(t.tree_id[i]), variant_maxtre(s.variant) + 1 - (i - t.n), _jsp(c, sp),
         strip(c.code_plants[sp]), _fiajsp3(c.code_fia[sp]),
