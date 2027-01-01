@@ -3,26 +3,6 @@
 The version number follows the [roadmap](docs/status/ROADMAP.md): 0.4 is phase 4, the complete port that the certification sweep
 runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.4 and so on.
 
-## 0.4.5 (not released)
-
-### Event Monitor values of BC and ON have metric units
-
-20 values and three kinds of results of functions had US units or a wrong factor in BC and ON, as in FVS: `BCCF`, `LAT`, `BHTWTBA`, `AHTWTBA`, `BDBHWTBA`, `ADBHWTBA`, `BGMD`, `AGMD`, `ASDI`, `ASDIMAX`, `BSDI2`, `ASDI2`, `MAI`, `CROWNIDX`, `TORCHIDX`, `CRBASEHT`, `BMAXHS`, `AMAXHS`, `BMINHS`, `AMINHS`,
-`SNAGS(1,...)`, `SNAGS(2,...)` and, in ON, `ACORNS(1,...)`. **Please check the limits in conditions (`IF`) that use one of them:** a condition can now decide differently, and with it the treatments that follow. Other variants do not change.
-A condition written for 0.4.4 with the factor of its list of known limitations, such as `PAI LT MAI*0.06997`, must be written without it: `PAI LT MAI`. The ready conditions of the web app need no change.
-
-### Other changes that can affect results
-
-- **Runs with several stands:** a stand without trees no longer takes its fuel model from the stand before it. Its fuels and potential fire are those of the stand alone. The same holds for the point number (`ActPt`) and the age (`TreeAge`) in the tree lists.
-- **`TreeAge` after a thinning:** trees of the inventory keep their age.
-- **Root disease report:** `Live_Merch_CuFt` is the merchantable volume. It was a sum of diameter growth in the US variants.
-- **Dead trees:** no tree record loses more trees than it has. After a `FIXMORT` with a rate above 1 and an option above 3 there were too many snags and too much carbon; in ON the last digits of `MortPH` can change.
-- **Text report of KT:** a `SITECODE` card with an error no longer leaves out the table of site indices.
-- **BC and ON:** the net volume in `FVS_Summary2_East_Metric` is no longer 0 (ON); the lines of the removed volume in the text report have the right species and the right total; the site index in the calibration file is rounded and not cut off.
-- **YAML files of BC and ON:** the parameter names of `MINHARV` stand for the fields of the card of these variants. They stood for the fields of the US card.
-
-Growth and the summary do not change in ordinary runs: of 1,125 runs of the US variants 39 change, all only in `Live_Merch_CuFt`, and of 120 runs of ON none changes in the summary. FVS has the same faults; each is described, with a correction for FVS, in [FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md).
-
 ## 0.4.4
 
 FVSjl 0.4.4 corrects the differences from FVS that a large trial found: 4,291 runs with random combinations of stands, keywords, reports and extensions in all 24 variants, each compared with FVS in every table, report,
@@ -31,11 +11,17 @@ tree list and picture. All 4,191 runs that both programs can complete are equal.
 **Not certified yet.** This version comes before the final certification sweep, which tests all functions of FVS on a frozen version. Faults that the sweep finds will be corrected in the next versions.
 [CERTIFICATION_STATUS.md](docs/status/CERTIFICATION_STATUS.md) has the numbers.
 
-### Growth in ON, BC, CS, LS, PN, WC and OP differs from official FVS
+### Ordinary projections differ from official FVS
 
-Four faults of FVS in the growth equations are corrected in FVSjl (see "Corrected faults of FVS"). Ordinary projections of these variants therefore differ from the official FVS programs. The
-numbers are from FVS with and without the correction: for ON and BC in projections without treatments, for the others in the random test cases at the end of the projection.
+Faults of FVS in the growth and mortality equations are corrected in FVSjl (see "Corrected faults of FVS"). Ordinary projections of the variants below therefore differ from the official FVS programs, also without any
+special keyword. The numbers are from FVS with and without the correction.
 
+- **BM, EC and SO: the height curve of Douglas-fir** had a misplaced bracket; **PN, WC, OP and AK: density mortality** counted the trees of one species twice. Of 1,030 stands of the FIA database, projected over 100 years,
+  217 changed: 97 of 144 in EC, 83 of 135 in BM, 20 of 172 in SO, 11 of 145 in WC, 4 of 141 in PN, 2 of 146 in OP and none of 147 in AK. The final volume changed by 0 to 0.2 percent in the median of these stands (0.9 in PN, 1.9
+  in OP) and by 8 percent at most.
+- **TT and EM: small trees.** Ponderosa pine under 5 inches in TT no longer loses height in dense stands, and the species that TT and EM take from UT and CR have no negative growth in the sum of a record.
+- **WS, SO, EM, IE and KT: cycles of other than 10 years.** The height growth of mountain-mahogany (WS), the diameter growth of small hardwoods (SO) and the smallest height growth of a copy of a record (EM, IE, KT) take the
+  length of the cycle as the other trees do.
 - **ON: mostly small differences, large in a few stands.** FVS applies one bark factor, that of the last tree of the stand, to all trees in place of the factor of each tree. In 151 stands from the Lake States, with
   their data in metric units, the basal area after 50 years changed by a median of 0.2 percent, by more than 5 percent in 8 stands and by more than 10 percent in 7. The merchantable volume changed by a median
   of 0.5 percent and by more than 5 percent in 10 stands. After 100 years the basal area changed by more than 5 percent in 17 stands (median 0.4) and the merchantable volume in 22 (median 0.6). Changes in both
@@ -44,6 +30,27 @@ numbers are from FVS with and without the correction: for ON and BC in projectio
   1 to 14 m higher and the merchantable volume 6 to 135 percent larger (median 27 percent). Stands without mistletoe do not change.
 - **CS, LS, PN and WC: small differences in a minority of the stands.** The basal area changed in 10 of 175 stands in CS, 6 of 178 in LS, 17 of 162 in PN and 16 of 151 in WC, mostly by less than 5 percent; the
   largest changes are 4, 14, 13 and 10 percent. In OP no basal area or volume changed.
+
+### Fire, regeneration, root disease and insects differ from official FVS
+
+- **SO: fuel consumption.** Six slips in the equations of fire/so/fmcons.f are corrected: in our test fires the smoke, the consumption of wood of 1 inch and more, the duff and the bare mineral soil change.
+- **Fires with several fuel models (all variants):** there is a fire if one of the models can burn. FVS lets the last model decide, however small its weight.
+- **Crown weights of small trees** (CS, LS, NE, SN, ON and hardwoods of the western variants), and with them fuels, canopy, flame length and carbon.
+- **BC and ON: `USECFIM`** gives the intensity in the right unit and the flame length in place of the flame height. The torching index uses 100 trees per hectare for the top height.
+- **Crowns of top-killed trees:** after the tussock moth, the budworm or blister rust, the fire model took the crown of a top-killed tree for 1 percent of its height.
+- **NE: a stand without trees** and with a forest type from `MODTYPE` starts with the fuels of non-stocked land.
+- **COVER:** a fire in the first year of the next cycle no longer changes the statistics of the cycle before.
+- **Hemlock regeneration (IE, KT, CI)** after `MECHPREP`, `BURNPREP` or a fire uses the effect of hemlock. It used that of western redcedar.
+- **Root disease:** every `SPORE` card acts. Without a `BORATE` card only the first did.
+- **Budworm:** earlier top kill counts in the top kill equation, and a height class without host trees is no longer taken as defoliated by the regeneration model.
+- **Mistletoe in BC:** the ratings leave out trees under 1 inch, as in the other variants, and `DMBCA` (biological control) works. FVS always refuses the card.
+- **`GROWTH`:** the period of the height growth on the card is used in the calibration of small trees, as it is when it comes from a database. The tree list shows the period of the diameter growth.
+- **Mean annual increment in the last row of the summary:** it contains the removals of the last cycle and the age of `RESETAGE`. A run with one more cycle gave another value for the same year.
+- **Volume equations `8011DVEE` and its relatives** in `VOLEQNUM` no longer shorten some trees to 47.5 feet for the calculations that follow.
+- **`CRNMULT`** without a multiplier means 1. It meant 0: missing crown ratios became 0, and FVS stops. After a restart from a stop file the multiplier goes on.
+- **`FIAVBC` in BC and ON and `PRMFROST` in ON,** which these variants do not have, are refused with a message. They were taken for `PROCESS` and ended the stand.
+- **`ADDFILE`** inside an added file works. FVS loses the way back to the keyword file.
+- **`CHEAPO`:** the label line has the whole stand identifier.
 
 ### Eight cards of BC and ON give other results
 
@@ -62,6 +69,12 @@ Remove any factor that you put on these cards to make up for the fault.
   activities in the main report shows the values of these cards in the same units.
 
 The tables `FVS_Summary_East_Metric` (ON) and `FVS_Climate_Metric` (BC), which were always empty, have their rows, and the number of established trees in the climate report of BC is per hectare.
+
+### Event Monitor values of BC and ON have metric units
+
+20 values and three kinds of results of functions had US units or a wrong factor in BC and ON, as in FVS: `BCCF`, `LAT`, `BHTWTBA`, `AHTWTBA`, `BDBHWTBA`, `ADBHWTBA`, `BGMD`, `AGMD`, `ASDI`, `ASDIMAX`, `BSDI2`, `ASDI2`, `MAI`, `CROWNIDX`, `TORCHIDX`, `CRBASEHT`, `BMAXHS`, `AMAXHS`, `BMINHS`, `AMINHS`,
+`SNAGS(1,...)`, `SNAGS(2,...)` and, in ON, `ACORNS(1,...)`. **Please check the limits in conditions (`IF`) that use one of them:** a condition can now decide differently, and with it the treatments that follow. Other variants do not change.
+The ready conditions of the web app need no change.
 
 ### Merchantable volume, MAI and MINHARV in BC and ON
 
@@ -95,6 +108,13 @@ height, which is the height of the break for a broken tree, from one tree only. 
 
 ### Changes that can affect results
 
+- **Runs with several stands:** a stand without trees no longer takes its fuel model from the stand before it. Its fuels and potential fire are those of the stand alone. The same holds for the point number (`ActPt`) and the age (`TreeAge`) in the tree lists.
+- **`TreeAge` after a thinning:** trees of the inventory keep their age.
+- **Root disease report:** `Live_Merch_CuFt` is the merchantable volume. It was a sum of diameter growth in the US variants.
+- **Dead trees:** no tree record loses more trees than it has. After a `FIXMORT` with a rate above 1 and an option above 3 there were too many snags and too much carbon; in ON the last digits of `MortPH` can change.
+- **Text report of KT:** a `SITECODE` card with an error no longer leaves out the table of site indices.
+- **BC and ON:** the net volume in `FVS_Summary2_East_Metric` is no longer 0 (ON); the lines of the removed volume in the text report have the right species and the right total; the site index in the calibration file is rounded and not cut off.
+- **YAML files of BC and ON:** the parameter names of `MINHARV` stand for the fields of the card of these variants. They stood for the fields of the US card.
 - **`PARMS( )` with fewer values than the card has fields:** the missing values are those of blank fields, and the report names them ("FIELDS  5 TO  7 HAVE NO VALUE AND ARE TAKEN AS BLANK."). FVSjl took 0 until 0.4.3; FVS takes 0 or what an earlier activity has left in memory. `THINBBA 2026 PARMS(70)` cut nothing (an
   efficiency of 0), the trees of `PLANT 2026 PARMS(13, 300)` were not there (a survival of 0 percent), and the fire of `SIMFIRE 2026 PARMS(10, 1, 25)` killed no trees. All now act like the card with the same values and blank fields. A list without a value that the card needs is refused, and the report says so.
   Please check runs with such lists; complete lists do not change.
@@ -212,23 +232,11 @@ The 16 cases in which FVSjl still differed from FVS at the end of the trials are
   - A latitude or longitude of 0 in the stand table means a missing value: the value of the forest is used. FVS treats a 0 so itself (`IF(TLAT.EQ.0)`, forkod.f), but dbsstandin.f:558-566 writes the 0 over it afterwards.
   - A tree of more than 20 logs, above about 333 feet, has a volume in the Region 4 equations (CI, TT, UT and Region 4 forests). In FVS it has none: its arrays have 20 places (r4vol.f:18-23, 324).
   - `FIXMORT` with a rate above 1 and an option code above 3 kills the trees of a record, and no more are listed. FVS limits the options 0 to 3 (morts.f:790-798, 1039-1048) and the living trees (update.f:73-76), but
-    lists more dead trees than the record had, and has more snags and carbon from them. In a cycle without a fire FVSjl still has the snags and the carbon of FVS.
+    lists more dead trees than the record had, and has more snags and carbon from them.
   - An FIA species code without its leading zero in a tree file ("19" for 019) is read as the species. FVS reads it as other species; its database readers add the zero (dbstreesin.f:123, dbsstandin.f:736).
 
 - **SDI and relative density as a target in ON and BC:** `THINSDI`, `THINPT` and `THINQFA` do not take an SDI in the unit of the reports (per hectare), and `THINPT` does not take a relative density in the unit of `THINRDEN`. FVSjl does the
   same as FVS, because it is not clear which unit is meant. The [guide](docs/guide/VARIANTS.md#units-of-the-keyword-cards-in-bc-and-on) says how the numbers are read.
-- **Event Monitor in BC and ON:** some values for `IF` and `COMPUTE` still have the wrong unit, as in FVS. To be corrected in 0.4.5. Until then a condition must use the number in the unit of this list:
-  - heights in feet: `CRBASEHT`, `AHTWTBA`, `BMAXHS`, `AMAXHS`, `BMINHS` and `AMINHS`; `BHTWTBA` is the height in feet times 2.47
-  - diameters in inches: `BDBHWTBA`, `ADBHWTBA`, `BGMD` and `AGMD`
-  - stand density index per acre: `ASDI`, `ASDIMAX`, `BSDI2` and `ASDI2`
-  - `MAI` in cubic feet per acre and year, while `PAI` is in m3 per hectare: write `PAI LT MAI*0.06997`
-  - wind speed: `TORCHIDX` in miles per hour, `CROWNIDX` in miles per hour times 0.3048
-  - `BCCF` and `LAT` are 2.47 times too high; `SNAGS` (number and basal area) and, in ON, the number of `ACORNS` have a wrong factor as well
-- **Root disease in the US variants:** the merchantable volume of the living trees in the disease areas (`Live_Merch_CuFt` in `FVS_RD_Sum`, and the same column of the text report) is wrong, as in FVS since August 2025, and mostly much too low. This fault
-  does not affect growth or the other columns. To be corrected in 0.4.5.
-- **Net merchantable volume in ON:** the columns `NCuM` and `RNCuM` of `FVS_Summary2_East_Metric`, and with them the net volume in the results of the web app, are always 0, as in FVS. The summary file and `CCuM` of `FVS_Summary_East_Metric` have the value.
-- **Runs with several stands:** some values of a later stand can come from the stand before it, as in FVS: the age (`TreeAge`) and the point number (`ActPt`) of some new trees in the tree tables, and the fuel model
-  of a stand without trees, on which its fuels and potential fire depend. Growth and summary are not affected. Run the stand alone to get values that do not depend on other stands.
 - **Sprouts close to the maximum height of their species:** their diameter becomes impossibly large, and above that height 0.1 inch, as in FVS, because the height curve ends there. Ordinary runs do not reach it: it takes a height multiplier on the `SPROUT` card,
   long cycles or a very high site index. FVS has two rules for the end of the curve that disagree, so the question goes to the FVS team ([details](docs/FVS_SOURCE_BUGS.md)).
 
