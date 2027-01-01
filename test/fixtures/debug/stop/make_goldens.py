@@ -2,9 +2,10 @@
 """make_goldens.py [case]: DEBUG text of runs that stop at a stop point and go on from the restart file, from FVS{v}_up.
 
 <case>.key is the keyword file (DEBUG for all routines, a thinning in the second cycle, IE also a fire); the stand is one of test/fixtures/tiered/<v>.
-<case><p>.a.gz: the report when the program has stopped at point p; <case><p>.s.gz: the report when the second program has ended."""
+<case><p>.a.gz: the report when the program has stopped at point p; <case><p>.s.gz: the report when the second program has ended.
+ORACLES=<folder> takes other programs. The values of ie_thin are those of the repaired reference (test/harness/sweep/reference): fmsadd_broken_top_mean_height."""
 import glob,gzip,os,re,shutil,subprocess,sys,tempfile
-H=os.path.dirname(os.path.abspath(__file__)); O='/workspace/.fvsup/oracles/FVS%s_up'
+H=os.path.dirname(os.path.abspath(__file__)); O=os.environ.get('ORACLES','/workspace/.fvsup/oracles')+'/FVS%s_up'
 for k in sorted(glob.glob(H+'/*.key')):
     c=os.path.basename(k)[:-4]; v=c[:2]
     if sys.argv[1:] and c not in sys.argv[1:]: continue

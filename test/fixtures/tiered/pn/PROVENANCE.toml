@@ -17,3 +17,4 @@ sample_source = "VARIANT=PN"
 stands = ["720634155290487", "26379272010900", "15459226010497", "1166897755290487", "22404062010497", "504512112126144", "814958199290487", "248879504489998", "1127550283290487", "645179405126144"]
 excluded_no_live_output = []
 live_no_output_cases = 0
+mean_snag_height = "2027-01-01: 10 tables and summaries of runs with a fire, a salvage or dead trees with broken tops are values of the corrected FVS (test/harness/sweep/reference) with fmsadd_broken_top_mean_height; without that patch the same program gives the earlier values"

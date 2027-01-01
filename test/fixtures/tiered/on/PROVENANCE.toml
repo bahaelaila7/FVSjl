@@ -17,3 +17,4 @@ sample_source = "METRIC-CONVERTED VARIANT=LS AND s.BASAL_AREA_FACTOR = 0 AND s.I
 stands = ["21197892010661", "720549798290487", "64767919010661", "21769405010661", "245855867010661", "21047926010661", "92320368010661", "245908831010661", "21759882010661", "1803293564290487"]
 excluded_no_live_output = []
 live_no_output_cases = 0
+mean_snag_height = "2027-01-01: 4 tables and summaries of runs with a fire, a salvage or dead trees with broken tops are values of the corrected FVS (test/harness/sweep/reference) with fmsadd_broken_top_mean_height; without that patch the same program gives the earlier values"

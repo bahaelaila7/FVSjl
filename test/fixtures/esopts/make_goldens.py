@@ -6,7 +6,9 @@ Each case = a tiered FIA stand (test/fixtures/tiered/<v>/stands.db; STANDS[v] un
 block of PLANT cards plus the cards below.
 Writes <case>.key.in (@DB@/@OUT@ placeholders), <case>.sum.save and tables.sha256 (SHA-256 over FVS_TreeList rows, every
 column but CaseID; REAL big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'; '|'-joined, '\\n'-ended,
-ordered by Year,TreeIndex). test/integration/test_esopts.jl hashes FVSjl alike."""
+ordered by Year,TreeIndex). test/integration/test_esopts.jl hashes FVSjl alike.
+Values of runs with a fire or snags come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up): fmsadd_broken_top_mean_height.
+"""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))
