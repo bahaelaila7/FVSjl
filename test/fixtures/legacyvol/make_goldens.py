@@ -171,6 +171,7 @@ VQ_ORA.update({v: f'/workspace/.fvsup/tmp/ins1228/FVS{v}_vol' for v in ('ie', 'e
 # (test/harness/sweep/reference), which has the guards named above, too.
 if os.environ.get('VQ_REF'):
     VQ_ORA = {v: f"{os.environ['VQ_REF']}/FVS{v}_up" for v in 'ak bc bm ca ci cr cs ec em ie kt ls nc ne oc on op pn sn so tt ut wc ws'.split()}
+if os.environ.get('VQ_REF') or len(sys.argv) > 1:       # a folder given is the one used, also for the cases with a program of their own
     ECON = {k: x[:3] + (None,) for k, x in ECON.items()}; FFE_ORA = {}
 # stock regent.f traps on the unrealistic sizes of these species' synthetic trees
 VQ_SKIP = {'ut': 'PI WJ GO PM RM UJ GB NC FC MC BI BE OH OS'.split(), 'tt': 'PM UJ RM BI MM NC MC OH OS'.split()}
