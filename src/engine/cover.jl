@@ -808,7 +808,9 @@ function cover_cvcnop!(cv::CoverState, s::StandState, fint::Real; lthin::Bool = 
         ishap = _cover_cvshap(ispi, dbh, ht, Float32(icr) / 100.0f0, cw * 0.5f0, tpa_s)
         cl = Float32(icr) * ht / 100.0f0
         rd = dbh / rmsd
-        trfbms = if cv.covopt == 2
+        trfbms = if !(tpa_b > 0f0)       # all trees have died in this cycle: no foliage (docs/patches/cover_no_living_trees.patch)
+            0f0
+        elseif cv.covopt == 2
             dg = _ev_dg(s, i)            # DG(I): cycle 1's is the DO-220 calibration DG
             dds = (2f0*dbh*dg + dg*dg) / fint
             dds < 0.0001f0 && (dds = 0.0001f0)

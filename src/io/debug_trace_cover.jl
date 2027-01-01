@@ -98,6 +98,7 @@ function _tr_cvcbms(s, spof, covopt::Int, rmsd::Float32, tpa::Float32, fint::Flo
     t = s.trees
     rpt(s, "(/'**IN CVCBMS - CYCLE = ',I2/'        I      ISPI','         D         H        CL       AGE       TPA','        RD       DDS    TRFBMS')", dbg_icyc(s))
     t.n > 0 || return _tr_cv_notrees(s)
+    tpa > 0f0 || return                                  # all trees have died in this cycle
     for i in 1:t.n
         k = spof(i); d = t.dbh[i]; h = t.height[i]; cl = Float32(Int(t.crown_pct[i])) * h / 100f0; rd = d / rmsd; dg = _ev_dg(s, i)
         dds = max((2f0 * d * dg + dg * dg) / fint, 0.0001f0); age = Float32(Int(t.plot_id[i]) + ageyr)

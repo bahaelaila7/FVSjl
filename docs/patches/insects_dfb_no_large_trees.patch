@@ -1,0 +1,40 @@
+diff --git a/dfb/dfbmod.f b/dfb/dfbmod.f
+index d5da1a0..228b654 100644
+--- a/dfb/dfbmod.f
++++ b/dfb/dfbmod.f
+@@ -57,9 +57,16 @@ C
+ COMMONS
+ C
+       INTEGER NUMYRS
+-      REAL    BACHLO
++      REAL    BACHLO, SHARE
+       EXTERNAL DFBRAN
+ 
++C
++C     SHARE OF DOUGLAS-FIR IN THE BASAL AREA OF THE TREES OF 9 INCHES
++C     AND MORE. WITHOUT SUCH TREES THERE IS NOTHING TO KILL.
++C
++      SHARE = 0.0
++      IF (BA9 .GT. 0.0) SHARE = BADF9 / BA9
++
+ C
+ C     SET NUMYRS TO THE LENGTH OF OUTBREAK IN YEARS.
+ C
+@@ -90,7 +97,7 @@ C           IF DFKILL IS LESS THEN ZERO THEN RECALCULATE WITH NEW RANDOM
+ C           NUMBER.
+ C
+   100       CONTINUE
+-               DFKILL = BACHLO(EXPCTD,EXSTDV,DFBRAN) * (BADF9 / BA9) *
++               DFKILL = BACHLO(EXPCTD,EXSTDV,DFBRAN) * SHARE *
+      &                  4.0 * (1.0 - PERDD(IYOUT))
+             IF (DFKILL .LT. 0.0) GOTO 100
+ 
+@@ -108,7 +115,7 @@ C        IF DFKILL IS LESS THEN ZERO THEN RECALCULATE WITH NEW RANDOM
+ C        NUMBER.
+ C
+   200    CONTINUE
+-            DFKILL = BACHLO(EXPCTD,EXSTDV,DFBRAN) * (BADF9 / BA9) *
++            DFKILL = BACHLO(EXPCTD,EXSTDV,DFBRAN) * SHARE *
+      &               NUMYRS + OKILL
+          IF (DFKILL .LT. 0.0) GOTO 200
+       ENDIF

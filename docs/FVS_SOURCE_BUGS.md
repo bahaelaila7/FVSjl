@@ -4031,6 +4031,32 @@ the defaults of `PILEBURN` depend on the type of burn. In BC and ON the values h
 **Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. All fields of a card have their default in one table (src/engine/card_defaults.jl), which the card, its text in the report and the list share. Test: test/integration/test_short_parms_lists.jl. Correction for FVS:
 [opnewc_short_parms_lists.patch](patches/opnewc_short_parms_lists.patch).
 
+## dfb/dfbmod.f:93, :111 — an outbreak in a stand without trees of 9 inches and more divides 0 by 0 (Douglas-fir beetle; 2027-01-01, repaired in 0.4.4)
+
+`DFBMOD` takes the trees that an outbreak of the Douglas-fir beetle kills times `BADF9/BA9`, the share of Douglas-fir in the basal area of the trees of 9 inches and more. An outbreak that the user schedules
+(`MANSCHED`) also comes in a stand without such trees: 0/0, and FVS with the insect models stops.
+
+- Independent evidence: dfb/dfbmrt.f kills only trees of 9 inches and more, so there is nothing to kill; dfb/dfbprb.f:55 has the same quotient, and is only reached with a mean diameter of 9 inches and more.
+- Best argument for the present code: an outbreak in a young stand makes no sense. But the card names a year, often one far ahead, and the user cannot know the diameters of that year; the model itself finds the other reasons not to act.
+- Run: test/fixtures/sweep_trial, `F-IE-DFB-small_trees`, largest tree 8.3 inches: FVS stops; with the patch the report says 0.0 trees and the stand is that of the run without the beetle.
+
+Correction for FVS: [insects_dfb_no_large_trees.patch](patches/insects_dfb_no_large_trees.patch); the programs with the insect models are built with test/fixtures/insects_repaired/build_reference.sh.
+
+**Divergence from stock FVS:** the run goes on and no tree is killed. FVSjl up to 0.4.3 did not end in this case: it draws again until the number of trees is 0 or more, which 0/0 never is.
+
+## vcovr/cvcbms.f:286 — COVER stops when all trees of a stand die in one cycle (western variants; 2027-01-01, repaired in 0.4.4)
+
+`CVCBMS` takes the logarithm of the trees per acre. It returns before that when there are no tree records, but not when the records are there and all their trees have died: FVS then stops with SIGFPE. Seen with the climate model: a stand of canyon and
+interior live oak, species without a column in the climate data, loses all 367 trees per acre in the first cycle.
+
+- Independent evidence: the test at the top of the routine ("RETURN IF NOTREES OPTION IN EFFECT"); CVSUM multiplies the foliage of a tree by its trees per acre, which are 0.
+- Best argument for the present code: after a thinning or a fire the density before it is used (`OLDTPA`), and then the logarithm is defined. Climate, root disease and `FIXMORT` are neither.
+- Run: test/fixtures/sweep_trial, `F-NC-COVER-no_living_trees`, a `FIXMORT` of 1.0 for all trees and `COVER`: live FVS stops; with the patch the report has no foliage in that cycle and the run goes on.
+
+Correction for FVS: [cover_no_living_trees.patch](patches/cover_no_living_trees.patch).
+
+**Divergence from stock FVS:** the run goes on, and the cover report has no foliage in that cycle. FVSjl up to 0.4.3 had `NaN` there.
+
 ## Patches without a section of their own
 
 Each keeps FVS from stopping. The two for calls with too few arguments also give a value to arguments that had none.

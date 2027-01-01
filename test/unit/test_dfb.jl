@@ -328,6 +328,8 @@ END
         # IYOUT > 4 ⇒ outbreak assumed over ⇒ DFKILL 0.
         do_ = _F.dfb_defaults!(); do_.active = true; do_.linprg = true; do_.iyout = Int32(5); do_.prekll = 30.0f0
         @test _F.dfb_mod(do_, badf9, ba9, 4, 1) == 0.0f0
+        # No tree of 9 inches and more: BADF9/BA9 is 0/0 (FVS stops with SIGFPE); nothing to kill, in an outbreak in progress and in a new one.
+        for icyc in 1:2; d0 = _F.dfb_defaults!(); d0.active = true; d0.linprg = true; d0.iyout = Int32(2); d0.prekll = 0.0f0; @test _F.dfb_mod(d0, 0f0, 0f0, 4, icyc) == 0f0; end
     end
 
     @testset "DFBINV pre-killed-DF count (dfbinv.f)" begin
