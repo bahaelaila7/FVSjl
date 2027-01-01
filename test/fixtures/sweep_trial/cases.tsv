@@ -1,7 +1,7 @@
 # case	variant	reference	stop point
 AK-21-14	AK	live	3,2015
-AK-21-84	AK	live	
-AK-21-96	AK	live	
+AK-21-84	AK	ref	
+AK-21-96	AK	ref	
 BC-21-58	BC	ref	
 BC-21-8	BC	ref	1,2012
 BC-21-87	BC	ref	
@@ -18,7 +18,7 @@ BM-21-68	BM	ref
 BM-21-82	BM	ref	
 BM-21-93	BM	ref	
 BM-21-94	BM	live	
-CA-21-22	CA	live	
+CA-21-22	CA	ref	
 CA-21-37	CA	live	
 CA-21-55	CA	live	
 CA-21-7	CA	ref	
@@ -51,17 +51,17 @@ EC-21-25	EC	ref
 EC-21-27	EC	live	7,2003
 EC-21-3	EC	ref	1,2013
 EC-21-34	EC	ref	
-EC-21-53	EC	live	2,2029
+EC-21-53	EC	ref	2,2029
 EC-21-61	EC	ref	1,2024
 EC-21-70	EC	live	
 EC-21-75	EC	ref	
 EC-21-81	EC	ref	
 EC-21-87	EC	ref	
-EC-21-93	EC	live	
-EC-21-96	EC	live	
+EC-21-93	EC	ref	
+EC-21-96	EC	ref	
 EM-21-104	EM	ref	
 EM-21-23	EM	ref	
-EM-21-47	EM	live	
+EM-21-47	EM	ref	
 EM-21-65	EM	live	
 EM-21-7	EM	ref	4,2024
 EM-21-78	EM	ref	
@@ -76,7 +76,7 @@ KT-21-63	KT	ref	5,2012
 KT-21-72	KT	ref	
 LS-21-0	LS	ref	3,2023
 LS-21-23	LS	ref	
-LS-21-28	LS	live	
+LS-21-28	LS	ref	
 LS-21-44	LS	ref	3,2016
 LS-21-73	LS	live	
 NC-21-21	NC	ref	
@@ -84,11 +84,11 @@ NC-21-25	NC	ref
 NC-21-60	NC	ref	5,2020
 NC-21-61	NC	ref	3,-1
 NC-21-95	NC	ref	
-NE-21-11	NE	live	7,2002
+NE-21-11	NE	ref	7,2002
 NE-21-37	NE	ref	
 NE-21-42	NE	ref	
-NE-21-44	NE	live	
-NE-21-48	NE	live	
+NE-21-44	NE	ref	
+NE-21-48	NE	ref	
 NE-21-74	NE	ref	7,2003
 NE-21-90	NE	ref	
 OC-21-13	OC	ref	
@@ -156,12 +156,12 @@ F-IE-FMIN.SNAGDCAY-2z	IE	live
 T-OP-TREE.HTTOPK-200	OP	live	
 T-KT-STAND.SAM_WT-0	KT	live	
 T-OC-STAND.PHOTO_CODE-1	OC	ref	
-T-SN-STAND.LOCATION-0	SN	live	
-T-BC-STAND.SITE_SPECIES-0	BC	live	
+T-SN-STAND.LOCATION-0	SN	ref	
+T-BC-STAND.SITE_SPECIES-0	BC	ref	
 F-IE-RDIN.RRINIT-7z	IE	ref	
-F-SN-FMIN.CARBCALC-3z	SN	live	
-F-EM-FMIN.POTFMOIS-5b	EM	live	
-F-EM-RDIN.PLREAD-1z	EM	live	
+F-SN-FMIN.CARBCALC-3z	SN	ref	
+F-EM-FMIN.POTFMOIS-5b	EM	ref	
+F-EM-RDIN.PLREAD-1z	EM	ref	
 F-OP-COVER.CVNOHEAD-1z	OP	ref	
 F-OP-ESTAB.OUTPUT-1z	OP	ref	
 OP-72-1	OP	live	

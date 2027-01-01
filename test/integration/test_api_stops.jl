@@ -40,7 +40,7 @@ _ast_keep(c, l) = _api_keep(l) && !(c == "OC-43-11" && startswith(l, "file s.out
     FVSjl._CASE_UUID[] = true
     try
         cases = [f[1:end-4] for f in readdir(_AST_FX) if endswith(f, ".key")]
-        @test length(cases) == 51 && all(c -> isfile(joinpath(_AST_FX, c * ".gold.gz")), cases)
+        @test length(cases) == 52 && all(c -> isfile(joinpath(_AST_FX, c * ".gold.gz")), cases)
         for c in cases
             occursin(Regex(get(ENV, "API_STOPS", ".")), c) || continue
             want = filter(l -> _ast_keep(c, l), split(read(`gzip -dc $(joinpath(_AST_FX, c * ".gold.gz"))`, String), '\n')); got = filter(l -> _ast_keep(c, l), _ast_run(c))

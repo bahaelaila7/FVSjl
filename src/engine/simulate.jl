@@ -46,7 +46,7 @@ function setup_calibrate!(s::StandState)
     # 645182389126144: A1 6.47888 live vs 6.5562 from the post-SDICHK SDIDEF.
     (s.variant isa OregonCoast || s.variant isa Olympic) && (s.calib.organon_rvars = _organon_rvars_sitset(s, s.variant))
     mr_rdtout_place!(s)
-    dbg_sec!(s, :sdicls); dbg_sdicls!(s; dead = true)                    # fvs.f:206
+    dbg_sec!(s, :sdicls); dbg_resume7!(s); dbg_sdicls!(s; dead = true)                    # fvs.f:206
     dbg_sec!(s, :cratet)
     dbg_findag_note!(s)
     s.calib.cal_sp_order = _cratet_iref(s)            # the order of the rows of FVS_CalibStats (dbscalib.f:124)

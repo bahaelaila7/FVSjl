@@ -224,10 +224,11 @@ function dbg_cycle!(s, icyc::Int)
     dbg_any(s) || return
     m = _mrep(s); m.sec === nothing || dbg_flush!(s)
     dbg(s, "MAIN", 0) && rpt(s, "(/,' CALLING TREGRO, CYCLE = ',I4)", icyc)                  # fvs.f:384; DEBUG of fvs.f:105: cycle 0
-    h = dbg(s, "TREGRO"); h && _dbg_tregro_head(s, icyc, 0)
-    d = DbgSections(m.out, _DBG_STEPS, [IOBuffer() for _ in _DBG_STEPS], h); m.sec = d
+    p = pop!(dbg_saved(s), :stop7, false) ? 7 : 0                         # ISTOPRES in the first cycle after stop point 7
+    h = dbg(s, "TREGRO"); h && _dbg_tregro_head(s, icyc, p)
+    d = DbgSections(m.out, _DBG_STEPS, [IOBuffer() for _ in _DBG_STEPS], h); d.stopres = p; m.sec = d
     dbg_sec!(s, :grincr)
-    h && _dbg_grincr_head(s, icyc, 0)
+    h && _dbg_grincr_head(s, icyc, p)
     return
 end
 _dbg_tregro_head(s, icyc, istopres) = rpt(s, "(' IN TREGRO, ICYC=',I3,' ISTOPRES=',I3)", icyc, istopres)       # tregro.f:37
@@ -251,9 +252,10 @@ function dbg_restored!(s)
     fill!(s.trees.stale_dg, 0f0); m = dbg_statics(s); for i in s.trees.n+1:10; delete!(m, _VOL10[i]); delete!(m, _VOL10[i+10]); end
     return
 end
-"FVS goes on from stop point `p` (fvs.f:60-90, :384; the heads of TREGRO, GRINCR and GRADD)."
+"FVS goes on from stop point `p` (fvs.f:60-90, :384; the heads of TREGRO, GRINCR and GRADD). Stop point 7 is ahead of fvs.f:206: `dbg_resume7!` writes its line there."
 function dbg_resume!(s, p::Int)
     m = _mrep(s); (m === nothing || !dbg_any(s)) && return
+    p == 7 && (dbg_saved(s)[:stop7] = true; return)
     d = m.sec; q = m.out; d isa DbgSections && (m.out = d.base); n = dbg_icyc(s)
     dbg(s, "MAIN", 0) && rptl(s, "In FVS, IRSTRTCD=", p, " IRTNCD=", 0)
     if d isa DbgSections && p <= 6
@@ -266,6 +268,19 @@ function dbg_resume!(s, p::Int)
     end
     m.out = q
     return
+end
+dbg_resume7!(s) = dbg_any(s) && haskey(dbg_saved(s), :stop7) && dbg(s, "MAIN", 0) && rptl(s, "In FVS, IRSTRTCD=", 7, " IRTNCD=", 0)
+"`f()` for a caller at a stop point: its text goes behind what is written, not into the steps to come."
+function dbg_at_stop(f, s)
+    m = _mrep(s); (m === nothing || !(m.sec isa DbgSections)) && return f()
+    q = m.out; m.out = (m.sec::DbgSections).base
+    try return f() finally m.out = q end
+end
+"`f()` without its DEBUG text."
+function dbg_mute(f, s)
+    m = _mrep(s); m === nothing && return f()
+    d = m.dbstk; m.dbstk = nothing
+    try return f() finally m.dbstk = d end
 end
 _dbg_end_tregro(s) = dbg(s, "TREGRO") && rpt(s, "(' END OF TREGRO, CYCLE=',I2)", dbg_icyc(s))            # tregro.f:58
 _dbg_grincr_head(s, icyc, istopres) = rpt(s, "(/' IN GRINCR, ICYC=',I3,'; ISTOPRES=',I3,'; NPLT=',A)", icyc, istopres, rpad(s.plot.stand_id, 26))      # grincr.f:82

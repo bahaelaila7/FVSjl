@@ -10,7 +10,8 @@ include(joinpath(@__DIR__, "..", "helpers", "restart_names.jl"))
 
 const _RF_DIR = joinpath(@__DIR__, "..", "fixtures", "restart_fvs")
 _rf_gz(f) = read(`gzip -dc $(joinpath(_RF_DIR, f * ".gz"))`)
-_rf_mask(t) = rg_mask(replace(t, r"RV:\S+" => "RV:#", r" \d{8}(?= +\d+ *$)"m => "#"))
+# FMD of FMPOFL: a local of FMMAIN without a value (test/harness/sweep/unset.tsv)
+_rf_mask(t) = rg_mask(replace(t, r"RV:\S+" => "RV:#", r" \d{8}(?= +\d+ *$)"m => "#", r"(?<=ENTERING FMPOFL CYCLE = {2}\d IYR= \d{4} FMD=)[* \d]{4} *$"m => "#"))
 _rf_file(f) = isfile(f) ? _rf_mask(read(f, String)) : ""
 _rf_run(v, args) = redirect_stdio(() -> fvs_main(args; variant = variant_from_code(uppercase(v))); stdout = devnull, stderr = devnull)
 
@@ -72,12 +73,12 @@ end
     for code in (2, 6); @test sums(["--keywordfile=s.key", "--stopformat=fvs", "--stoppoint=$code,2038,st.fvs"], ["--restart=st.fvs"]) == whole; end
 end
 
-# FVS keeps the stumps of a cycle in memory only (ISHAG and the like are not in putstd.f): FVSjl says so when there are some. The stand is thinned in 1984.
+# FVS keeps the stumps of a cycle in memory only (ISHAG and the like are not in putstd.f): FVSjl says so when there are some. The stand (oaks, elm) is thinned in 2003.
 @testset "stumps of the cycle of the stop" begin
     function says(code, year)
-        e = _rf_case("sn", "156207237010854", "thinbba"); o = joinpath(e, "stdout.txt")
+        e = _rf_case("sn", "210838699010854", "thinbba"); o = joinpath(e, "stdout.txt")
         open(io -> cd(() -> redirect_stdio(() -> fvs_main(["--keywordfile=s.key", "--stopformat=fvs", "--stoppoint=$code,$year,st.fvs"]; variant = variant_from_code("SN")); stdout = io, stderr = devnull), e), o, "w")
         return count("no place for cut stumps", read(o, String))
     end
-    @test [says(c, y) for (c, y) in ((2, 1984), (5, 1984), (5, 1979))] == [0, 1, 0]
+    @test [says(c, y) for (c, y) in ((2, 2003), (5, 2003), (5, 1998))] == [0, 1, 0]
 end

@@ -29,7 +29,7 @@ def tables(db):
     if not os.path.exists(db): return {}
     c = sqlite3.connect(db)
     return {t: table_hash(c, t) for t in sorted({r[0] for r in c.execute("select name from sqlite_master where type='table'")} - {'FVS_Cases'})}
-def mask(t): return '\n'.join(re.sub(r'\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (ON \()?[0-9a-f]{8}| \d{8}(?= +\d+ *$)', '#', l).rstrip() for l in t.split('\n'))
+def mask(t): return '\n'.join(re.sub(r'\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (ON \()?[0-9a-f]{8}| \d{8}(?= +\d+ *$)|(?<=ENTERING FMPOFL CYCLE =  \d IYR= \d{4} FMD=)[* \d]{4} *$', '#', l).rstrip() for l in t.split('\n'))
 def rd(f): return mask(open(f, errors='replace').read()) if os.path.exists(f) else ''
 def gz(name, b):
     with open(f'{here}/{name}.gz', 'wb') as f:
