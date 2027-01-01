@@ -2997,6 +2997,28 @@ DBH class INT(-1/2 + 1) = 0, and FMSSEE writes MAXHT, MINHT and DSPDBH outside t
 
 **Divergence from stock FVS:** none for a missing height (test_all_species: \*_snag). A card without a diameter adds no snag in FVSjl either, and nothing is overwritten. Upstream draft: fvs-101.
 
+## fire/base/fmsadd.f — the height of a snag record is that of the last dead tree read, not the mean (every variant; FIXED 2027-01-01)
+
+The dead trees of the inventory become snag records, one for each species, 2-inch diameter class and height class. The purpose line of FMSADD says "AVERAGING THE APPROPRIATE SNAGS INTO ONE RECORD", and
+the diameter (DBHS), the height at death (HTDEAD) and the density (DEND) of a record are means or sums over its trees. The height now (HTIH, HTIS; for a tree with a broken top the height of the break,
+ITRUNC) is not: lines 345-353 set it anew for each tree, so that the last tree of the loop decides for all (MAXTRE downwards: the first dead tree of the data).
+
+- **The result depends on the order of the trees.** 21 stands of the main trial, run twice by the official program, the second time with the dead trees in the reverse order: other fire tables in all 21 (down wood of a class
+  34 or 228 cubic feet per acre in OP). With the correction 17 of the 21 are equal; in the other 4 the growth of the live trees changes, because their sums are rounded in another order.
+- **A snag can be taller than it was when it died.** BC, stand 720628336290487: two lodgepole pines, 46 ft high and broken at 45 ft, 33 ft high and broken at 31 ft. The record: 39.5 ft at death, 45 ft now (the mean: 38 ft). The volume of the part above the top is a power of a negative number, and FVSbc
+  stops with SIGFPE (canada/bc/log.f, VLM). FVSjl stopped as well (InexactError in the fuel report).
+- **It is common.** 675 of the 2,986 main trial cases with the fire model have a class with two or more dead trees of which one has a broken top. In 65 of them with the carbon report, the carbon in standing dead trees of the first
+  year changes by more than 1 percent in 38 and by more than 10 percent in 16, up (23) and down (15).
+
+The best argument for the line as it is: "set actual height here", one height for a record that holds one. But the same record has one diameter and one height at death, and they are means; and no height of a single tree can stand for
+a record whose height at death is a mean. The official guide of the extension could not be read for this (the site refuses automated downloads).
+
+**Correction:** HTIH and HTIS are density-weighted means like HTDEAD, over the height of the break of a broken tree and the height at death of any other. Classes of one tree, and classes without a broken top, do not change.
+Patch: docs/patches/fmsadd_broken_top_mean_height.patch.
+
+**Divergence from stock FVS:** the fire, fuel, snag and carbon tables of such stands, and what follows from them (fire mortality, salvage). FVSjl has the corrected result (src/engine/fire/snag.jl, `fmsadd_bin!`; test_snag.jl).
+Upstream draft: fvs-163.
+
 ## base/genrpt.f — the reports of a stopped run appear in the next one (every variant; 2026-12-28, not patched)
 
 GENRPT collects the reports in `<keyword file>_genrpt.txt`, opens it with position="append" and deletes it at the end of the run. After a run that stopped, the file stays, and the next run in that folder

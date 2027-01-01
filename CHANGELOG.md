@@ -63,6 +63,16 @@ was mostly much too high: of our 228 test runs with such a cut, 112 had revenue,
 - Otherwise, prices and costs per tree, per acre and per 1,000 board feet are not affected, nor is the growth of the stand.
 - The volume of the economic summary is now the removed volume of the stand summary.
 
+### Snags from dead trees with broken tops (fire model, all variants)
+
+The fire model puts the dead trees of the inventory into classes (species, diameter, height) and makes one snag record for each class. FVS averages the diameter and the height at death over the trees of a class, but takes the current
+height, which is the height of the break for a broken tree, from one tree only. Which one depends on the order of the trees in the data. FVSjl had the same rule and now uses the mean.
+
+- Affected are stands with two or more dead trees in one class, at least one of them with a broken top (`HTTOPK`). In the test runs this was about one in four stands with the fire model.
+- In 65 such stands, the carbon in standing dead trees in the first year changed by more than 1 percent in 38 and by more than 10 percent in 16, in either direction. Fuels, down wood, snag volumes, potential fires and salvage change as well.
+- A BC run no longer stops when a snag would have been taller than the tree at its death.
+- All other stands are not affected.
+
 ### Changes that can affect results
 
 - **CI:** the fuel conditions of 43 habitat types are assigned as in FVS.

@@ -1,0 +1,43 @@
+--- a/fire/base/fmsadd.f
++++ b/fire/base/fmsadd.f
+@@ -62,7 +62,7 @@ C
+ C
+ COMMONS
+ C
+-      REAL    DENJ, MIDHT(MAXSP,19), MINDEN, TOTDEN, UNFIRE
++      REAL    DENJ, MIDHT(MAXSP,19), MINDEN, TOTDEN, UNFIRE, ACTHT
+       REAL    ABIO, MBIO, RBIO, XDCAY
+       INTEGER I, J, YEAR, X, DBH2, SP2, HT2, LOSSES
+       INTEGER DBHCUT, HTCUT, SPCUT
+@@ -334,23 +334,19 @@ C       at death to NORMAL (FVS dubbed) height.
+         IF(ITYP.EQ.3)THEN
+           HTDEAD(X) = (HTDEAD(X) * DEND(X) +
+      &              MAX(HT(I),NORMHT(I)*.01) * SNGNEW(I)) / TOTDEN
++C
++C         If snag is truncated on input to FVS, its actual height is the
++C         height of the break.
++C
++          ACTHT = MAX(HT(I),NORMHT(I)*.01)
++          IF(ITRUNC(I).GT.0) ACTHT = ITRUNC(I)*.01
++          HTIH(X) = (HTIH(X) * DEND(X) + ACTHT * SNGNEW(I)) / TOTDEN
++          HTIS(X) = HTIH(X)
+         ELSE
+           HTDEAD(X) = (HTDEAD(X) * DEND(X) + HT(I) * SNGNEW(I)) / TOTDEN
+         ENDIF
+         DBHS(X)   = (DBHS(X) * DEND(X) + DBH(I) * SNGNEW(I)) / TOTDEN
+         DEND(X)   = TOTDEN
+-C
+-C      If snag is truncated on input to FVS, set actual height here
+-C
+-        IF (ITYP.EQ.3) THEN
+-          IF(ITRUNC(I).GT.0)THEN
+-            HTIH(X) = ITRUNC(I)*.01
+-            HTIS(X) = ITRUNC(I)*.01
+-          ELSE
+-            HTIH(X) = HTDEAD(X)
+-            HTIS(X) = HTDEAD(X)
+-          ENDIF
+-        ENDIF
+ 
+ C       Zero out the temporary snag array (This probably isn't really
+ c       necessary to do here once we get the get and put running, but
