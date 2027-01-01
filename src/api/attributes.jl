@@ -157,7 +157,7 @@ _api_dg(v::ApiView, i::Int)::Float32 = (t = v.s.trees; v.s.control.cycle == 0 &&
                                         something(_cycle1_do220_dg(v.s, i), t.diam_growth[i]) : t.diam_growth[i])
 # WK2(I): the dead of the last cycle. Before the first cycle's growth it is what the calibration has left there.
 _api_wk2(v::ApiView, i::Int)::Float32 = (s = v.s; w = s.calib.dub_wk2;
-                                         s.control.cycle == 0 && 1 <= v.stop <= 4 && length(w) == s.trees.n ? w[i] : s.trees.mort_pa[i])
+                                         s.control.cycle == 0 && 1 <= v.stop <= 4 && length(w) == s.trees.n && w[i] != DG_DONE ? w[i] : s.trees.mort_pa[i])
 # ICR(I) after the fire model and before CROWN: negative where FMKILL has set it (fire/base/fmkill.f:92-94), which CROWN then keeps (crown.f,
 # "ICR(I) WAS CALCULATED ELSEWHERE"). The engine holds that crown in `crown_bypass`; a positive value of the caller takes the mark away.
 _api_burned(v::ApiView, i::Int) = (f = v.s.fire; (v.stop == 5 || v.stop == 6) && f !== nothing && i <= length(f.crown_bypass) && f.crown_bypass[i] != 0)
@@ -289,6 +289,7 @@ function fvsAddTrees(x, dbh::AbstractVector, species::AbstractVector, ht::Abstra
         s.density.ptbal_stale_n == n - 1 && (s.density.ptbal_stale[n] = 0f0; s.density.ptbal_stale_n = n; push!(s.density.pct_stale, 0f0))
         t.cut_code[n] = 0; t.plot_size[n] = 0f0; t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0      # (apisubs.f:849-866 sets none of them)
         t.crown_width[n] = cwcalc_crwdth(s, Int(t.species[n]), t.dbh[n], t.height[n], t.crown_pct[n])
+        dbg_any(s) && dbg_at_stop(() -> dbg_cwcalc!(s, t.species[n], t.dbh[n]), s)
         v.grow === nothing || push!(prob, t.tpa[n])
         c = s.calib                                                       # OC at stop point 5: these are the values before UPDATE (`_api_before_update`)
         if v.stop == 5 && s.variant isa OregonCoast && oc_inline(s) && length(c.oc_dbh0) == length(c.oc_direct) == n - 1
@@ -298,6 +299,7 @@ function fvsAddTrees(x, dbh::AbstractVector, species::AbstractVector, ht::Abstra
     end
     v.stop == 6 && (s.plot.basal_area = ba)
     v.grow === nothing || (v.grow.old_tpa = prob)
+    (icyc == 1 && 1 <= v.stop <= 4 && (n0 == 0 || !isempty(s.calib.dub_wk2))) && dg_done!(s)      # they have grown nothing so far
     rd_estb_sync!(s)                                                      # RDESTB: the root disease model knows them, as it knows those of ESTAB
     mr_ifst!(s)                                                           # IFST = 1
     spesrt_reorder!(t)                                                    # SPESRT; RDPSRT(...,.TRUE.)
@@ -513,16 +515,17 @@ function api_keep_dense!(v::ApiView)
     (x = v.s.control.ev_x; v.stop == 6 && x.api_trees === nothing) && (x.api_trees = deepcopy(v.s.trees))     # for the establishment (swap_dense_trees!)
     1 <= v.stop <= 4 || return
     s = v.s; ex = s.control.ev_x; d = s.density; t = s.trees; n = Int(t.n)
-    if s.control.cycle == 0 && !isempty(s.calib.dub_wk2)
+    if s.control.cycle == 0 && any(!=(DG_DONE), s.calib.dub_wk2)
         g = Float32[_api_dg(v, i) for i in 1:n]; w = Float32[_api_wk2(v, i) for i in 1:n]
         copyto!(t.diam_growth, 1, g, 1, n); copyto!(t.mort_pa, 1, w, 1, n); copyto!(t.dg_prev, 1, g, 1, n)
-        empty!(s.calib.dub_wk2); empty!(s.calib.dub_wk3)
+        dg_done!(s)
     end
     ex.api_dense === nothing || return
     q = _ev_dense(s; cycle0 = s.control.cycle == 0)
     ind = Vector{Int32}(undef, n)                                              # IND: setting DBH does not sort it again
     s.control.cycle == 0 && !d.ind_resorted ? bm_cratet_ind!(s, ind) : _rdpsrt!(view(t.dbh, 1:n), ind)
-    ex.api_dense = (q..., dr016 = _ev_dr016(s, q.tprob), ind = ind, sdiac = v.stop >= 3 ? (ex.api::ApiCommon).sdi[2] : NaN32)
+    ex.api_dense = (q..., dr016 = _ev_dr016(s, q.tprob), ind = ind, sdiac = v.stop >= 3 ? (ex.api::ApiCommon).sdi[2] : NaN32,
+                    ontcur = _ontcur_tpa(s), ocvcur = _ocvcur(s))                # CUTS takes the stocking from them (cuts.f:460)
     if d.ptbal_stale_n < 0
         copyto!(d.ptbal_stale, 1, d.point_bal, 1, n); d.ptbal_stale_n = n
         d.pct_stale = t.crown_ratio[1:n]

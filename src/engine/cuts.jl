@@ -875,6 +875,11 @@ end
 function _cut_point_density!(s::StandState, acts)
     (_cut_point_wts(s.control) || acts === nothing || any(a -> a.icflag == Int32(202), acts)) || return
     k = s.control.cuts; d = s.density
+    if s.control.ev_x.api_dense !== nothing && !isempty(d.dense_stale)       # a caller has changed the trees since (api_keep_dense!)
+        x = d.dense_stale; np = length(d.point_ba)
+        k.ptbaa = x[6:5+np]; k.pccf = x[6+np:5+2np]; k.ptpa = x[6+2np:5+3np]
+        return
+    end
     b0 = copy(d.point_ba); l0 = copy(d.point_bal); c0 = copy(d.point_ccf); p0 = copy(d.point_tpa)
     cratet = s.control.cycle == Int32(0) && !d.ind_resorted
     point_basal_area!(s; cratet_ind = cratet); point_density!(s)
@@ -1608,6 +1613,7 @@ end
 # ONTCUR(7) (cuts.f:460 TREES): the stand TPA as PCTILE (pctile.f) sums it, over IND from the smallest tree up. MEASURED FVSsn 12369930010661 THINAUTO
 # 20 1 in cycle 1, 14 records of 0.1 in: 7448.98926 in CRATET's order, 7448.98877 in that of a fresh sort ⇒ the last tree cut 28.29254 or 28.29205.
 function _ontcur_tpa(s::StandState)::Float32
+    x = s.control.ev_x.api_dense; x === nothing || return x.ontcur::Float32      # a caller has changed the trees since
     t = s.trees; n = t.n
     n == 0 && return 0f0
     ind = _ontcur_ind(s)
@@ -1618,6 +1624,7 @@ end
 
 # OCVCUR(7): the total cubic volume, summed likewise (gradd.f:316, fvs.f:244). RDMN1's compression leaves that of the inventory (rdmn1.f:202 sums ONTCUR only).
 function _ocvcur(s::StandState)::Float32
+    x = s.control.ev_x.api_dense; x === nothing || return x.ocvcur::Float32
     s.control.ev_x.rd_dense === nothing || return s.control.ev_x.dist[7, 4]
     t = s.trees; ind = _ontcur_ind(s); a = 0f0
     @inbounds for k in t.n:-1:1; i = Int(ind[k]); a += t.tpa[i] * t.cuft_vol[i]; end

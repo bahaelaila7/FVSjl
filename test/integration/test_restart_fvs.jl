@@ -61,12 +61,12 @@ end
     @test r[1] == r[2] && !isempty(r[1][2])
 end
 
-# FVS keeps the stumps of a cycle in memory only (ISHAG and the like are not in putstd.f): FVSjl says so when there are some. The stand is thinned in 1984.
+# FVS keeps the stumps of a cycle in memory only (ISHAG and the like are not in putstd.f): FVSjl says so when there are some. The stand (oaks, elm) is thinned in 2003.
 @testset "stumps of the cycle of the stop" begin
     function says(code, year)
-        e = _rf_case("sn", "156207237010854", "thinbba"); o = joinpath(e, "stdout.txt")
+        e = _rf_case("sn", "210838699010854", "thinbba"); o = joinpath(e, "stdout.txt")
         open(io -> cd(() -> redirect_stdio(() -> fvs_main(["--keywordfile=s.key", "--stopformat=fvs", "--stoppoint=$code,$year,st.fvs"]; variant = variant_from_code("SN")); stdout = io, stderr = devnull), e), o, "w")
         return count("no place for cut stumps", read(o, String))
     end
-    @test [says(c, y) for (c, y) in ((2, 1984), (5, 1984), (5, 1979))] == [0, 1, 0]
+    @test [says(c, y) for (c, y) in ((2, 2003), (5, 2003), (5, 1998))] == [0, 1, 0]
 end
