@@ -179,3 +179,4 @@ rd_spore_every_cycle
 fire_crown_ratio_sign
 nvel_r8vol2_height_argument
 misin_dmbca_schedule
+initre_crnmult_blank

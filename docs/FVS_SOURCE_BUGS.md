@@ -4225,3 +4225,15 @@ Each keeps FVS from stopping. The two for calls with too few arguments also give
 | [livecrash_bc_dbstreesin_cftopk.patch](patches/livecrash_bc_dbstreesin_cftopk.patch) | the same kind of fault in BC: the calls of DBSTREESIN and CFTOPK |
 | [livecrash_cr_woodland_bio_log0.patch](patches/livecrash_cr_woodland_bio_log0.patch) | volume/NVEL/fia_rm.f: the logarithm of a stem biomass of 0 for woodland species (CR) |
 | [livecrash_varmrt_div0.patch](patches/livecrash_varmrt_div0.patch) | the first guard of the VARMRT search (division by a TEMSUM of 0, when no tree is left to kill; CS, LS, NE, SN); replaced by the guards of the VARMRT sections above |
+
+## vbase/initre.f, option 96 (also metric/vbase and canada/bc) — a CRNMULT card with an empty multiplier means 0 (2027-01-01, repaired in 0.4.4)
+
+CRNMULT multiplies the change of the crown ratio, or the crown ratio of trees that came without one. On the other multiplier cards an empty field 3 means 1, no change: `IF (.NOT.LNOTBK(3)) ARRAY(3)=1.0` for BAIMULT, HTGMULT, REGHMULT
+and REGDMULT (vbase/initre.f:2363), MORTMULT (:2408) and FIXCW (:608). Option 96 has no such line, so the card is filed with 0. crown.f takes every value from 0 on (`IF(PRM(2) .GE. 0.0)CRNMLT(ISPCC)=PRM(2)`), although it starts with 1.0.
+
+Measured in KT (stand with trees that have no crown ratio, CRNMULT with the year and the species only): the crown ratio of these trees is 0, the crown length 0, and FVS stops at the logarithm of 0 in the crown width (vie/cwcalc.f:1767).
+With 1.0 the same run ends normally. Against it speaks that a 0 on the card is allowed and means that crowns do not change; that stays so, only the empty field is meant here.
+
+Correction: the same line ahead of `CALL OPNEW (KODE,IDT,81,5,ARRAY(2))`. A PARMS list without the multiplier is completed with the same value (opnewc_short_parms_lists.patch).
+
+**Divergence from stock FVS:** CRNMULT cards without a multiplier. Correction for FVS: [initre_crnmult_blank.patch](patches/initre_crnmult_blank.patch).

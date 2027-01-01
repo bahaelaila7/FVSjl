@@ -1186,6 +1186,7 @@ function _ev_cur_dists!(s::StandState)
     ind = _mr_ind(s)                                                           # IND: in the first cycle still CRATET's
     tp = view(t.tpa, 1:n)
     _ev_setdist!(ex, 3, _ev_pctile_dist(n, ind, tp, t.dbh))
+    ex.rd_dense === nothing || return                                          # RDMN1 has compressed the inventory: only ONTCUR is summed again (rdmn1.f:202), the volumes stay those of before (fvs.f:244-250)
     _ev_setdist!(ex, 4, _ev_pctile_dist(n, ind, Float32[t.cuft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
     _ev_setdist!(ex, 6, _ev_pctile_dist(n, ind, Float32[t.bdft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
     _ev_setdist!(ex, 5, _ev_pctile_dist(n, ind, Float32[t.merch_cuft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))

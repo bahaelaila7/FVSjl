@@ -68,6 +68,7 @@ mutable struct ClimateState <: AbstractClimateState
     # The FVS_Climate rows for the current cycle, snapshotted where FVS writes them: CLAUESTB (gradd.f:223) — after
     # growth, mortality and the ABIRTH aging, BEFORE this cycle's ESNUTR/ESTAB. `nothing` until taken.
     pending_report::Union{Nothing,Vector{NamedTuple}}
+    dense6::Union{Nothing,Tuple{Float32,Float32}}      # TPROB and RMSQD before a caller changed the trees at stop point 6, for CLAUESTB
 end
 
 """
@@ -471,7 +472,7 @@ function ClimateState(v::AbstractVariant, invyr::Integer)
     return ClimateState(false, ClimateData(String[], Int[], zeros(Float32, 0, 0)), resolve_climate_indices(String[]),
                         climate_plant_symbols(v), ones(Float32, ns), ones(Float32, ns), ones(Float32, ns), Int(invyr),
                         FFEAct[], 1f0, 40f0, 500f0, Int32(4), false,
-                        Float32[], zeros(Float32, ns), zeros(Float32, ns), ones(Float32, ns), nothing)
+                        Float32[], zeros(Float32, ns), zeros(Float32, ns), ones(Float32, ns), nothing, nothing)
 end
 
 """
@@ -582,6 +583,16 @@ function sdical_xmax(s::StandState)::Float32
 end
 
 """
+TPROB, TMAXTRS (the most trees at this mean diameter) and PTREES (the part of AESNTREES to establish) of CLAUESTB (clauestb.f:53-66). TPROB and RMSQD are those of
+the DENSE ahead of stop point 6 (gradd.f:192), also when a caller has changed the trees there.
+"""
+function clim_stocking(s::StandState, xmax::Float32)
+    tprob, rmsqd = something(s.climate.dense6, (stand_tprob(s), stand_qmd(s)))
+    tmaxtrs = (xmax / 0.02483133f0) * fpow(max(5f0, rmsqd), -1.605f0)
+    return tprob, tmaxtrs, tmaxtrs > 1f0 ? clamp(2f0 - 4f0 * (tprob / tmaxtrs), 0f0, 1f0) : 1f0
+end
+
+"""
     clim_autoestb!(s, icyc, fint)
 
 Climate auto-establishment (clauestb.f): once an AUTOESTB card is in force (LAESTB), schedule
@@ -599,10 +610,7 @@ function clim_autoestb!(s::StandState, icyc::Integer, fint::Real)
     aestock = c.aestock; aesntrees = c.aesntrees; nespecies = Int(c.nespecies)
     t = s.trees; cd = c.data; ns = length(c.plant_symbols)
     xmax = clim_sdical_xmax(s, stand_sdimax(s), fint; icyc = icyc)     # SDICAL XMAX (+CLMAXDEN from ICYC 2)
-    rmsqd = max(5f0, stand_qmd(s))
-    tmaxtrs = (xmax / 0.02483133f0) * fpow(rmsqd, -1.605f0)            # clauestb.f:55 XX**(-1.605) (powf)
-    tprob = stand_tprob(s)
-    ptrees = tmaxtrs > 1f0 ? clamp(2f0 - 4f0 * (tprob / tmaxtrs), 0f0, 1f0) : 1f0
+    tprob, tmaxtrs, ptrees = clim_stocking(s, xmax)
     (ptrees * aesntrees > 0f0) || return s
     ty = Float32(current_cycle_year(s)) + Float32(fint) / 2f0
     pot = zeros(Float32, ns)
@@ -706,10 +714,7 @@ function _climate_potestab(s::StandState, c, cd, ty::Real, fint::Real, icyc::Int
     aesntrees = c.aesntrees; nespecies = Int(c.nespecies)
     t = s.trees
     xmax = clim_sdical_xmax(s, stand_sdimax(s), fint; icyc = icyc, cyear = Float32(ty) - Float32(fint) / 2f0)   # clauestb.f:37 SDICAL
-    rmsqd = max(5f0, stand_qmd(s))
-    tmaxtrs = (xmax / 0.02483133f0) * fpow(rmsqd, -1.605f0)
-    tprob = stand_tprob(s)
-    ptrees = tmaxtrs > 1f0 ? clamp(2f0 - 4f0 * (tprob / tmaxtrs), 0f0, 1f0) : 1f0
+    _, _, ptrees = clim_stocking(s, xmax)
     (ptrees * aesntrees > 0f0) || return pot
     sc = zeros(Float32, ns)                                        # 0 = no viability column (clauestb.f:66 INDXSPECIES=0)
     @inbounds for sp in 1:ns

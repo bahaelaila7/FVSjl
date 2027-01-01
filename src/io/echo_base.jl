@@ -474,7 +474,7 @@ _ech!("SITECODE") do c                                                   # opt 9
     (c.p[2] && a[2] <= 7f0 && c.s.variant isa Union{CentralCalifornia,Klamath,SouthCentralOregon,WestSierra,OregonCoast}) && c(9620)
 end
 _ech!("CRNMULT") do c                                                    # opt 96
-    a = c.a; _new!(c, 81, a[2:6]); a5 = a[5] <= 0f0 ? 99f0 : a[5]
+    a = c.a; c.p[3] || (a[3] = 1f0); _new!(c, 81, a[2:6]); a5 = a[5] <= 0f0 ? 99f0 : a[5]
     c(9854, c.kw, c.idt, _kl(c, 2), _is(c, 2), a[3], _xcm(c, a[4]), _xcm(c, a5), a[6])
 end
 _ech!("MANAGED") do c                                                    # opt 102

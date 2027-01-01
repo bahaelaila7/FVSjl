@@ -641,6 +641,5 @@ function ffe_pile_kill!(s::StandState, cyclen::Float32; fmcba::Bool = true)::Boo
     _tr_fmsadd_head(s, yr, 1)
     isempty(pend) || fmsadd_bin!(s, pend, yr; ityp = 1, bolefn = _r6_snag_bolefn(s), idx = idx, firkil = fs.firkil)   # FMSADD(IYR,1) (fmtret.f:166)
     fmkill_stumps!(s, round(Int32, cyclen))                                       # PBURNYR = IYR (fmtret.f:137) ⇒ ISHAG = the cycle length
-    compute_density!(s)
     return true
 end

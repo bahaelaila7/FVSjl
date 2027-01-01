@@ -2425,7 +2425,8 @@ function grow_establish!(s::StandState, gc::GrowCycle)
     (dbg_any(s) && !dbg(s, "CLAUESTB") && s.climate !== nothing && s.climate.active) && (k0 = dbg_sec!(s, :clauestb); dbg_sdical!(s, 0); dbg_sec!(s, k0))      # clauestb.f:53
     (s.climate !== nothing && s.climate.active) &&
         (tr_sec(() -> _tr_clauestb(s, Int(s.control.cycle) + 1, fint), s, :clauestb);
-         s.climate.pending_report = tr_quiet(() -> climate_report(s; report_year = Int(current_cycle_year(s)), fint = fint), s))
+         s.climate.pending_report = tr_quiet(() -> climate_report(s; report_year = Int(current_cycle_year(s)), fint = fint), s);
+         mr_climate!(s, Int(current_cycle_year(s)), s.climate.pending_report))      # here, ahead of ECCALC: the reports are printed in the order of their first rows (gradd.f:223, :239)
     # clauestb.f:53 CALL SDICAL(0,XMAX) runs for EVERY Climate-FVS cycle (only LCLIMATE gates it), so the common BAMAX
     # the cycle-end CROWN reads (ci/crown.f:219, tt/crown.f:179-181 RELSDI=BA/BAMAX) is re-set here from the post-growth,
     # post-mortality species BA mix (sdical.f:204, before CLMAXDEN) — not MORTS's pre-growth one. FIA CI 3371393010690
@@ -2437,6 +2438,7 @@ function grow_establish!(s::StandState, gc::GrowCycle)
     end
     dbg_sec!(s, :clauestb)
     (s.climate !== nothing && s.climate.active) && tr_quiet(() -> clim_autoestb!(s, Int(s.control.cycle) + 1, fint), s)
+    s.climate === nothing || (s.climate.dense6 = nothing)
     dbg_sec!(s, :esnutr)
     # BM/EC REGENT(LESTB) reads RELDEN/AVH of that same DENSE: before ESUCKR's sprouts and the new regeneration (measured:
     # FVSec_up, stand 248652369489998, THINBTA and TALLYONE in cycle 2: CCF 6.0315, with the cycle's sprouts it was 7.1633).

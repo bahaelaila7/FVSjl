@@ -1,0 +1,30 @@
+--- a/vbase/initre.f
++++ b/vbase/initre.f
+@@ -3238,6 +3238,7 @@
+          CALL SPDECD (2,IS,NSP(1,1),JOSTND,IRECNT,KEYWRD,
+      &             ARRAY,KARD)
+          IF(IS.EQ.-999) GO TO 10
++         IF(.NOT.LNOTBK(3)) ARRAY(3)=1.0
+          CALL OPNEW (KODE,IDT,81,5,ARRAY(2))
+          IF (KODE.GT.0) GOTO 10
+          IF (ARRAY(5) .LE. 0.0) ARRAY(5)=99.0
+--- a/metric/vbase/initre.f
++++ b/metric/vbase/initre.f
+@@ -3286,6 +3286,7 @@
+       CALL SPDECD (2,IS,NSP(1,1),JOSTND,IRECNT,KEYWRD,
+      &             ARRAY,KARD)
+       IF(IS.EQ.-999) GO TO 10
++      IF(.NOT.LNOTBK(3)) ARRAY(3)=1.0
+       CALL OPNEW (KODE,IDT,81,5,ARRAY(2))
+       IF (KODE.GT.0) GOTO 10
+       IF (ARRAY(5) .LE. 0.0) ARRAY(5)=99.0
+--- a/canada/bc/initre.f
++++ b/canada/bc/initre.f
+@@ -3261,6 +3261,7 @@
+       CALL SPDECD (2,IS,NSP(1,1),JOSTND,IRECNT,KEYWRD,
+      &             ARRAY,KARD)
+       IF(IS.EQ.-999) GO TO 10
++      IF(.NOT.LNOTBK(3)) ARRAY(3)=1.0
+       CALL OPNEW (KODE,IDT,81,5,ARRAY(2))
+       IF (KODE.GT.0) GOTO 10
+       IF (ARRAY(5) .LE. 0.0) ARRAY(5)=99.0

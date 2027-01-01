@@ -1838,7 +1838,7 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol; kr = nothing)
         # initre.f option 96 (:3220-3243): IDT=1 unless field 1 (IFIX); species by SPDECD(2) (undecodable ⇒ card dropped);
         # OPNEW(IDT,81,5,ARRAY(2..6)) stores the RAW fields — the `IF(ARRAY(5).LE.0.) ARRAY(5)=99.` default runs AFTER
         # OPNEW and only feeds the echo, so a blank upper DBH reaches crown.f as 0 and leaves DHI as it was (PRM(4)>0
-        # rule). A blank multiplier is 0 (crown.f applies PRM(2) when ≥ 0). Field 6 = the DUB FLAG (ICFLG when > 0).
+        # rule). A blank multiplier is 1, as on BAIMULT and MORTMULT (docs/patches/initre_crnmult_blank.patch). Field 6 = the DUB FLAG (ICFLG when > 0).
         # (BC/ON: fields 4-5 arrive already cm→in — canada/bc/initre.f:3242-3243, metric/vbase/initre.f:3267-3268 via
         # METRIC_CARDS in the dispatch loop.)
         isp = _spdecd_field(s, rec, spfield)
@@ -5659,7 +5659,10 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         end
         rec.status == KW_STOP && return finish(:stop)
         kw = strip(rec.name)
-        isempty(kw) && continue                      # blank-line record
+        if isempty(kw)                               # a card without a name: an unused entry of FVS's table (option 114). metric/vbase/initre.f:3909 (ON) still asks for the retired BGC model there, the others read on
+            s.variant isa Ontario && (kw!(s, 11410, ""); errgro!(s, 11))
+            continue
+        end
         nkw += 1
         kw in FVS_BASE_KEYWORDS && (s.control.dbs_inited = s.control.ev_x.kw_found = true)   # FNDKEY found ⇒ LFIRST: GRINIT … DBSINIT (initre.f:172-196)
         (kw in FVS_BASE_KEYWORDS && !s.control.dm_block_open) && echo_open!(s, rec, kw)
