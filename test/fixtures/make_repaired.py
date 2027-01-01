@@ -104,8 +104,8 @@ def tiered_ti10():
         for c in sorted(glob.glob(s + '.*.csv')): v == 'oc' and put(c, text(f"{d}/{c.split('.')[-2]}.csv"))
 
 def rd_tables():
-    """rd_kw and rd_regen_wk1: the root disease summary and the tree lists with all columns, as their tests read them."""
-    for k in sorted(glob.glob(HERE + '/rd_kw/*.key') + glob.glob(HERE + '/rd_regen_wk1/*.key')):
+    """rd_kw, rd_regen_wk1, rd_stand_entry and rd_shrink: the root disease summary and the tree lists with all columns, as their tests read them."""
+    for k in sorted(glob.glob(HERE + '/rd_kw/*.key') + glob.glob(HERE + '/rd_regen_wk1/*.key') + glob.glob(HERE + '/rd_stand_entry/*.key') + glob.glob(HERE + '/rd_shrink/*.key')):
         s = k[:-4]; n = os.path.basename(s); d = run('tt', text(k), [s + '.tre'], n); db = glob.glob(d + '/*.db')[0]; put(s + '.live.sum', '\n'.join(rows(text(f'{d}/{n}.sum'))) + '\n', key=rows)
         for t, e, order in (('FVS_RD_Sum', '.rd_sum.tsv', 'rowid'), ('FVS_TreeList', '.tl_full.tsv', 'Year,TreeIndex')):
             if not os.path.exists(s + e): continue
