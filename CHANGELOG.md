@@ -168,6 +168,8 @@ height, which is the height of the break for a broken tree, from one tree only. 
 - **Fire and fuels (BC, SO):** woody material left on the ground by yarding, and the fire report after a stand-ending error.
 - **Fire and carbon (BC):** the fate of harvested wood in `FVS_Hrv_Carbon` for stands with forest code 621 from a database.
 - **Fire:** the burn conditions report lists only fuel models with a weight, as in FVS.
+- **Cover:** the cover report no longer has `NaN` when all trees of a stand die in one cycle from another cause than a cut or a fire, for example climate or `FIXMORT`.
+- **Douglas-fir beetle:** a run no longer hangs when an outbreak is scheduled in a year in which the stand has no trees of 9 inches and more. The report then says that 0 trees are killed.
 - **Crown cover (0.4.2 and 0.4.3):** a `CCADJ` in a run with 40 cycles no longer stops the program after the last cycle.
 - **Fire (LS, ON; 0.4.2 and 0.4.3):** the live fuels of a stand that has lost all its trees, with a forest type given by `MODTYPE`, are those of the smallest size class, as in FVS.
 - **Stop and restart (0.4.2 and 0.4.3):** a run that is stopped before the year of an `ADDTREES` card runs its command after the restart. The command of `ADDTREES` goes to the shell, as in FVS, so that it can contain quotes

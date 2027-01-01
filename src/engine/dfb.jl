@@ -336,13 +336,14 @@ CUROUTBK in-progress-outbreak branch (`LINPRG .AND. ICYC == 1`, dfbmod.f:74):
 `NUMYRS` is INTEGER promoted to REAL; Float32 with left-to-right associativity as the Fortran.
 """
 function dfb_mod(d::DfbState, badf9::Float32, ba9::Float32, numyrs::Int, icyc::Int)::Float32
+    share = ba9 > 0f0 ? badf9 / ba9 : 0f0             # no trees of 9 inches and more: nothing to kill (FVS divides 0 by 0)
     if d.linprg && icyc == 1
         iyout = Int(d.iyout)
         iyout > 4 && return 0.0f0                     # outbreak too long: assumed over
         p = @inbounds DFB_PERDD[iyout]                # IYOUT ∈ 1..4
         if d.prekll <= 0.0f0
             @inbounds while true
-                dfkill = dfb_bachlo(d.expctd, d.exstdv, d) * (badf9 / ba9) * 4.0f0 * (1.0f0 - p)
+                dfkill = dfb_bachlo(d.expctd, d.exstdv, d) * share * 4.0f0 * (1.0f0 - p)
                 dfkill >= 0.0f0 && return dfkill
             end
         else
@@ -350,7 +351,7 @@ function dfb_mod(d::DfbState, badf9::Float32, ba9::Float32, numyrs::Int, icyc::I
         end
     end
     @inbounds while true
-        dfkill = dfb_bachlo(d.expctd, d.exstdv, d) * (badf9 / ba9) * Float32(numyrs) + d.okill
+        dfkill = dfb_bachlo(d.expctd, d.exstdv, d) * share * Float32(numyrs) + d.okill
         dfkill >= 0.0f0 && return dfkill
     end
 end

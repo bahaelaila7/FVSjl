@@ -6,7 +6,7 @@ v=$1; here=$(cd "$(dirname "$0")" && pwd); H=${INSREP:-/workspace/.fvsup/tmp/ins
 rm -rf $W; mkdir -p $W/inc $W/obj $H/bin
 if [ ! -d $SRC ]; then
   mkdir -p $SRC/lpmpb $SRC/dftm $SRC/wsbwe $SRC/dfb; for d in lpmpb dftm wsbwe dfb; do cp $T/fvs/$d/*.* $SRC/$d/; done; mkdir $SRC/base; cp $T/fvs/base/fvs.f $SRC/base/
-  for p in $here/../../../docs/patches/insects_{dftm,mpb_popdyn,wsbwe,dfb_cr,hosts}.patch; do ( cd $SRC && patch -s --binary -p1 < $p ) || exit 1; done
+  for p in $here/../../../docs/patches/insects_{dftm,mpb_popdyn,wsbwe,dfb_cr,hosts,dfb_no_large_trees}.patch; do ( cd $SRC && patch -s --binary -p1 < $p ) || exit 1; done
 fi
 FL="-c -fPIC -g -cpp -DCMPgcc -ffpe-trap=invalid,zero,underflow,overflow,denormal -fbacktrace -w -fno-automatic"
 git -C /workspace/ForestVegetationSimulator show bebb2771:bin/FVS${v}x_sourceList.txt 2>/dev/null | tr -d '\r' > $W/x.txt

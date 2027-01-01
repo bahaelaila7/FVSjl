@@ -5,7 +5,9 @@ Each case = an FIA stand (test/fixtures/tiered/<v>/stands.db, or the per-case DB
 9 = Int'l ¼" board) and optional STDINFO forest override (reaching every board table A-F / VOLEQ 900-906). Writes
 <case>.key.in (@DB@/@OUT@ placeholders), <case>.sum.save and tables.sha256 (SHA-256 over FVS_TreeList and FVS_InvReference
 rows, every column but CaseID — plus every other output table for the deprecated-method and FFE (OCFVOL/TWIGCF) cases; REAL big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'; '|'-joined,
-'\\n'-ended). test/integration/test_dvee.jl hashes FVSjl alike."""
+'\\n'-ended). test/integration/test_dvee.jl hashes FVSjl alike.
+Values of runs with a fire or snags come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up): fmsadd_broken_top_mean_height.
+"""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))
