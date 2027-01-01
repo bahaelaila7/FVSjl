@@ -147,3 +147,6 @@ mortality_limit
 dgdriv_site_index_rounded
 disply_removals_bc_on
 dbssumry_net_volume
+esuckr_no_sprouts
+vols_form_line_log0
+metric_fmpofl_dense_stand

@@ -1,0 +1,27 @@
+diff --git a/metric/fire/vbase/fmpofl.f b/metric/fire/vbase/fmpofl.f
+--- a/metric/fire/vbase/fmpofl.f
++++ b/metric/fire/vbase/fmpofl.f
+@@ -636,6 +636,7 @@
+       INTEGER ITOP,J,JJ
+       REAL MINCB(MXREPS),MXHT
+ 
++      LOGICAL CHKFLG
+       REAL PRB(MXI),CBH(MXI),RAN,MXNT1,MXNT2,
+      >     FLM1,FLM2,AVHT,SSUM,P,PTR1,PTR2,CRIT,AVCBHT
+ 
+@@ -686,7 +687,14 @@
+          DO II=1,MXI
+             I=INDX(II)
+             CALL RANN(RAN)
+-            IF (PRB(I).GT.1000. .OR. RAN .GT. EXP(-PRB(I)*PSIZE)) THEN
++            CHKFLG = .FALSE.
++            IF (PRB(I).GT.1000.) THEN
++               CHKFLG = .TRUE.
++            ELSE IF (RAN .GT. EXP(-PRB(I)*PSIZE)) THEN
++               CHKFLG = .TRUE.
++            ENDIF
++
++            IF (CHKFLG) THEN
+                NYES=NYES+1
+                YES(NYES)=I
+ 

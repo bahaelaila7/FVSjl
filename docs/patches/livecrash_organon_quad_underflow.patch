@@ -1,6 +1,7 @@
+diff --git a/organon/mortality.f b/organon/mortality.f
 --- a/organon/mortality.f
 +++ b/organon/mortality.f
-@@ -324,11 +324,20 @@
+@@ -324,12 +324,23 @@
  C**********************************************************************
  C
        IMPLICIT NONE
@@ -10,20 +11,24 @@
        A3=14.39533971
        A4=-(LOG(RDCC)*A2/A1)
 -      X=A1-A2*LOG(NI)-(A1*A4)*EXP(-A3*(LOG(NO)-LOG(NI)))
-+C  Guard the EXP underflow: after a heavy thinning NI << NO, T < -87.3
-+C  (EXP(T) < FLT_MIN) and the -ffpe-trap=underflow build SIGFPEs. The
-+C  term (A1*A4)*EXP(T) is then far below one ULP of X, so dropping it
-+C  gives the same X the untrapped arithmetic gives.
+-      QUAD1=EXP(X)
++C  THE BUILD TRAPS UNDERFLOW AND OVERFLOW. AFTER A HEAVY THINNING NI IS
++C  FAR BELOW NO: THE TERM WITH EXP(T) IS FAR BELOW THE LAST DIGIT OF X.
++C  AFTER PLANTING NI IS FAR ABOVE NO: X GOES TO MINUS INFINITY AND
++C  QUAD1 TO 0. THE VALUES ARE THOSE OF A BUILD WITHOUT THE TRAPS.
 +      T=-A3*(LOG(NO)-LOG(NI))
-+      IF(T .LT. -87.0) THEN
-+        X=A1-A2*LOG(NI)
-+      ELSE
-+        X=A1-A2*LOG(NI)-(A1*A4)*EXP(T)
++      X=A1-A2*LOG(NI)
++      IF(T .GT. 80.0) THEN
++        X=-81.0
++      ELSEIF(T .GT. -80.0) THEN
++        X=X-(A1*A4)*EXP(T)
 +      ENDIF
-       QUAD1=EXP(X)
++      QUAD1=0.0
++      IF(X .GT. -80.0) QUAD1=EXP(X)
        RETURN
        END
-@@ -337,7 +346,7 @@
+ C**********************************************************************
+@@ -337,7 +348,7 @@
  C**********************************************************************
  C
        IMPLICIT NONE
@@ -32,21 +37,25 @@
        REAL*4 RDANUW
  C----------
  C  DUMMY ARGUMENT NOT USED WARNING SUPPRESSION SECTION
-@@ -347,7 +356,16 @@
+@@ -347,8 +358,19 @@
        A2=0.64
        A3=3.88
        A4=0.07
 -      X=A1-A2*LOG(NI)-(A1*A4)*EXP(-A3*(LOG(NO)-LOG(NI)))
-+C  Guard the EXP underflow: after a heavy thinning NI << NO, T < -87.3
-+C  (EXP(T) < FLT_MIN) and the -ffpe-trap=underflow build SIGFPEs. The
-+C  term (A1*A4)*EXP(T) is then far below one ULP of X, so dropping it
-+C  gives the same X the untrapped arithmetic gives.
+-      QUAD2=EXP(X)
++C  THE BUILD TRAPS UNDERFLOW AND OVERFLOW. AFTER A HEAVY THINNING NI IS
++C  FAR BELOW NO: THE TERM WITH EXP(T) IS FAR BELOW THE LAST DIGIT OF X.
++C  AFTER PLANTING NI IS FAR ABOVE NO: X GOES TO MINUS INFINITY AND
++C  QUAD2 TO 0. THE VALUES ARE THOSE OF A BUILD WITHOUT THE TRAPS.
 +      T=-A3*(LOG(NO)-LOG(NI))
-+      IF(T .LT. -87.0) THEN
-+        X=A1-A2*LOG(NI)
-+      ELSE
-+        X=A1-A2*LOG(NI)-(A1*A4)*EXP(T)
++      X=A1-A2*LOG(NI)
++      IF(T .GT. 80.0) THEN
++        X=-81.0
++      ELSEIF(T .GT. -80.0) THEN
++        X=X-(A1*A4)*EXP(T)
 +      ENDIF
-       QUAD2=EXP(X)
++      QUAD2=0.0
++      IF(X .GT. -80.0) QUAD2=EXP(X)
        RETURN
        END
+ C**********************************************************************

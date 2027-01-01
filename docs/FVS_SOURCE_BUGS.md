@@ -2858,6 +2858,8 @@ Found while FVS's file was being translated (see [RESTART_FILES.md](guide/RESTAR
   183 square feet of basal area in 2015, 5529 instead of 5563 cubic feet in 2025.
 - **Root disease in BC (seen, cause not found).** The file holds the right values, but the restarted run shrinks the disease centre (radius 328.06 to 318.06 feet; without a stop it stays), and then
   stops with SIGFPE at rd/rdarea.f:133 or, in another stand, had not ended after 60 seconds.
+- **Stumps of the cut in the cycle of the stop (seen).** PUTSTD stores the number of stumps (ITRNRM, pg/putstd.f:207) and not the stumps: ISHOOT, DSTUMP, PRBREM and JSHAGE are in neither pg/putstd.f nor pg/getstd.f. After a stop at point 5 or 6 the trees cut
+  in that cycle have no sprouts. Seen in IE, stand 684771295126144, cottonwoods cut in 2028: 18 sprouts per acre in 2033 without a stop, none after the restart. FVSjl does the same when it reads such a file.
 - **More restarts that stop (seen).** ESUCKR divides by ASTPAR, the aspen stems cut, which ESTUMP adds up and PUTSTD does not store: AK, EM, ON, IE and BC after a cut of aspen
   (vestb/essprt.f:268, ENTRY ASSPTN; the esuckr.f of CA, CI, CR, TT, UT and WC divide in the same way). And at stop point 6 with no living
   trees left, WC in vwc/morts.f:463, which divides by TA = 0.
@@ -4177,13 +4179,48 @@ Correction for FVS: [dgdriv_site_index_rounded.patch](patches/dgdriv_site_index_
 
 **Divergence from stock FVS:** FVSjl has the corrected reports.
 
+## estb/esuckr.f:374, metric/strp/esuckr.f:361 — the sprout report divides 0 by 0 when no stump sprouts (AK, BC, CI, EM, IE, KT, ON; 2027-01-01, repaired in 0.4.5)
+
+The last row of the sprout report has the mean height of all sprouts, a sum divided by `TPATOT`, the sprouts per acre. When stumps were counted but give no sprout, both are 0 and FVS stops with SIGFPE. Variants that link the two
+files are AK, BC, CI, EM, IE, KT and ON; the others link strp/esuckr.f.
+
+- Independent evidence: strp/esuckr.f:369-373, the same routine for the other variants, writes a mean height of 0 when `TPATOT` is 0; rows of single species are left out without trees in all three files.
+- Best argument for the present code: none found. The row is written in any case, and its other value is then 0.
+- Run: test/fixtures/sweep_trial, `F-IE-SPROUT-none`: cottonwoods cut in 2028, stopped at point 5 and restarted. The restart file has the number of stumps and not the stumps, so nothing sprouts (see the section on restarts). FVS stops; with the patch the row is 0 trees, 0 feet.
+
+Correction for FVS: [esuckr_no_sprouts.patch](patches/esuckr_no_sprouts.patch).
+
+**Divergence from stock FVS:** the run goes on. FVSjl up to 0.4.4 had the corrected result.
+
+## canada/on/vols.f:197-202, ie/vols.f:311-316 — the logarithm of a pulpwood volume of 0 (MCFDLN; ON, CS, LS, NE, SN; 2027-01-01, repaired in 0.4.5)
+
+`MCFDLN` gives the form correction of the cubic volume as a line in logarithms: EXP(b0 + b1*ALOG(volume)). In ON, CS, LS, NE and SN the volume is the pulpwood, merchantable minus sawlog volume, and it is 0 in a tree without pulpwood. VOLS has the test for 0
+(`IF(TEMVOL .EQ. 0.) GO TO 20`), but behind the line with the logarithm. FVS stops with SIGFPE.
+
+- Independent evidence: the test itself, which skips the whole correction for such a tree; the same lines for board feet test the volume first (canada/on/vols.f:262).
+- Best argument for the present code: in a build without the stop at a division by 0 the logarithm is minus infinity, the exponential 0, and the test then skips the correction. So the order does no harm there. The makefile of FVS sets the stop.
+- Run: test/fixtures/sweep_trial, `F-ON-MCFDLN-no_pulpwood` (`MCFDLN 0 0.10 0.98`): live FVS stops in the inventory year. The same program without the stop, and the one with the patch, run to the end.
+
+**Divergence from stock FVS:** FVSjl tests for 0 first. The volumes are those of an FVS without the stop. Correction for FVS: [vols_form_line_log0.patch](patches/vols_form_line_log0.patch).
+
+## metric/fire/vbase/fmpofl.f:689 — fire in a dense stand stops BC and ON (2027-01-01, repaired in 0.4.5)
+
+The potential fire report decides at random which trees stand on a virtual plot: `IF (PRB(I).GT.1000. .OR. RAN .GT. EXP(-PRB(I)*PSIZE))`. The first condition is meant to avoid the exponential for many trees, but Fortran may evaluate both sides of an
+`.OR.`, and does here: above about 3,500 trees per acre in one record the exponential underflows and FVS stops with SIGFPE. A record of seedlings often has that many.
+
+- Independent evidence: fire/vbase/fmpofl.f:540-545, the same routine for the US variants, has the two conditions in an `IF` and an `ELSE IF`.
+- Best argument for the present code: none found. Above 1,000 trees per acre the result is the same in both forms.
+- Run: test/fixtures/sweep_trial, `F-BC-POTFIRE-dense`, a stand with 31,426 trees per hectare and the card `POTFIRE`. In a random sample of 42 runs of BC 3 stopped here. With the patch all run to the end.
+
+Correction for FVS: [metric_fmpofl_dense_stand.patch](patches/metric_fmpofl_dense_stand.patch), the lines of the US file.
+
 ## Patches without a section of their own
 
 Each keeps FVS from stopping. The two for calls with too few arguments also give a value to arguments that had none.
 
 | Patch | What it does |
 |---|---|
-| [livecrash_organon_quad_underflow.patch](patches/livecrash_organon_quad_underflow.patch) | organon/mortality.f, QUAD1 and QUAD2: after a heavy thinning EXP gets an exponent below -87 and the build traps the underflow; the term is then far below the last digit of the sum and is left out |
+| [livecrash_organon_quad_underflow.patch](patches/livecrash_organon_quad_underflow.patch) | organon/mortality.f, QUAD1 and QUAD2, the line of the greatest density: after a heavy thinning a term with EXP gets too small for single precision, and after planting under few trees the result itself does; the build traps the underflow. The term is then far below the last digit of the sum, and the result is only compared with the mean diameter, so both become 0 (the second case since 0.4.5: `F-OC-QUAD1-planted` in test/fixtures/sweep_trial, a cut of 98 % and a planting the year after) |
 | [livecrash_on_fmdout_fmsvl2.patch](patches/livecrash_on_fmdout_fmsvl2.patch) | metric/fire/base/fmdout.f and canada/on/vols.f: calls of FMSVL2 and CFTOPK with fewer arguments than the routines have (ON) |
 | [livecrash_bc_dbstreesin_cftopk.patch](patches/livecrash_bc_dbstreesin_cftopk.patch) | the same kind of fault in BC: the calls of DBSTREESIN and CFTOPK |
 | [livecrash_cr_woodland_bio_log0.patch](patches/livecrash_cr_woodland_bio_log0.patch) | volume/NVEL/fia_rm.f: the logarithm of a stem biomass of 0 for woodland species (CR) |

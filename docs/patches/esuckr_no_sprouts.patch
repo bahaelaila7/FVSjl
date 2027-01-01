@@ -1,0 +1,34 @@
+diff --git a/estb/esuckr.f b/estb/esuckr.f
+index 7210d66..26d50a4 100644
+--- a/estb/esuckr.f
++++ b/estb/esuckr.f
+@@ -371,7 +371,11 @@ C
+      &  WTAVEHT,1,IYEAR)
+         ENDIF
+   700   CONTINUE
+-        WTAVEHT=WTAVEHT/TPATOT
++        IF (TPATOT .EQ. 0.0) THEN
++          WTAVEHT = 0.0
++        ELSE
++          WTAVEHT=WTAVEHT/TPATOT
++        ENDIF
+         CALL DBSSPRT(FINAL,TPASUM(I),HTAVE(I),TPATOT,
+      &  WTAVEHT,2,IYEAR)
+         WRITE(JOREGT,1300) TPATOT
+diff --git a/metric/strp/esuckr.f b/metric/strp/esuckr.f
+index 94694e8..fa08327 100644
+--- a/metric/strp/esuckr.f
++++ b/metric/strp/esuckr.f
+@@ -358,7 +358,11 @@ C
+      &    1,IYEAR)
+         ENDIF        
+   700   CONTINUE
+-        WTAVEHT=WTAVEHT/TPATOT
++        IF (TPATOT .EQ. 0.0) THEN
++          WTAVEHT = 0.0
++        ELSE
++          WTAVEHT=WTAVEHT/TPATOT
++        ENDIF
+         CALL DBSSPRT(FINAL,
+      &    TPASUM(1) /ACRtoHA,
+      &    HTAVE(1)  *FTtoM,
