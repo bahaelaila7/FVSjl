@@ -99,7 +99,7 @@ been traced: the faults of FVSjl are repaired, and the remaining differences are
 The 4 runs in the last line but one: three have a landscape keyword of the beetle model that no FVS program of today has linked, and one a root disease type that does not exist. The last three corrections concern root disease in long tree lists, `COVER`
 without living trees, and the Douglas-fir beetle without large trees; the 903 runs with one of these models were run once more on the final code: @@LAST3@@.
 
-More runs than before are equal only to the corrected FVS, because 0.4.4 corrects more faults of FVS, among them the height of snags with broken tops, which changes about every fourth run with the fire model.
+More runs than before are equal only to the corrected FVS, because 0.4.4 corrects more faults of FVS, among them the height of snags with broken tops. Together they changed 688 runs of the trial; 3,199 of its runs use the fire model.
 The first trial, with version 0.4.2 on 2,491 stands, had 148 runs that differed or stopped only in FVSjl.
 
 One known fault that a normal run can meet remains, in FVS and in FVSjl: the diameter of stump sprouts close to the greatest height of their height curve. It needs a decision of the FVS developers on the right equation. This fault and all other known differences are under

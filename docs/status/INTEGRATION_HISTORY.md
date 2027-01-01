@@ -40,6 +40,20 @@ and not 0 in 13 years without any merchantable cut. FVSjl had copied the fault; 
 **Final test run of the release** on the frozen commit `ce8b7841a`: 197,662 checks in 445 test files. 439 files passed. The other six had 116 failures: 115 in goldens that dated from before the corrections of the merchantable volume and of `ECON`, and one in the economics tutorial,
 whose results had changed. The goldens were renewed from the corrected FVS and the tutorial was calculated again, without any change of the engine; the six files then passed with all 6,101 checks. Web app: 170 and 136 checks passed.
 
+**Last corrections (2027-01-01, `gold-044`, `parms-044`).** The release was held back for faults that were proven after the run above:
+
+- `PARMS( )` lists with fewer values than the card has fields: the missing values are those of blank fields, for every card. FVS takes 0 or what an earlier activity has left in memory.
+- Fields left blank: `SNAGPBN` in SO, `THINAUTO` in TT, UT and in the first cycle, the latitude in WS; also `CRNMULT`, `THINRDSL` and `MXDENMLT` with `PARMS( )`, `FIXCW` in the inventory year, and sprouts in the tables of the climate model.
+- The mean height of inventory snags with a broken top (`FMSADD`, a fault of FVS): it changes snags, fuels and carbon, in at most one in five trial runs with the fire model.
+- Root disease in stands with many tree records: density before the first cut, and the order of trees with the same diameter (a fault of FVSjl).
+- The Douglas-fir beetle without trees of 9 inches and more (a run without end), and `COVER` when all trees have died (a stop); both are faults of FVS that FVSjl had copied.
+
+Proven faults of FVS that are corrected in 0.4.4: 106. Diameters of sprouts close to the greatest height of their height curve stay as in FVS; that needs a decision of the FVS developers.
+
+The 4,291 runs of the trial were repeated on `be7da1c70`: all 4,191 that both programs can complete are equal ([table](CERTIFICATION_STATUS.md)). Of 81 runs with fields left blank, 77 are equal, FVS stops in one, and three differ in lines of the text report or of the list of messages only (two in ON, one in KT; planned for 0.4.5). The 903 trial runs with root disease, `COVER` or the beetle on the final code: @@LAST3@@.
+Full suite and tiered suite on `be7da1c70`: 446 files, of which 55 failed, all with expected values from before the correction of the snag height. Those values were made again with the corrected FVS, and only where FVS without that one correction gives the old value exactly.
+Final code: @@FINAL@@.
+
 ## Review of the web app, 2026-12-30 (`release-publish`)
 
 After the report that FIA stands of the list were not shown on the map, the whole web app was reviewed: every page in the browser, and the server side by a second reader. About 40 faults were corrected (see the change log).
