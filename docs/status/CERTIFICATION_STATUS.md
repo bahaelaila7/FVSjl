@@ -139,7 +139,7 @@ models. These are compared with private builds, not with a released program; eac
 ## Where FVSjl differs from stock FVS
 
 FVSjl gives the results of live FVS, with two exceptions. Where live crashes, never ends, or reads a variable that was never set, FVSjl completes the run. Where a fault of FVS is proven, FVSjl has the corrected
-result (since 0.4.4: 102 faults, each with a patch for FVS and a run with and without it). Each such place has a "Divergence from stock FVS" line in
+result (since 0.4.4: 104 faults, each with a patch for FVS and a run with and without it). Each such place has a "Divergence from stock FVS" line in
 [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md). Behavior whose intention is not clear is that of FVS.
 
 ## Oracles

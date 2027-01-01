@@ -263,10 +263,12 @@ end
 # jl's dead block in REVERSE (intree.f:544 IREC2=IREC2−1 per dead record read).
 @inline _svs_dead_rec(t, k::Integer) = t.n + Int(t.ndead) - k + 1      # FVS dead slot IREC2+k−1 → jl record
 
-# CRWDTH of a record: the stored CWIDTH value (live), or CWIDTH's dead-record loop (cwidth.f:83-104) for an inventory dead.
-@inline _svs_crwdth(s::StandState, i::Integer) =
-    i <= s.trees.n ? stored_crwdth(s, i) :
-    tree_crwdth(s, Int(s.trees.species[i]), s.trees.dbh[i], s.trees.height[i], s.trees.crown_pct[i])
+# CRWDTH of a record: the stored CWIDTH value (live), or CWIDTH's dead-record loops (cwidth.f:91-113, FIXCW :159-181) for an inventory dead.
+@inline function _svs_crwdth(s::StandState, i::Integer)
+    i <= s.trees.n && return stored_crwdth(s, i)
+    t = s.trees; sp = Int(t.species[i])
+    return fixcw_crwdth(s, sp, t.dbh[i], tree_crwdth(s, sp, t.dbh[i], t.height[i], t.crown_pct[i]))
+end
 
 # --- SVOUT format 30 (svout.f:439-440) / 1060 (:690-693) ---------------------------------------------------------------
 #     (A,T16,I5,I3,2I2,F6.1,F6.0,I2,I4,I2,4(F6.1,1X,F4.2),2I2,2F8.2,I2)

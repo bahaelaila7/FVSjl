@@ -33,6 +33,7 @@ _kwdoc_pages() = [joinpath(_KWDOC, "keywords", f) for f in sort(readdir(joinpath
     # the A-Z list: every keyword, and nothing else
     listed = Set(m[1] for l in eachline(joinpath(_KWDOC, "KEYWORDS.md")) for m in eachmatch(r"^\| \[`([A-Z][A-Z0-9_]*)`\]\(keywords/", l))
     @test sort!([k for k in union(values(tables)...) if !(k in listed) && !(k in ("END", "COMMENT", "xSALVAGE"))]) == String[]
+    @test sort!([k for k in listed if k != "STOP" && !any(k in v for v in values(tables))]) == String[]
     everywhere = union(values(sections)...)
     at = Dict("ESTAB" => ["regeneration"], "DATABASE" => ["output"], "COVER" => ["cover"], "CLIMATE" => ["climate"], "DFB" => ["insects"],
         "DFTM" => ["insects"], "MPB" => ["insects"], "WSBW" => ["insects"], "FMIN" => ["fire"], "landscape" => ["landscape"], "RDIN" => ["root-disease"],

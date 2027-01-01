@@ -34,6 +34,7 @@ variant after CR/KT/IE/EM. Pass `Teton()` as the `variant` to `run_keyfile`/`eac
 PORT IN PROGRESS (chunk 0 scaffold; western Wykoff DDS = EM-engine discount + CR Zeide SDI).
 """
 struct Teton <: AbstractVariant end
+grinit_autlim!(c, ::Teton) = (c.auto_min = 20f0; c.auto_max = 35f0; c)
 
 variant_code(::Teton) = "TT"
 nspecies(::Teton) = 18
