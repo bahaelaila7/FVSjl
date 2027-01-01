@@ -21,10 +21,9 @@ mutable struct NvelOut
     stump::Float32
     mtopp::Float32
     dibat                # R8CLKDIB of an old R8CLARK equation, for the stump
-    h::Float32           # HTTOT where TOTHT changed it, else 0 (_r8_reset_h)
 end
 NvelOut(stump::Float32, mtopp::Float32) = NvelOut(zeros(Float32, 15), zeros(Float32, 7, 20), zeros(Float32, 21, 3), zeros(Float32, 20),
-                                                  zeros(Float32, 21), 0, 0f0, 0f0, 0f0, 0f0, 0, stump, mtopp, nothing, 0f0)
+                                                  zeros(Float32, 21), 0, 0f0, 0f0, 0f0, 0f0, 0, stump, mtopp, nothing)
 
 "The arguments of one VOLINITNVB call of NATCRS (fvsvol.f:289-296 cubic, :407-414 board)."
 struct NvelArg
@@ -190,7 +189,6 @@ end
 # R8LOGDIB, R9BDFT and R9LGCFT. Returns R8CLKDIB as a function of the height.
 function _nv_r8old!(o::NvelOut, eq::AbstractString, a::NvelArg)
     v = o.vol; o.dibat = nothing
-    o.h = _r8_reset_h(eq, a.forst, a.d, a.h)
     v2, v[4], v[7], v10 = r8clark_old(eq, a.d, a.h, o.mtopp, o.stump, a.prod == "01"; bfpflg = a.bfpflg, spflg = a.spflg, out = o)
     v[2] = v2; v[10] = v10; v[12] = _nv_anint(v[12])
     return o.dibat
@@ -977,7 +975,6 @@ function nvel_out(s::StandState, sp::Int, eq0::AbstractString, a::NvelArg, stump
     elseif mdl == "DVE" && c1 == '8'                                                  # R8VOL (r8vol.f): no log arrays
         r = nvel_r8vol(eq, _nv_spcd(eq), a.forst, a.d, a.h, a.prod == "01"; out = o)
         v[2] = r[2]; v[4] = r[3]; v[7] = r[4]; o.ht1 = r[6]
-        o.h = _r8_reset_h(eq, a.forst, a.d, a.h)
     elseif mdl == "DVE"
         _nv_dve!(o, eq, a)
     elseif mdl == "TRF"                                                               # PNWTARIF has no log arrays among its arguments (volinit.f:298-300)

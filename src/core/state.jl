@@ -573,10 +573,7 @@ mutable struct Control
     dbs_case_no::Int                          # this stand's place in the run (its CaseID suffix)
     dbs_caseid::String                        # the CaseID of a row already written during the keyword read (dbs_flush_case!), else ""
     dbs_err_done::Int                         # error_msgs already written to FVS_Error then
-    # IFINTH — the INTEGER HTG period the LSTART REGENT calibration reads for NTYR (em/ie/kt/tt/ci regent.f
-    # `IF(LSTART) NTYR=IFINTH`). grinit.f sets 5; the GROWTH keyword does NOT change it (initre.f:834 has the
-    # IFINTH assignment commented out — it sets FINTH only); only the DB HTG_MEASURE column does
-    # (dbsstandin.f:711 IFINTH = IFIX(FINTH)). So a keyfile GROWTH FINTH=10 still calibrates with NPER=1.
+    # IFINTH: FINTH in whole years, NTYR of the small-tree height calibration (`IF(LSTART) NTYR=IFINTH`). GROWTH and HTG_MEASURE set it.
     growth_ifinth::Int32
     # FVS_Fuels DBS table (dbsfuels.f via fmdout.f:399): written only when DATABASE FUELSOUT set IFUELS (dbsin.f:1400)
     # AND the FMIN FUELOUT "all fuels report" window covers the year (fmin.f:1500 IFLALB=IY(1), IFLALE=IY(1)+999;

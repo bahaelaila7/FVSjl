@@ -196,7 +196,7 @@ function compute_crown_lift!(s::StandState, cyclen::Real)
         oldht = t.fm_oldht[i]; oldcrl = t.fm_oldcrl[i]
         sp = Int(t.species[i])
         oldcr = t.ffe_oldcr[i]
-        x = crown_lift_rate(oldht, oldcrl, t.height[i], Float32(t.crown_pct[i]), cyclen)
+        x = crown_lift_rate(oldht, oldcrl, t.height[i], Float32(abs(t.crown_pct[i])), cyclen)
         # OLDCRW(I,J) as FMSDIT finds it: FMOLDC's OLDCRW=CROWNW snapshot (ffe_fmoldc! stores it in ffe_oldcrw) — or, for a
         # slot beyond the ITRN of that FMMAIN (a record ESTAB booked later), whatever the slot still holds: last FMSDIT's
         # X-scaled OLDCRW, which this FMSDIT scales again (MEASURED FVSem_g16 684750664126144 SIMFIRE cycle 4, records
@@ -247,7 +247,7 @@ function ffe_fmoldc!(s::StandState; fmicr = nothing)
     useicr = fmicr !== nothing && length(fmicr) == t.n
     @inbounds for i in 1:t.n
         h = t.height[i]
-        icr = useicr ? Float32(fmicr[i]) : Float32(t.crown_pct[i])
+        icr = useicr ? Float32(fmicr[i]) : Float32(abs(t.crown_pct[i]))
         t.fm_oldht[i] = h
         t.fm_oldcrl[i] = h * (icr / 100f0)
         # fmoldc.f:54-56 OLDCRW(I,J) = CROWNW(I,J)
@@ -284,7 +284,7 @@ function snapshot_ffe_oldcrown!(s::StandState)
     t = s.trees
     @inbounds for i in 1:t.n
         t.ffe_olddbh[i] = t.dbh[i]
-        t.ffe_oldcr[i]  = Float32(t.crown_pct[i])
+        t.ffe_oldcr[i]  = Float32(abs(t.crown_pct[i]))
     end
     return s
 end
@@ -343,7 +343,7 @@ function fmcadd!(s::StandState; vtrip::Bool = false, nyrs::Int = 1)
         p > 0f0 || return
         sp = Int(t.species[i])
         dkcl = clamp(ffe_dkr_cls(s, sp), 1, 4)
-        xv = _ffe_crownw(s, i, sp, t.dbh[i], t.height[i], Int(round(t.crown_pct[i])))
+        xv = _ffe_crownw(s, i, sp, t.dbh[i], t.height[i], Int(round(abs(t.crown_pct[i]))))
         ll = leaflf[sp]
         @inbounds begin
             ll > 0f0 && (cwd[10, 2, dkcl] += (xv[1] * p / ll) * _FM_P2T)
@@ -389,7 +389,7 @@ function fmcadd_litterfall!(s::StandState)
         t.tpa[i] > 0f0 || continue
         sp = Int(t.species[i])
         ll = leaflf[sp]; ll <= 0f0 && continue
-        xv = _ffe_crownw(s, i, sp, t.dbh[i], t.height[i], Int(round(t.crown_pct[i])))
+        xv = _ffe_crownw(s, i, sp, t.dbh[i], t.height[i], Int(round(abs(t.crown_pct[i]))))
         dkcl = clamp(ffe_dkr_cls(s, sp), 1, 4)
         fs.cwd[10, 2, dkcl] += xv[1] * t.tpa[i] / ll * _FM_P2T
     end
@@ -421,7 +421,7 @@ function fmcadd_woody!(s::StandState)
     @inbounds for i in 1:t.n
         t.tpa[i] > 0f0 || continue
         sp = Int(t.species[i])
-        xv = _ffe_crownw(s, i, sp, t.dbh[i], t.height[i], Int(round(t.crown_pct[i])))
+        xv = _ffe_crownw(s, i, sp, t.dbh[i], t.height[i], Int(round(abs(t.crown_pct[i]))))
         dkcl = clamp(ffe_dkr_cls(s, sp), 1, 4)
         for sz in 1:5
             fs.cwd[sz, 2, dkcl] += _FM_LIMBRK * xv[sz + 1] * t.tpa[i] * _FM_P2T
@@ -627,7 +627,7 @@ function ffe_pile_kill!(s::StandState, cyclen::Float32; fmcba::Bool = true)::Boo
         dbgr(s, "FMTRET") && _tr_fmssee(s, i, sp, d, t.height[i], trkil, 1)
         # FMSCRO(I,ISP,IYR,TRKIL,1) (fmtret.f:160): ANNUAL = CROWNW + YRSCYC·OLDCRW for sizes 1-5 (fmscro.f:139-141, X = 1,
         # YRSCYC = IY(ICYC+1)−IYR = the cycle length; OLDCRW < 0.0000625 ⇒ 0)
-        xc = _ffe_crownw(s, i, sp, d, t.height[i], Int(t.crown_pct[i]))
+        xc = _ffe_crownw(s, i, sp, d, t.height[i], Int(abs(t.crown_pct[i])))
         oc(sz) = (v = t.ffe_oldcrw[sz, i]; v < 0.0000625f0 ? 0f0 : v)
         xvc = (xc[1], xc[2] + cyclen * oc(1), xc[3] + cyclen * oc(2), xc[4] + cyclen * oc(3), xc[5] + cyclen * oc(4),
                xc[6] + cyclen * oc(5))

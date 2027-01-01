@@ -151,7 +151,7 @@ function _tr_fmscro(s, i::Int, sp::Int, dbh::Float32, cw, oc, dsnags::Float32, d
     end
     return
 end
-_tr_crownw(s, i::Int) = (t = s.trees; _ffe_crownw(s, i, Int(t.species[i]), t.dbh[i], t.height[i], Int(round(t.crown_pct[i]))))
+_tr_crownw(s, i::Int) = (t = s.trees; _ffe_crownw(s, i, Int(t.species[i]), t.dbh[i], t.height[i], Int(abs(t.crown_pct[i]))))
 _tr_oldcrw(t, i::Int) = (t.ffe_oldcrw0[i], t.ffe_oldcrw[1, i], t.ffe_oldcrw[2, i], t.ffe_oldcrw[3, i], t.ffe_oldcrw[4, i], t.ffe_oldcrw[5, i])
 # fmsadd.f:76
 _tr_fmsadd_head(s, year::Integer, ityp::Int; itrn::Integer = s.trees.n) =
@@ -272,7 +272,7 @@ function _tr_fmpocr(s, icall::Int, iyr::Int)
     trf(s, "(' ENTERING FMPOCR CYCLE = ',I2,' ITRN=',I5)", dbg_icyc(s), t.n)
     fmicr = length(fs.fmicr) == t.n ? fs.fmicr : nothing; kod = Int(s.plot.user_forest_code)
     for i in 1:t.n
-        h = t.height[i]; sp = Int(t.species[i]); icr = Int(fmicr === nothing ? t.crown_pct[i] : fmicr[i])
+        h = t.height[i]; sp = Int(t.species[i]); icr = Int(fmicr === nothing ? abs(t.crown_pct[i]) : fmicr[i])
         if (fm_canopy_lsw(sp, s.variant) || fs.user.icansp == 1) && icr > 0 && h > fs.user.canmht
             _fm_pocr_lbhpp(sp, s.variant, kod) && continue
             crbot = max(0f0, h * (1f0 - Float32(icr) * 0.01f0)); cw = _tr_crownw(s, i)
@@ -813,7 +813,7 @@ function _tr_fmcrow(s, i::Int, hp::Float32)
         if (ce || _tr_vol_on(s)) && _ffe_uses_fmcrowe(s, sp)
             ce && trf(s, "(' ENTERING FMCROWE')"); m.e[:tr_crowe] = ce
         end
-        r = crown_biomass(s, sp, d, h, Int(t.crown_pct[i]); hp = hp)
+        r = crown_biomass(s, sp, d, h, Int(abs(t.crown_pct[i])); hp = hp)
         delete!(m.e, :tr_crowe)
         r
     end
@@ -863,7 +863,7 @@ end
 function _tr_lift(s, i::Int)::Float32
     t = s.trees; o = t.fm_oldcrl[i]; h = t.height[i]
     y = Float32(cycle_year_at(s.control, Int(s.control.cycle) + 1) - current_cycle_year(s))
-    r = (h - h * Float32(Int(t.crown_pct[i])) / 100f0) - (t.fm_oldht[i] - o)
+    r = (h - h * Float32(Int(abs(t.crown_pct[i]))) / 100f0) - (t.fm_oldht[i] - o)
     return o > 0f0 && r > 0f0 ? (r / o) / y : 0f0
 end
 # fmkill.f:42-97. FMICR is FMMAIN's: the fire's, else the crown ratio itself.
@@ -874,7 +874,7 @@ _tr_fmkill1(s, x...) = dbg(s, "FMKILL") ? tr_sec(() -> _tr_fmkill1!(s, x...), s,
 function _tr_fmkill1!(s, prob, wk2, firkil, fmicr)
     t = s.trees; _tr_fmkill_head(s); delete!(_mrep(s).e, :tr_fmicr)
     for i in 1:min(t.n, length(prob))
-        icr = Int(t.crown_pct[i]); fk = i <= length(firkil) ? firkil[i] : 0f0; fm = i <= length(fmicr) ? Int(fmicr[i]) : icr
+        icr = Int(t.crown_pct[i]); fk = i <= length(firkil) ? firkil[i] : 0f0; fm = i <= length(fmicr) ? Int(fmicr[i]) : abs(icr)
         rpt(s, "(' IN FMKILL(1), I=',I4,' PROB=',F10.4,' FIRKIL=',F10.4,' WK2=',F10.4,' FMICR=',I3,' ICR=',I3)", i, prob[i], fk, wk2[i], fm, icr)
         f = max(fm, 1); f < abs(icr) || continue
         get!(() -> Dict{Int,Int}(), _mrep(s).e, :tr_fmicr)[i] = f            # FMKILL(2) finds this crown; FVSjl shortens it later
@@ -901,7 +901,7 @@ function _tr_fmkill_book!(s, basis, n::Int, firkil, yr, yrdead)
             _tr_fmkill_head(s); ch = get(m.e, :tr_fmicr, Dict{Int,Int}())::Dict{Int,Int}
             for i in 1:n
                 fk = firkil === nothing ? 0f0 : firkil[i]; icr = Int(t.crown_pct[i]); byp = s.fire.crown_bypass
-                fm = length(byp) >= i && byp[i] != 0 ? Int(byp[i]) : max(icr, 1); length(byp) >= i && byp[i] != 0 && (icr = -Int(byp[i]))
+                fm = length(byp) >= i && byp[i] != 0 ? Int(byp[i]) : max(abs(icr), 1); length(byp) >= i && byp[i] != 0 && (icr = -Int(byp[i]))
                 haskey(ch, i) && (fm = ch[i]; icr = -fm)
                 w = max(basis[i], length(t.mort_pa) >= i && firkil !== nothing ? t.mort_pa[i] : basis[i])
                 rpt(s, "(' IN FMKILL(2), I=',I4,' PROB=',F10.4,' FIRKIL=',F10.4,' WK2=',F10.4,' FMICR=',I3,' ICR=',I3)", i, prob[i], fk, w, fm, icr)

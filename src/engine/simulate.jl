@@ -2169,11 +2169,6 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # ESTAB books this cycle's regeneration (a fire cycle ran it after FMBURN, inside mortality_and_fire!).
     # BRTREG's crown cuts (BRCRED, gradd.f:126) come after FMMAIN (:118): FMOLDC takes the crown before them.
     fire_cyc || _oc_with_pre_dims(() -> ffe_fmoldc!(s; fmicr = br_on ? (s.wpbr::WpbrState).icr0 : nothing), s)   # OC: OLDHT/OLDCRL are the PRE-growth HT/ICR (FMMAIN precedes UPDATE)
-    # FMKILL(1) on a cycle without a fire: FMICR = ICR (fmmain.f:111), so a crown TMCOUP or BWECUP left negative (a top-killed tree)
-    # is below 1 and comes back as ICR = -1 (fmkill.f:92-94).
-    if !fire_cyc && s.fire !== nothing && s.fire.active
-        @inbounds for i in 1:t.n; t.crown_pct[i] < 0 && (t.crown_pct[i] = Int32(-1)); end
-    end
     # FMMAIN's FMPROB(I)=PROB(I) (fmmain.f:109-113) on a non-fire cycle: the pre-mortality PROB, split by TRIPLE (triple.f:67/130
     # PROB·.25/.15, PROB·.60) when the cycle triples — the weight of an ESCPRS compression's FFE merge (FMCMPR) later this cycle.
     fire_cyc || _ffe_fmmain_fmprob!(s, old_tpa, nlive, stash !== nothing)

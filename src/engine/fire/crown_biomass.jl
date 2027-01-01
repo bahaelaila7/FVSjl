@@ -78,7 +78,6 @@ function r8_natcrs_cuft(s::StandState, sp::Int, d::Float32, h::Float32)
     else
         v, _, _ = _R8CLARK_VOL(eq, d, h, mtopp, topd, stump, prod)
         v1 = v[1]; v4 = v[4]; v7 = v[7]
-        isempty(c.voleq_cf) || (h = r8_call_h(eq, _natcrs_intfor(s), d, h))        # the board call's H (r8vol.jl TOTHT)
     end
     bfeq = isempty(c.sp_bf_vol_eq) ? eq : c.sp_bf_vol_eq[sp]
     if lv_veqnnb_blank(s, sp)                                      # BFVOLUME's method: the board call has no equation, HT1PRD = 0
@@ -469,7 +468,7 @@ function ffe_fmcrow!(s::StandState)
     @inbounds for i in 1:n
         t.ffe_grow[i] < 1 && (t.ffe_grow[i] += Int32(1))
         t.ffe_grow[i] < 1 && continue
-        xv = tr ? _tr_fmcrow(s, i, hpct[i]) : crown_biomass(s, Int(t.species[i]), t.dbh[i], t.height[i], Int(t.crown_pct[i]); hp = hpct[i])
+        xv = tr ? _tr_fmcrow(s, i, hpct[i]) : crown_biomass(s, Int(t.species[i]), t.dbh[i], t.height[i], Int(abs(t.crown_pct[i])); hp = hpct[i])
         for k in 1:6; t.ffe_crownw[k, i] = xv[k]; end
     end
     return s

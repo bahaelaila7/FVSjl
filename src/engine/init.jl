@@ -424,7 +424,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
         kr.rep_state = s; kr.heading_done = false
         dbg_new_stand!(s, kr)
     end
-    kr.icl1 = 0                                     # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it
+    empty!(kr.icl1)                                 # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it
     reason = initialize!(s, kr, r.base; inherited_format = prev === nothing ? "" : prev.control.tree_format,
                          inherited_seed = prev === nothing ? nothing : prev.rng.ss, inherited_jsp = prev === nothing ? nothing : prev.coef.code_alpha)
     r.dbsinit = s.control.dbs_inited

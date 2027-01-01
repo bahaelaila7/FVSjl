@@ -2698,7 +2698,7 @@ function _ev_put!(s::StandState, k::Symbol, x, yr::Int32)
     elseif k === :cover;    push!(s.cover.idts, run_dated(yr + x))
     elseif k === :newmist
         a = s.mistletoe.acts
-        push!(a, DMActivity(run_dated(yr + x.date), x.code, x.p1, x.p2, maximum(q -> Int(q.seq), a; init = 0) + 1))
+        push!(a, DMActivity(run_dated(yr + x.date), x.code, x.p1, x.p2, maximum(q -> Int(q.seq), a; init = 0) + 1, x.p3))
     else
         error("event monitor: no scheduler for activity store $k")
     end

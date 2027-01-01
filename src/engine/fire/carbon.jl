@@ -153,7 +153,7 @@ function ffe_live_carbon(s::StandState)
     @inbounds for i in 1:t.n
         t.tpa[i] > 0f0 || continue
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
-        xv = _ffe_crownw(s, i, sp, d, h, Int(round(t.crown_pct[i])))   # (foliage, woody 1..5), lb
+        xv = _ffe_crownw(s, i, sp, d, h, Int(round(abs(t.crown_pct[i]))))   # (foliage, woody 1..5), lb
         crown = xv[1]; for sz in 1:5; crown += xv[sz + 1]; end         # foliage + all woody (lb)
         # Stem volume = FMSVL2 with LMERCH=.FALSE., which for SN (VARACD∈{CS,LS,NE,SN}) returns MAX(X,MCF)
         # (fmsvol.f:149-151), where X = 0.005454154·H is the tiny-tree cone floor — NOT gross/TCF. SN's MCF is the
@@ -453,7 +453,7 @@ function fmdout_bio(s::StandState; vtrip::Bool = false)
     totfol = 0f0; tl1 = 0f0; tl2 = 0f0
     _fm_record_walk(t, vtrip) do i, pr
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
-        xv = _ffe_crownw(s, i, sp, d, h, Int(round(t.crown_pct[i])))
+        xv = _ffe_crownw(s, i, sp, d, h, Int(round(abs(t.crown_pct[i]))))
         totfol += xv[1] * pr * _FM_P2T
         for j in 1:3
             tl1 += (xv[j + 1] + ocw[j, i]) * _FM_P2T * pr
@@ -518,7 +518,7 @@ function fmscut_removal!(s::StandState)
         # FMSSEE(I,ISP,DBH,HT,SSNG(I),0) (fmscut.f:79): the record's standing yarding-loss snags, binned by the one
         # FMSADD(IY(ICYC),2) after CUTS (fmscut.f:157; fmsadd.f is the same in every variant build)
         ssng > 0f0 && push!(fs.pend_cut, (Float32(sp), d, h, h, h, ssng, -1f0))
-        xv = _ffe_crownw(s, i, sp, d, h, Int(round(t.crown_pct[i])))
+        xv = _ffe_crownw(s, i, sp, d, h, Int(round(abs(t.crown_pct[i]))))
         # fmscut.f:79-96 in record order: crown slash into the category-2 CWD of the species' decay class (foliage → litter 10,
         # branches 1-5; X = CTCRWN·P2T, CWD += CROWNW·X), then CWD3 of the downed yarding loss DSNG
         let idc = ffe_dkr_cls(s, sp), xcr = ctcrwn * _FM_P2T
@@ -566,10 +566,10 @@ function fmscut_removal!(s::StandState)
         sp = Int(t.species[i]); h = t.height[i]
         oldcrl = t.fm_oldcrl[i]
         oldbot = t.fm_oldht[i] - oldcrl
-        newbot = h - (h * Float32(Int(t.crown_pct[i])) / 100f0)
+        newbot = h - (h * Float32(Int(abs(t.crown_pct[i]))) / 100f0)
         x = (oldcrl > 0f0 && (newbot - oldbot) > 0f0) ? ((newbot - oldbot) / oldcrl) / yrscyc : 0f0
         _fmscro_oldcrw_floor!(t, i)                                  # fmscro.f:146-147 (ICALL≠4): sub-0.0000625 OLDCRW zeroed
-        xc = _ffe_crownw(s, i, sp, t.dbh[i], h, Int(round(t.crown_pct[i])))
+        xc = _ffe_crownw(s, i, sp, t.dbh[i], h, Int(round(abs(t.crown_pct[i]))))
         oc = t.ffe_oldcrw
         xv = (xc[1], xc[2] + (yrscyc * oc[1, i]) * x, xc[3] + (yrscyc * oc[2, i]) * x, xc[4] + (yrscyc * oc[3, i]) * x,
               xc[5] + (yrscyc * oc[4, i]) * x, xc[6] + (yrscyc * oc[5, i]) * x)

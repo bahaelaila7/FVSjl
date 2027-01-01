@@ -4599,9 +4599,9 @@ function rd_spup!(rd::RootDiseaseState, d, s::StandState, i::Integer, isl::Integ
     adjbor = 0.0f0
     rd.lspflg[1] = true
     rd.isdate[1] = Int32(s.control.cycle_year[Int(s.control.cycle) + 1])   # ISDATE(1) = IY(ICYC)
-    # rdspup.f:97-137, once per cycle (LBORAX(2), reset by RDTREG only when LBORAX(1)): the first BORATE (2430) due this
+    # rdspup.f:97-137, once per cycle (LBORAX(2), reset by RDTREG): the first BORATE (2430) due this
     # cycle sets BOTRT/BODBH (the others are deleted, OPDEL1) and is done; every SPORE (2431) due sets SPINF/SPDBH (RDCNTL
-    # marks those done). Without a BORATE keyword LBORAX(2) is never reset, so only the first entry ever reads SPORE here.
+    # marks those done).
     if !rd.lborax[2]
         if rd.lborax[1]
             due = _rd_opfind(rd, s, 2430)
@@ -5125,6 +5125,8 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
         else
             rd.lborax[2] = false
         end
+    else
+        rd.lborax[2] = false                                       # SPORE cards are read every cycle (rd_spore_every_cycle.patch)
     end
 
     # --- FPROB: outside-center density (rdtreg.f DO 839/841/843/844) ---

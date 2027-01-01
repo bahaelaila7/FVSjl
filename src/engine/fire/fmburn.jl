@@ -126,11 +126,9 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     end
     tr && dbg(s, "FMBURN") && trf(s, "(' FMBURN, SWIND=',F7.3,' FWIND=',F7.3,' WMULT=',F7.3,' PERCOV=',F7.3)", wind, fwind, fire_wind_reduction(fs.percov), fs.percov)
     byram = 0f0
-    # FMFINT loops over the selected fuel models and sets FLAG(1) = 1 for a model whose dead fuel is too moist to spread flame
-    # (MDCSA(1) <= 0; a fuel without heat content burns with a flame of 0), but it clears FLAG(1) at the head of every model (fmfint.f:185): the LAST model with a
-    # weight decides. FLAG(1) = 1 skips FMEFF and FMCONS (fmburn.f:493); flame and scorch are still reported.
-    # MEASURED FVSbc_up, 1-hr moisture 16 %, models 11 (91 %) and 8 (9 %): 11 is over its 15 % extinction, 8 burns: a fire.
-    fire_carries = true
+    # FMFINT (fmfint.f) weights the intensity of the selected fuel models. A model whose dead fuel is too moist does not burn (MDCSA(1) <= 0);
+    # without one that burns there is no fire: FMEFF and FMCONS are skipped (FLAG(1), fmburn.f:493; fmfint_any_model_burns.patch).
+    fire_carries = false
     dpmod = _fueltret_dpmod(s, Int(year))                # FUELTRET fuel-bed depth multiplier (1.0 if none)
     tr && !(sch_user > -1f0 && flame_user > -1f0 && crburn > -1f0) && _tr_fmfint(s, models, mois, fwind, dpmod, 1, 1; year = Int(year))
     for (fm, w) in models
@@ -140,7 +138,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         s.control.fatal && return FireResult(0f0, 0f0, 0f0, 0f0, 0f0)
         depth *= dpmod
         r = rothermel_surface_fire(load, sav, depth, mext, mois; wind = fwind, slope_tan = s.plot.slope, lhv = _fm_lhv(s, fm))
-        fire_carries = r.carries
+        fire_carries |= r.carries
         byram += r.byram * w
     end
     # FMBURN flame / crown logic (fire/vbase/fmburn.f:327-562). FLAMEADJ (fmburn.f:337-351): FLMULT, user FLAME (USRFL =
@@ -323,7 +321,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         # FMICR = ICR for every record at the fire (fmmain.f:111); FMEFF shortens it below for scorched
         # survivors and FMKILL hands it back to FVS as ICR=-FMICR (see mortality_and_fire!).
         resize!(fs.fmicr, t.n)
-        @inbounds for i in 1:t.n; fs.fmicr[i] = t.crown_pct[i]; end
+        @inbounds for i in 1:t.n; fs.fmicr[i] = abs(t.crown_pct[i]); end
         # FIRKIL was zeroed at FMMAIN entry (fmmain.f:112); a PILEBURN kill this FMMAIN (ffe_pile_kill!) already holds its share
         length(fs.firkil) == t.n || (resize!(fs.firkil, t.n); fill!(fs.firkil, 0f0))
         resize!(fs.prob_prefire, t.n); copyto!(fs.prob_prefire, 1, t.tpa, 1, t.n)   # PROB until FMKILL (see FireState)
@@ -347,7 +345,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
                     fs.fmicr[i] = unsafe_trunc(Int32, 100f0 * (crl_f - crbnl) / t.height[i])
                 end
             end
-            csv = crown_volume_scorched(sch, t.height[i], Int(t.crown_pct[i]))
+            csv = crown_volume_scorched(sch, t.height[i], Int(abs(t.crown_pct[i])))
             sp = Int(t.species[i]); d = t.dbh[i]
             pmort = mk ? _fmeff_pmort(s, i, flame, csv, burnseas, Int(year)) : 0f0
             curkil = pmort * t.tpa[i]
@@ -376,7 +374,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
             # Crown debris of the burned record into CWD2B2 via FMSCRO, in FMEFF's order (_fmeff_crowns!, fmeff.f:352-527).
             # MEASURED FVSie_g16 4769882010690 SIMFIRE 2014 CWD2B2 by size 0..3: 1899/3399/7488/2582 live vs the old
             # single killed-tree booking 3248/3748/7427/2553 (crown-fire foliage kept, survivors' crowns missing).
-            xc = _ffe_crownw(s, i, sp, d, t.height[i], Int(t.crown_pct[i]))
+            xc = _ffe_crownw(s, i, sp, d, t.height[i], Int(abs(t.crown_pct[i])))
             _fmeff_crowns!(s, i, sp, d, xc, fmprob0, pmort, crfrac, sch, cyclen; mk = mk)
             de && _tr_fmssee(s, i, sp, d, t.height[i], curkil, 1)
             tr && push!(_fire_idx, i)
@@ -547,10 +545,10 @@ _fm_volkill_merch(v) = v isa CentralStates || v isa LakeStates || v isa Northeas
 # Each term is added to the running BCROWN `b` itself (BCROWN = BCROWN + …, term by term), not summed per record first:
 # the association differs by an ULP (MEASURED FVSie_g16 11855985010690 2006 FMPOFL PBRNCR 6.14480 live, 6.14479 per-record).
 function _fm_bcrown(b::Float32, s::StandState, i::Integer, crfrac::Float32, sch::Float32, cyclen::Real, mk::Bool;
-                    icr::Integer = Int(s.trees.crown_pct[i]))::Float32
+                    icr::Integer = Int(abs(s.trees.crown_pct[i])))::Float32
     t = s.trees
     fmprob = t.tpa[i]; h = t.height[i]
-    xc = _ffe_crownw(s, i, Int(t.species[i]), t.dbh[i], h, Int(t.crown_pct[i]))   # CROWNW(I,0:5), lb/tree
+    xc = _ffe_crownw(s, i, Int(t.species[i]), t.dbh[i], h, Int(abs(t.crown_pct[i])))   # CROWNW(I,0:5), lb/tree
     yrscyc = Float32(cyclen); ol1 = t.ffe_oldcrw[1, i]                              # OLDCRW(I,1)
     if crfrac > 0f0 && mk
         b += crfrac * fmprob * _FM_P2T * xc[1]
@@ -717,9 +715,9 @@ function canopy_crfill(s::StandState; vtrip::Bool = false, fmicr = nothing)::Vec
         h = t.height[i]; h > fs.user.canmht || continue                          # CANMHT (CANCALC field 2; fminit.f:147 6.0)
         sp = Int(t.species[i])
         (fm_canopy_lsw(sp, s.variant) || fs.user.icansp == 1) || continue       # LSW or ICANSP=1 (all species count)
-        icr = Float32((fmicr !== nothing && i <= length(fmicr)) ? fmicr[i] : t.crown_pct[i]); icr > 0f0 || continue
+        icr = Float32((fmicr !== nothing && i <= length(fmicr)) ? fmicr[i] : abs(t.crown_pct[i])); icr > 0f0 || continue
         crbot = h * (1f0 - icr * 0.01f0); crbot < 0f0 && (crbot = 0f0)
-        xv = _ffe_crownw(s, i, sp, t.dbh[i], h, Int(t.crown_pct[i]))
+        xv = _ffe_crownw(s, i, sp, t.dbh[i], h, Int(abs(t.crown_pct[i])))
         crbio = (xv[1] + xv[2] * 0.5f0) * pr            # foliage + ½ finest woody, ×FMPROB (lbs/ac)
         crbio > 0f0 || continue
         # Black-Hills-ponderosa special crown-shape distribution (fmpocr.f:129-221): spread CRBIO over the
@@ -825,7 +823,7 @@ function _fmeff_crowns!(s::StandState, i::Int, sp::Int, d::Float32, xc, fp::Floa
     end
     crburn >= 1f0 && return
     ht = t.height[i]
-    crl = ht * (Float32(t.crown_pct[i]) / 100f0)
+    crl = ht * (Float32(abs(t.crown_pct[i])) / 100f0)
     crbot = ht - crl
     if sch > crbot
         crbnl = sch - crbot; crbnl > crl && (crbnl = crl)

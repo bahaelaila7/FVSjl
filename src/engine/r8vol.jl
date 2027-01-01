@@ -364,46 +364,5 @@ end
 "R8_CEQN has a geographic area for the forest number (r8vol.f passes a region-9 number to it)."
 _r8_forest_known(f::Int) = 1 <= f <= 13 || f == 36 || f == 60
 
-# TOTHT (r8vol2.f:889-893) sets its height argument to 47.49 for a tree of 47.5 ft and more that is thinner than the class top
-# and whose form class is below the minimum. The argument is HTTOT, the H of VOLS or FMSVOL itself: every later call and
-# statement of theirs for that tree (the board call, CFTOPK, BFVOL, BFTOPK, FMSVOL's volume floor) has the changed height. HT(I)
-# and HTDEAD keep theirs. `k` = `_dibmen` index of the class top. 0: H stays.
-function _r8_totht_h(eq::AbstractString, k::Int, d::Float32, h::Float32)::Float32
-    co, err = _r8clark_lookup(eq); err == 0 || return 0f0
-    u = _dibmen(co.sppIdx, k); spec = Int(_dibmen(co.sppIdx, 1))
-    (h >= 47.5f0 && (u <= 4f0 ? 16f0 : u <= 7f0 ? 49f0 : 81f0) > d^2 && !(spec in (221, 222, 544))) || return 0f0
-    return max(d * (co.A17 + co.B17 * (17.3f0 / h)^2), 0f0) < d * (co.spgrp in (100, 300) ? 67f0 : 69f0) * 0.01f0 ? 47.49f0 : 0f0
-end
-# the same for any equation number: only the old R8CLARK numbers and 8xxDVEE (r8vol.f:60-73) come to TOTHT.
-function _r8_reset_h(eq::AbstractString, forst::Int, d::Float32, h::Float32)::Float32
-    (h >= 47.5f0 && ncodeunits(eq) >= 10 && codeunit(eq, 1) == UInt8('8')) || return 0f0
-    SubString(eq, 4, 6) == "DVE" || return _r8_oldclark(eq) && eq[3] != '8' ? _r8_totht_h(eq, eq[3] == '4' ? 2 : 3, d, h) : 0f0
-    sp = something(tryparse(Int, SubString(eq, 8, 10)), 0)
-    _r8_forest_known(forst) && _r8_mhts(forst, sp, d, h) <= 0f0 || return 0f0
-    return _r8_totht_h(_r8_ceqn(lpad(forst, 2, '0'), "01", sp), 3, d, h)
-end
-"The caller's H after one VOLINIT call with number `eq`."
-@inline function r8_call_h(eq::AbstractString, forst::Int, d::Float32, h::Float32)::Float32
-    x = _r8_reset_h(eq, forst, d, h)
-    return x > 0f0 ? x : h
-end
-"""
-    natcrs_h(s, sp, d, h) -> Float32
-
-The caller's H after NATCRS: `h`, or 47.49 where the cubic or the board call changed it. Only a VOLEQNUM card brings such an
-equation (the defaults are 8g1CLKE and 900CLKE); a board call left out (BFPFLG 1) has the cubic call's number and changes nothing more.
-"""
-function natcrs_h(s::StandState, sp::Integer, d::Float32, h::Float32)::Float32
-    c = s.control
-    (h >= 47.5f0 && !isempty(c.voleq_cf)) || return h
-    f = _natcrs_intfor(s)
-    c.fia_nvb || (h = r8_call_h(_voleqnum_ov(c.voleq_cf, sp), f, d, h))        # FIAVBC: the cubic number is NVBEQDEF's
-    return d >= c.sp_bf_dbhmin[sp] ? r8_call_h(_voleqnum_ov(c.voleq_bf, sp), f, d, h) : h
-end
-"H of FMSVOL / FMSVL2 after its volume call (fire/base/fmsvol.f:132-141): only METHC 6 and 10 run NATCRS."
-@inline function fmsvol_h(s::StandState, sp::Integer, d::Float32, h::Float32)::Float32
-    m = s.control.sp_methc[sp]
-    return m == 6 || m == 10 || s.control.fia_nvb ? natcrs_h(s, sp, d, h) : h
-end
 "FMSVOL's floor X for very small trees, a cone of 1 inch (fmsvol.f:146), on the eastern variants."
-@inline _fm_xfloor(s::StandState, sp::Integer, d::Float32, h::Float32)::Float32 = 0.005454154f0 * fmsvol_h(s, sp, d, h)
+@inline _fm_xfloor(s::StandState, sp::Integer, d::Float32, h::Float32)::Float32 = 0.005454154f0 * h

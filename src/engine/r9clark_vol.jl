@@ -854,7 +854,6 @@ function compute_volumes_ne!(s::StandState)
                 t.merch_top_cf[i] = max(h1, h2)
                 bfpflg && (t.merch_top_bf[i] = h1)
             end
-            isempty(ovc) || md.fia_nvb || (lvc && lvb) || (h = r8_call_h(ovc, iforst, d, h))   # 8xxDVEE can change VOLS's H (r8vol.jl TOTHT)
             bfmax = 0f0                                                   # fvsvol.f:484 BFMAX = the board call's TVOL(1)
             if !bfpflg && d >= bfmind                                     # the separate board call (fvsvol.f:356-499)
                 if bf_tab != 0
@@ -862,7 +861,6 @@ function compute_volumes_ne!(s::StandState)
                                                                   bfpflg = true, spflg = false, live = i <= t.n,
                                                                   bark = _r9_vol_bark(s, i, sp, d), log_bf = lbf, fclass = nvel_formclass(s, sp, d))
                     t.merch_top_bf[i] = bh1
-                    isempty(ovb) || (h = r8_call_h(ovb, iforst, d, h))
                 else                                                      # VEQNNB '900CLKE': the Clark board
                     _vc = r9clark_cubic(veqb[2], d, h, prod01 ? "01" : "02", prod01 ? scftopd : topd, topd, 0f0,
                                         bftopd, bfstmp; board_scribner = bscrib,
@@ -914,7 +912,6 @@ function compute_volumes_ne!(s::StandState)
                                                               live = i <= t.n, bark = _r9_vol_bark(s, i, sp, d), log_bf = lbf, fclass = nvel_formclass(s, sp, d))
                 bf2 = methb == 9 ? tv10 : tv2
                 t.merch_top_bf[i] = bh1
-                isempty(ovb) || (h = r8_call_h(ovb, iforst, d, h))
             elseif own_bf
                 t.merch_top_bf[i] = own_ht
                 bf2 = own_v2; bfmax = own_max

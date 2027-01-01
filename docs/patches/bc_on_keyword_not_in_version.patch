@@ -1,0 +1,30 @@
+--- a/canada/bc/initre.f
++++ b/canada/bc/initre.f
+@@ -241,6 +241,12 @@
+      >    13100,13200,13300,13400,13500,13600,13700,13800,13900,14000,
+      >    14100,14200,14300,14400,14500,14600)
+      >    , NUMBER
++C
++C  A KEYWORD OF THE COMMON TABLE THAT THIS VERSION DOES NOT HAVE.
++C
++      CALL KEYDMP (JOSTND,IRECNT,KEYWRD,ARRAY,KARD)
++      CALL ERRGRO (.TRUE.,1)
++      GO TO 10
+ C
+ C  ==========  OPTION NUMBER 1: PROCESS  ============================PROCESS
+ C
+--- a/metric/vbase/initre.f
++++ b/metric/vbase/initre.f
+@@ -238,6 +238,12 @@
+      >    13100,13200,13300,13400,13500,13600,13700,13800,13900,14000,
+      >    14100,14200,14300,14400,14500)
+      >    , NUMBER
++C
++C  A KEYWORD OF THE COMMON TABLE THAT THIS VERSION DOES NOT HAVE.
++C
++      CALL KEYDMP (JOSTND,IRECNT,KEYWRD,ARRAY,KARD)
++      CALL ERRGRO (.TRUE.,1)
++      GO TO 10
+ C
+ C  ==========  OPTION NUMBER 1: PROCESS  ============================PROCESS
+ C

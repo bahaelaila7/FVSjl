@@ -223,20 +223,14 @@ end
 function kw_growth!(s::StandState, rec::KeywordRecord)
     v = rec.values; pr = rec.present
     pr[1] && (s.control.growth_idg = unsafe_trunc(Int32, v[1]))
-    pr[2] && v[2] > 0f0 && (s.control.growth_fint = Float32(v[2]); s.control.growth_dg_set = true)
-    pr[3] && (s.control.growth_ihtg = unsafe_trunc(Int32, v[3]))
-    pr[4] && v[4] > 0f0 && (s.control.growth_finth = Float32(v[4]))
-    pr[5] && v[5] > 0f0 && (s.control.growth_fintm = Float32(v[5]))
-    # canada/bc/initre.f:2300 (and ON's metric/vbase/initre.f:832-838) keep the INTEGER periods vbase comments out:
-    # IFINT = IFIX(ARRAY(2)), FINT = FLOAT(IFINT), IFINTH = IFIX(ARRAY(4)), FINTH = FLOAT(IFINTH). IFINTH is the LSTART
-    # small-tree height calibration's NTYR (bc/regent.f:1106 ⇒ NPER subcycles); vbase never sets it from GROWTH.
-    if s.variant isa BritishColumbia || s.variant isa Ontario
-        ctl = s.control
-        ctl.growth_fint = Float32(trunc(Int32, ctl.growth_fint))   # IFINT is IFIX(FINT) wherever else it is set (dbsstandin)
-        pr[2] && v[2] > 0f0 && (ctl.dbs_ifint = trunc(Int32, v[2]))  # IFINT itself ⇒ the inventory FVS_TreeList PrdLen
-        pr[4] && v[4] > 0f0 && (ctl.growth_ifinth = trunc(Int32, v[4]))
-        ctl.growth_finth = Float32(ctl.growth_ifinth)
-    end
+    # IFINT and IFINTH, the whole years of the two periods: PrdLen of the inventory tree list, and NTYR of the small-tree height
+    # calibration (growth_integer_periods.patch). BC and ON use whole years throughout (canada/bc/initre.f:857-861).
+    met = s.variant isa BritishColumbia || s.variant isa Ontario
+    c = s.control; f(x) = met ? trunc(x) : x
+    pr[2] && v[2] > 0f0 && (c.growth_fint = f(Float32(v[2])); c.dbs_ifint = unsafe_trunc(Int32, v[2]); c.growth_dg_set = true)
+    pr[3] && (c.growth_ihtg = unsafe_trunc(Int32, v[3]))
+    pr[4] && v[4] > 0f0 && (c.growth_finth = f(Float32(v[4])); c.growth_ifinth = unsafe_trunc(Int32, v[4]))
+    pr[5] && v[5] > 0f0 && (c.growth_fintm = Float32(v[5]))
     return
 end
 
@@ -5353,8 +5347,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "SITECODE"; kw_sitecode!(s, rec)
     elseif kw == "STDINFO";  kw_stdinfo!(s, rec)
     elseif kw == "MANAGED";  kw_managed!(s, rec)       # managed-stand flag → DGF kplant term (dgf.f:179)
-    elseif kw == "PRMFROST" && s.variant isa Ontario      # option 146: metric/vbase/initre.f's computed GO TO has 145 targets, see FIAVBC
-        rpt_on(s) && _echo_process(s, rec); return :process
+    elseif kw == "PRMFROST" && s.variant isa Ontario; kerr!(s, 1)   # not in ON, see FIAVBC
     elseif kw == "PRMFROST"; kw_permafrost!(s, rec)    # AK permafrost DGF modifier LPERM (keywds.f TABLE(146), grincr.f:203)
     elseif kw == "BAMAX";    kw_bamax!(s, rec)         # max basal area → SDImax override (initre.f:6800)
     elseif kw == "SDIMAX";   kw_sdimax!(s, rec)        # per-species SDImax + PMSDIL/PMSDIU (initre.f:3072)
@@ -5454,7 +5447,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "ADDFILE"                             # initre.f option 22 (:3200): read on from another unit, back at its end
         if rec.present[1]
             u = Int(_ifx(rec.values[1])); ke(s, 1410, _a8(rec.name), u)
-            kr.icl1 = kr.iread; switch_input!(kr, u)
+            push!(kr.icl1, kr.iread); switch_input!(kr, u)          # FVS keeps one unit only: an ADDFILE in an added file ends it with FVS02
         else
             kerr!(s, 4)
         end
@@ -5549,12 +5542,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "FIAVBC"                               # initre.f opt 147: LFIANVB ⇒ METHC=10 NSVB volume + biomass/carbon for every
         # species (sitset.f NVBEQDEF, fvsvol.f NVBC, gradd.f:324/cuts.f:1792 PCTILE, dbs_fiavbc_*.f tables, fmsvol.f). MEASURED
         # FVSsn_up: it changes the .sum volumes (1990 TCuFt 1384→1412, MCuFt 1239→1170), so ignoring it would be silently wrong.
-        # BC (canada/bc/initre.f:228-243, 146 targets) and ON (metric/vbase/initre.f:225-240, 145) share base/keywds.f,
-        # where FIAVBC is option 147, but their computed GO TO stops short of it: an out-of-range index falls through
-        # to the next statement, option 1 (PROCESS) — MEASURED FVSbc_dbfix / FVSon_up: "FIAVBC   PROCESS THE STAND."
-        # and the keywords after it start a second (empty) stand.
-        s.variant isa Union{BritishColumbia,Ontario} && (rpt_on(s) && _echo_process(s, rec); return :process)
-        kw_fiavbc!(s, rec)
+        s.variant isa Union{BritishColumbia,Ontario} ? kerr!(s, 1) : kw_fiavbc!(s, rec)   # BC and ON do not have it (bc_on_keyword_not_in_version.patch)
     elseif kw in KNOWN_NOOP || kw in variant_noop_keywords(s.variant)
         # recognized no-op — variant-agnostic, or inert for this variant
     else
@@ -5666,8 +5654,8 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         # age 15, DESIGN IPTINV 11, NUMCYCLE honoured), so the emulation is gone.)
         s.control.dm_block_open && blk_stop!(s, kr, rec) && continue             # MISIN's records come through here
         if rec.status == KW_EOF
-            (kr.icl1 == 0 || inblock) && return finish(:eof)
-            switch_input!(kr, kr.icl1); kr.icl1 = 0; continue          # the end of an ADDFILE file (initre.f:146-155)
+            (isempty(kr.icl1) || inblock) && return finish(:eof)
+            switch_input!(kr, pop!(kr.icl1)); continue          # the end of an ADDFILE file (initre.f:146-155)
         end
         rec.status == KW_STOP && return finish(:stop)
         kw = strip(rec.name)

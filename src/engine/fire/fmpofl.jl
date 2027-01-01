@@ -160,7 +160,7 @@ function _pofl_fmeff(s::StandState, flame::Float32, sch::Float32, crburn::Float3
         fmprob = t.tpa[i]; d = t.dbh[i]
         if lpsburn && fmprob > 0f0
             # FMEFF CRL = HT·FMICR/100 (fmeff.f:167): after a burn FMICR is the fire-shortened crown (FMKILL hands it back later)
-            icr = length(fs.fmicr) == t.n ? Int(fs.fmicr[i]) : Int(t.crown_pct[i])
+            icr = length(fs.fmicr) == t.n ? Int(fs.fmicr[i]) : Int(abs(t.crown_pct[i]))
             csv = crown_volume_scorched(sch, t.height[i], icr)
             sp = Int(t.species[i])
             pmort = fire_tree_mortality(coef, sp, d, flame, csv, s.variant)
@@ -247,7 +247,7 @@ function _pofl_fmptrh(s::StandState, year::Integer, flm1::Float32, flm2::Float32
     t = s.trees; mxi = t.n
     (mxi <= 0 || (flm1 <= 0f0 && flm2 <= 0f0)) && return (0f0, 0f0)
     prb = t.tpa; ht = t.height
-    cbh = Float32[ht[i] * (1f0 - (Float32(t.crown_pct[i]) * 0.01f0)) for i in 1:mxi]
+    cbh = Float32[ht[i] * (1f0 - (Float32(abs(t.crown_pct[i])) * 0.01f0)) for i in 1:mxi]
     indx = zeros(Int, max(mxi, 30))
     rdpsrt!(mxi, cbh, view(indx, 1:mxi), true)
     saved = rannget(s.rng)
