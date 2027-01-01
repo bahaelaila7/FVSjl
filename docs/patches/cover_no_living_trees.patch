@@ -1,0 +1,19 @@
+diff --git a/vcovr/cvcbms.f b/vcovr/cvcbms.f
+--- a/vcovr/cvcbms.f
++++ b/vcovr/cvcbms.f
+@@ -283,6 +283,15 @@
+       TPA = TPROB
+       IF ((LTHIN.OR.LFIRE).AND.(ORMSQD.GT.0.))RMSD = ORMSQD
+       IF ((LTHIN.OR.LFIRE).AND.(OLDTPA.GT.0.))TPA = OLDTPA
++C----------
++C  ALL TREES OF THE STAND MAY HAVE DIED IN THIS CYCLE: NO FOLIAGE.
++C----------
++      IF (TPA .LE. 0.) THEN
++        DO I = 1,ITRN
++          TRFBMS(I) = 0.
++        ENDDO
++        RETURN
++      ENDIF
+       ALNTPA = ALOG(TPA)
+ C----------
+ C  ENTER TREE LOOP
