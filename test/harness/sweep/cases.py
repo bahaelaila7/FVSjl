@@ -90,7 +90,8 @@ WRAPPERS = {"FMIN", "ESTAB", "MISTOE", "END"}
 
 def varied(cards, variant, year, cyc, rnd, codes):
     """The block with other values: numbers around those of the block, blank fields, species by number, code or group, dates before, at and after the first and the last cycle; the values of an activity as
-    PARMS( ), or the activity on a condition. Where FVS then refuses a card, FVSjl has to refuse it as well."""
+    PARMS( ), or the activity on a condition. Where FVS then refuses a card, FVSjl has to refuse it as well.
+    The values are constants. A variable of the stand must not stand on MXDENMLT or CRNMULT in the first cycle: FVS has 0 there (docs/FVS_SOURCE_BUGS.md, base/fvs.f:207)."""
     out = []; spec = fields.table; group = None; last = year + 10 * cyc; L = cards.split("\n"); names = [l[:8].strip() for l in L if re.match(r"[A-Z]", l)]
     for l in L:
         k = l[:10].strip(); f = l[10:80]; t = [f[i:i + 10] for i in range(0, 70, 10)]

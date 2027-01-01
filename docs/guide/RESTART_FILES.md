@@ -50,7 +50,7 @@ apart from the cases in the next section. The FVSjl format preserves the complet
 | Information lost at the stop | Effect |
 |---|---|
 | The code of an IF whose expression FVS has rejected (FVS12) | FVS21 in every cycle after the restart, status 20 |
-| Stumps cut before the stop | The stumps do not sprout |
+| Stumps cut before the stop | The stumps do not sprout. FVSjl gives a message when it writes the file |
 | State of the insect models and of the white pine blister rust model | The run continues without these models. FVS gives no message; FVSjl names the model when it writes the file |
 | Dead trees of the inventory (stop point 7) | Not in the file; see the next section |
 | Summary rows from about cycle 11 on | The last rows are truncated |
@@ -59,6 +59,7 @@ apart from the cases in the next section. The FVSjl format preserves the complet
 | NE: basal area by diameter class (EBAU), stop points 5 and 6 | Trees planted in that cycle grow as if without competition |
 | Period of the growth measurement, stop points 1 to 4 of the first cycle | The serial correlation of growth takes the length of the cycle |
 | Number of records before the thinning, stop points 3 and 4 of a cycle that can triple | `grincr.f:77` repeats the decision: the records are tripled if no more than a third of the maximum number remain, even if there were more before the thinning |
+| ON: the species with the most basal area (IBASP) | The line of the density mortality is computed again at the restart: the number of trees differs in the following cycles |
 | Ecological region, and the biomass totals of FIAVBC | Not stored |
 | Files of OPEN cards | The units are closed: tree lists go to the end of `<keyword file>.trl`, the rows of FVSSTAND to `fort.27` |
 | Parts of the report on the scratch file | Not printed if no later table requires them |

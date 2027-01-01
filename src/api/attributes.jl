@@ -728,7 +728,8 @@ end
 
 Schedule activity `iactk` (base/oplist.f; e.g. 228 is THINDBH) in year `idt` with the parameters `prms` (at most 20). 1: `idt` is
 not positive; 2: `idt` is before this cycle or not before the end of the projection; 3: no stand in progress; 4: `iactk` is not
-an activity code, or is COMPUTE's.
+an activity code, or is COMPUTE's. Give all values of the activity: one that is missing at the end is 0, not that of the keyword's
+blank field.
 """
 function fvsAddActivity(x, idt::Integer, iactk::Integer, prms::AbstractVector{<:Real} = Float64[])
     v = api_view(x); s = v.s
