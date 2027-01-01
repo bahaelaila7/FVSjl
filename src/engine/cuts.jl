@@ -891,7 +891,7 @@ function _cut_point_density!(s::StandState, acts)
     (_cut_point_wts(s.control) || acts === nothing || any(a -> a.icflag == Int32(202), acts)) || return
     k = s.control.cuts; d = s.density
     b0 = copy(d.point_ba); l0 = copy(d.point_bal); c0 = copy(d.point_ccf); p0 = copy(d.point_tpa)
-    cratet = _fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) && !d.ind_resorted
+    cratet = s.control.cycle == Int32(0) && !d.ind_resorted
     point_basal_area!(s; cratet_ind = cratet); point_density!(s)
     k.ptbaa = copy(d.point_ba); k.pccf = copy(d.point_ccf); k.ptpa = copy(d.point_tpa)
     copyto!(d.point_ba, b0); copyto!(d.point_bal, l0); copyto!(d.point_ccf, c0); copyto!(d.point_tpa, p0)
@@ -984,7 +984,7 @@ function _cuts_pctile_removals!(s::StandState)
     # .TRUE. re-sort with standing-dead records) unless the CUTS-entry TREDEL re-sorted it (cuts.f:301-302); a fresh
     # RDPSRT(DBH,.TRUE.) otherwise (gradd.f:186). MEASURED FVSut_up 2402179010690 FIAVBC THINBTA 2003 (woodland ties at
     # DBH 1.0-2.4"): the fresh sort put 12 before 40 and 44 before 38 ⇒ RTCuFt / RAbvGrdCarb 1 ULP off.
-    if s.control.cycle == Int32(0) && !s.density.ind_resorted && _fvs_ind_lifecycle(s.variant)
+    if s.control.cycle == Int32(0) && !s.density.ind_resorted
         bm_cratet_ind!(s, ind)
     else
         _rdpsrt!(view(t.dbh, 1:n), ind)

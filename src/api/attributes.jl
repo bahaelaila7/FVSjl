@@ -516,7 +516,7 @@ function api_keep_dense!(v::ApiView)
     ex.api_dense === nothing || return
     q = _ev_dense(s; cycle0 = s.control.cycle == 0)
     ind = Vector{Int32}(undef, n)                                              # IND: setting DBH does not sort it again
-    s.control.cycle == 0 && _fvs_ind_lifecycle(s.variant) && !d.ind_resorted ? bm_cratet_ind!(s, ind) : _rdpsrt!(view(t.dbh, 1:n), ind)
+    s.control.cycle == 0 && !d.ind_resorted ? bm_cratet_ind!(s, ind) : _rdpsrt!(view(t.dbh, 1:n), ind)
     ex.api_dense = (q..., dr016 = _ev_dr016(s, q.tprob), ind = ind, sdiac = v.stop >= 3 ? (ex.api::ApiCommon).sdi[2] : NaN32)
     if d.ptbal_stale_n < 0
         copyto!(d.ptbal_stale, 1, d.point_bal, 1, n); d.ptbal_stale_n = n

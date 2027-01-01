@@ -500,7 +500,7 @@ function sum_part1!(run::SumRun)
     # IND — IND1-seeded RDPSRT(.FALSE.), or the :257 identity RDPSRT(.TRUE.) with dead records), the same state the
     # first grow_cycle! rebuilds before DGDRIV. The setup pass used a fresh sort, so equal-DBH trees swapped their
     # PCT/PTBAL (MEASURED FVSem_g16 196420598020004 2012: 33 BAPctile/PtBAL cells permuted among tied records).
-    c == 0 && compute_density!(s; cratet_ind = _fvs_ind_lifecycle(s.variant))
+    c == 0 && compute_density!(s; cratet_ind = true)
     # Every FMDOUT ends with TONRMS = TONRMH = TONRMC = 0 (fmdout.f:273-275), whatever is reported; `_carb_row!` does so only for the
     # reports it is asked for, and CUTS without a cut leaves TONRMH alone
     s.fire === nothing || (s.fire.tonrms = 0f0; s.fire.tonrmh = 0f0; s.fire.tonrmc = 0f0)
@@ -775,8 +775,7 @@ function sum_part3!(run::SumRun, wwpb_barrier)
             s.control.ev_x.api_dense = nothing
             s.density.ptbal_stale_n = -1     # grincr.f:305-312 post-thin DENSE: PTBALT is fresh (nothing stale to restore)
             # its IND: CUTS's re-sort if a TREDEL deleted records, else (first cycle) still CRATET's
-            compute_density!(s; cratet_ind = (_fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) &&
-                                              !s.density.ind_resorted))
+            compute_density!(s; cratet_ind = s.control.cycle == Int32(0) && !s.density.ind_resorted)
             dbg_line!(s, :dense_cut, "(' CALLING DENSE (POST THIN), CYCLE=',I3)", dbg_icyc(s))
             dbg_any(s) && dbg_dense!(s, _mr_ind(s))
             (s.cover !== nothing && s.cover.active) && (k0 = dbg_sec!(s, :cvcut); cover_post_thin!(s.cover, s, rem.cuft, Float32(per)); dbg_sec!(s, k0))   # behind SILFTY
@@ -1286,7 +1285,7 @@ function summary_row(s::StandState; period::Int = 0, total_removed_merch::Real =
     # BM cycle-0 row: FVS's AVH (DENSE at cratet.f:692 / AVHT40 :624) walks the IND CRATET left — the IND1-seeded
     # RDPSRT(.FALSE.) of cratet.f:166 when no dead were deleted (:197 skips :270), else :270's fresh sort
     # (bm_cratet_ind!). A fresh sort here broke 40-TPA-cutoff DBH ties (23900114010900 PP/GF 8.3": 45 vs live 46).
-    toph = dt(stand_top_height(s; cratet_ind = cycle0 && _fvs_ind_lifecycle(s.variant)))
+    toph = dt(stand_top_height(s; cratet_ind = cycle0))
     qmd  = Float64(stand_qmd(s))   # QSDBT=ORMSQD (REAL): sumout.f:209 binds it whole to FVS_Summary; the .sum prints F5.1
     t = s.trees
     # STRICTLY SEQUENTIAL Float32 accumulation (ACC += VOL[i]·PROB[i], i=1..n) to match FVS's DISPLY DO-loop

@@ -244,74 +244,24 @@ function stand_sdimax(s::StandState)
 end
 
 """
-    stand_top_height(state)
+    stand_top_height(state; cratet_ind = false)
 
-Average height of the largest-diameter 40 trees/acre (AVHT40, the summary "top
-height"). Trees are taken in descending-DBH order; the last one is prorated to
-hit exactly 40 TPA. (Uses a sort — fine for once-per-cycle stats, not the hotpath.)
+Average height of the 40 thickest trees per acre, feet (avht40.f). FVS walks its index IND in the order of the last sort: CRATET's in the first cycle (`cratet_ind`; cratet.f sorts
+twice, RDPSRT(.TRUE.) and then RDPSRT(.FALSE.) on the result, and the sort is not stable), a fresh RDPSRT(DBH,IND,.TRUE.) afterwards (gradd.f:186, cuts.f:302, :1840, esnutr.f:129, :325).
+BC and ON take the 100 thickest per hectare (metric/so/avht40.f: TARG = 100.0/HAtoACR).
 """
-# Variants whose AVHT40/DENSE walk FVS's own IND lifecycle: CRATET's IND at cycle 0 ({v}/cratet.f RDPSRT(.FALSE.) on
-# IND1 / RDPSRT(.TRUE.) with dead records), then gradd.f:186's fresh RDPSRT(DBH,.TRUE.). The cratet.f sort blocks are
-# byte-identical in bm/ci/ut/tt (bm 159-166/270, ci 226-233/337, ut 214-221/325, tt 207-214/318) and ca/so
-# (139-142/246), ws (215-218/322); their gradd.f:186 is the same fresh RDPSRT(DBH,IND,.TRUE.). The block is in
-# EVERY variant's cratet.f (cr 139-146/250, kt 144-151/259, ie 182-189/293, em 146-153/257, ec 195-202/306,
-# nc/wc 136-143/247, ak 150-157/267, bc 124-131, oc 463-470, op 452-459, sn 150-157, ls 135-142), so it is the
-# base-code lifecycle, not a per-variant choice.
-_fvs_ind_lifecycle(v) = true
-
-"`stand_top_height(state)`: average height of the 40 thickest trees per acre, feet."
-function stand_top_height(s::StandState; cratet_ind::Bool = false, legacy_double::Bool = false)
+function stand_top_height(s::StandState; cratet_ind::Bool = false)
     t = s.trees
     t.n == 0 && return 0f0
-    # BM follows FVS's IND lifecycle exactly (dense.f:285-297 / avht40.f walk the CURRENT IND, no own sort):
-    # CRATET's IND at cycle 0 (bm_cratet_ind!), a fresh RDPSRT(DBH,.TRUE.) everywhere else (gradd.f:186,
-    # cuts.f:302/1840, esnutr.f:129/325). The empirical double sort below stays for the other variants.
-    # CI too: ci/cratet.f:230-233/:337 and ci/gradd.f:186 are the same pair of sorts (FIA 753188889290487 cycle-1
-    # ATAVH live 71.15 = the IND1-seeded walk; the double sort gave 70.95 ⇒ every CIVAR RELHT/PCTRED off).
-    if _fvs_ind_lifecycle(s.variant) && !legacy_double
-        idx = view(s.scratch.stat_idx, 1:t.n)
-        cratet_ind ? bm_cratet_ind!(s, idx) : _rdpsrt!(view(t.dbh, 1:t.n), idx)
-        # metric/so/avht40.f (ON) and metric/base/dense.f (BC, ON): TARG = 100.0/HAtoACR ("METRIC VERSION =
-        # 40.47/AC" — the 100 largest trees per ha), not the imperial 40/ac.
-        targ = (s.variant isa Ontario || s.variant isa BritishColumbia) ? 100f0 / 2.471f0 : 40f0
-        avh = 0f0; ssumn = 0f0
-        for k in 1:t.n
-            ii = Int(idx[k]); p = t.tpa[ii]
-            ssumn + p > targ && (p = targ - ssumn)
-            ssumn += p; avh += t.height[ii] * p
-            ssumn >= targ && break
-        end
-        return ssumn > 0f0 ? avh / ssumn : 0f0
-    end
-    # avht40.f sorts IND with FVS's RDPSRT (Scowen quickersort, descending DBH) — NOT a stable sort. The
-    # tie-break among equal-DBH trees decides WHICH tree lands at the 40-TPA boundary (and so its height
-    # enters AVH), so a stable `sortperm!` (ascending-index ties) diverges from live on tie-heavy stands.
-    # (The DG `point_basal_area!` also sorts by DBH but its BAL is an order-independent sum ⇒ tie order is
-    # inert there; only AVH exposes it.) Use the ported `_rdpsrt!` to match FVS's IND tie-break exactly.
     idx = view(s.scratch.stat_idx, 1:t.n)
-    dbhv = view(t.dbh, 1:t.n)
-    # FVS cratet.f computes the AVHT40 top-height IND by a DOUBLE sort: IND1 = a fresh RDPSRT(.TRUE.), then
-    # RDPSRT(.FALSE.) re-sorts that pre-ordered IND. RDPSRT is unstable, so the `.FALSE.` pass SWAPS equal-DBH
-    # ties (the later-read record lands at the 40-tpa boundary), which a single sort does NOT — this is the
-    # cycle-0 top-height divergence on tie-heavy stands (equal-DBH, different-height trees at the boundary).
-    # NOTE (dig-session #2): the per-cycle FVS path is gradd.f:186 CALL RDPSRT(...,.TRUE.) → dense.f (single
-    # sort), while cratet.f cycle-0 empirically double-sorts (dig-session #1). An empirical single-vs-double
-    # sweep over 4 tie-heavy stands REFUTED a global per-cycle-single fix: single fixes stand 232271267010854
-    # (2003) but REGRESSES the two dig-session #1 stands (1737985937290487 2024/2034, 163925866010854 1976);
-    # a 3rd (202594547010854) is sort-INDEPENDENT (genuine small-tree height ULP). The correct tie-break is
-    # stand-dependent because RDPSRT is an unstable quicksort on tied DBHs — no global sort choice is bit-exact.
-    # Double matches the most stands (2/4 fully), so it stays. Residual TopHt swings on tie-heavy dense stands
-    # are the cornered AVHT40 top-height tie-break ULP primitive (density BA/SDI/CCF preserved; converges).
-    _rdpsrt!(dbhv, idx)                 # LSEQ=.TRUE. → IND1
-    _rdpsrt!(dbhv, idx; lseq = false)   # LSEQ=.FALSE. → re-sort preserving IND1 (swaps ties, matches FVS)
+    cratet_ind ? bm_cratet_ind!(s, idx) : _rdpsrt!(view(t.dbh, 1:t.n), idx)
+    targ = (s.variant isa Ontario || s.variant isa BritishColumbia) ? 100f0 / 2.471f0 : 40f0
     avh = 0f0; ssumn = 0f0
     for k in 1:t.n
-        ii = Int(idx[k])
-        p = t.tpa[ii]
-        ssumn + p > 40f0 && (p = 40f0 - ssumn)
-        ssumn += p
-        avh += t.height[ii] * p
-        ssumn >= 40f0 && break
+        ii = Int(idx[k]); p = t.tpa[ii]
+        ssumn + p > targ && (p = targ - ssumn)
+        ssumn += p; avh += t.height[ii] * p
+        ssumn >= targ && break
     end
     return ssumn > 0f0 ? avh / ssumn : 0f0
 end

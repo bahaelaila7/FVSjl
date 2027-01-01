@@ -540,7 +540,7 @@ function _ev_dense(s::StandState; cycle0::Bool = false)
     x === nothing || return (tprob = x.tprob, ba = x.ba, relden = x.relden, rmsqd = x.rmsqd, avh = x.avh)
     t = s.trees; tprob = 0f0
     @inbounds for i in _dense_order(s); tprob += t.tpa[i]; end
-    avh = stand_top_height(s; cratet_ind = cycle0 && _fvs_ind_lifecycle(s.variant))
+    avh = stand_top_height(s; cratet_ind = cycle0)
     return (tprob = tprob, ba = stand_ba(s), relden = stand_ccf(s), rmsqd = stand_qmd(s), avh = avh)
 end
 
@@ -1183,7 +1183,7 @@ _ev_setdist!(ex, k::Int, d::NTuple{7,Float32}) = (for j in 1:7; ex.dist[j, k] = 
 # and sawlog cubic volume (CFV·PROB, …) — the tree list as EVMON phase 1 sees it.
 function _ev_cur_dists!(s::StandState)
     t = s.trees; n = t.n; ex = s.control.ev_x
-    ind = _ev_dbh_order(s)
+    ind = _mr_ind(s)                                                           # IND: in the first cycle still CRATET's
     tp = view(t.tpa, 1:n)
     _ev_setdist!(ex, 3, _ev_pctile_dist(n, ind, tp, t.dbh))
     _ev_setdist!(ex, 4, _ev_pctile_dist(n, ind, Float32[t.cuft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
@@ -1221,7 +1221,7 @@ end
 # ONTRES (cuts.f:1845): the residual TPA distribution after TREDEL.
 function _ev_res_dist!(s::StandState)
     t = s.trees; n = t.n
-    _ev_setdist!(s.control.ev_x, 11, _ev_pctile_dist(n, _ev_dbh_order(s), view(t.tpa, 1:n), t.dbh))
+    _ev_setdist!(s.control.ev_x, 11, _ev_pctile_dist(n, _mr_ind(s), view(t.tpa, 1:n), t.dbh))
     return
 end
 

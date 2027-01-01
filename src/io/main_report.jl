@@ -196,7 +196,7 @@ end
 function _mr_ind(s)
     n = s.trees.n; ind = Vector{Int32}(undef, n)
     n == 0 && return ind
-    (s.control.cycle == Int32(0) && !s.density.ind_resorted && _fvs_ind_lifecycle(s.variant)) ? bm_cratet_ind!(s, ind) :
+    s.control.cycle == Int32(0) && !s.density.ind_resorted ? bm_cratet_ind!(s, ind) :
         rdpsrt!(n, s.trees.dbh, ind, true)
     return ind
 end

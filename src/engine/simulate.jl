@@ -1505,7 +1505,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # BM: the first grow cycle's DGDRIV reads the PCT that CRATET's DENSE (cratet.f:692) built over CRATET's IND
     # (IND1-seeded RDPSRT, see bm_cratet_ind!), not a fresh gradd.f:186-style sort; a thin re-sorts (cuts.f:302).
     _rd_nodense = s.root_disease isa RootDiseaseState && s.root_disease.skip_dense   # rd_mn1_compress! (no DENSE)
-    _cratet_ind = _fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) && !s.density.ind_resorted
+    _cratet_ind = s.control.cycle == Int32(0) && !s.density.ind_resorted
     _rd_nodense ? (s.root_disease.skip_dense = false) :
     compute_density!(s; cratet_ind = _cratet_ind)   # CI: ci/cratet.f:230-233/:337 → :732 DENSE, same as BM
     # ... and the first cycle's UPDATE (update.f:93) / VOLS PCTILE sums OMORT(7)/OACC(7) over that same CRATET IND: no
@@ -1611,7 +1611,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # ATCCF 0.31797519 (the 517-record list) vs jl 4.3966694 / 0.3178981 (the 461 records left after COMCUP dropped 56 PROB<=1E-5 stubs).
     api_stale = s.control.ev_x.api_dense !== nothing        # the API has changed the trees after the last DENSE: it stays the last one
     dbg_sec!(s, :dense_cut)
-    (rem.tpa > 0f0 && !api_stale) && (compute_density!(s); s.control.ev_x.rd_dense = nothing)
+    (rem.tpa > 0f0 && !api_stale) && (compute_density!(s; cratet_ind = s.control.cycle == Int32(0) && !s.density.ind_resorted); s.control.ev_x.rd_dense = nothing)
     es_at_avh = s.plot.avg_height; es_at_ba = s.plot.basal_area; es_at_relden = s.plot.relative_density
     s.plot.at_avg_ht = es_at_avh; s.plot.at_ba = es_at_ba
     isempty(s.estab.addtrees) || (s.plot.sdi_after_cut = stand_sdi_reineke(s))          # grincr.f:333 SDIAC
