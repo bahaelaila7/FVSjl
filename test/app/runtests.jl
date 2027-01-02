@@ -88,7 +88,7 @@ end
     c = up("clim.csv", "Stand,Scenario,Year,mat,map\nMINE,CGCM3_A2,1990,3.7,876\nMINE,CGCM3_A2,2030,4.9,860\n"); @test c["kind"] == "climate" && c["scenarios"] == ["CGCM3_A2"]; api("POST", "$P/import"; body = Dict("kind" => "climate", "token" => c["token"], "file" => c["file"])); @test api("GET", P)["climates"] == ["CGCM3_A2"]
     @test occursin("../../FVS_Climate.csv", api("POST", "$P/keywords"; body = plan(act("climate", Dict("scenario" => "CGCM3_A2"))))["text"])
     y = up("thin.yaml", read(joinpath(A.GUIDE, "tutorials", "files", "thin.yaml"), String)); @test y["kind"] == "keywords" && occursin("THIN", y["text"]) && isempty(y["unknown"])
-    t = up("t.tre", read(joinpath(A.ROOT, "examples", "western_ie", "western_ie.tre"))); @test t["kind"] == "trees" && t["odd"]
+    t = up("t.tre", read(joinpath(A.ROOT, "examples", "western_ie", "western_ie.tre"))); @test t["kind"] == "trees" && t["odd"] && t["count"] == 0 && occursin("columns 31-34 is not a number", t["why"])
     fmt = "(T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,T52,I2,T66,5I1,T54,7I1,T75,F3.0)"; t = up("t.tre&format=" * HTTP.escapeuri(fmt), read(joinpath(A.ROOT, "examples", "western_ie", "western_ie.tre"))); @test !t["odd"] && "LP" in t["species"]
 end
 refuse_all() = fails("POST", "$P/take"; body = Dict("path" => "sub/mine.csv")) == 404

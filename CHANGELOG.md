@@ -368,6 +368,7 @@ intention is not clear is still the same as in FVS.
 - **BC and ON:** the form "Smallest cut worth doing" writes its values in the order of the `MINHARV` card of these variants; until 0.4.3 they came in the order of the US card, so that a cut was compared with the wrong minimum. The conditions "growth has passed its
   peak", "stocking is above or below normal" and the density index after Zeide compare values of the same unit. Please check plans in BC and ON that use one of these four.
 - **ON:** the merchantable volume of the results is the gross merchantable volume (GMV); the app showed the total volume in its place, and no net volume in the tables by species and size. Results of a run without a database are shown in BC and ON as well.
+- A tree file (`.tre`) that does not fit the usual columns: the app says what does not fit and asks for the columns. It showed trees with zeros.
 
 ### Updating
 

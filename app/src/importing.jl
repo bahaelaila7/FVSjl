@@ -23,7 +23,11 @@ end
 function look_at(app, dir, d, name; format = "")
     p = joinpath(d, name); ext = lowercase(splitext(name)[2])
     if ext == ".tre"
-        convert_file(app, Dict("op" => "convert", "dir" => d, "from" => name, "to" => "from_tre.csv", "format" => replace(first(strip(format), 1000), r"\s+" => "")))
+        try convert_file(app, Dict("op" => "convert", "dir" => d, "from" => name, "to" => "from_tre.csv", "format" => replace(first(strip(format), 1000), r"\s+" => "")))
+        catch e                                                             # text where a number belongs: the page asks for the columns
+            e isa Problem && occursin("TREEFMT", e.message) || rethrow()
+            return Dict{String,Any}("kind" => "trees", "count" => 0, "columns" => true, "odd" => true, "why" => e.message)
+        end
         t = trees_found(read(joinpath(d, "from_tre.csv"), String), "from_tre.csv"); t["columns"] = true; t["odd"] = !any(s -> occursin(r"^[A-Za-z]", s) || length(s) == 3, t["species"]); return t      # FVS reads such a file by columns (keyword TREEFMT)
     elseif ext in (".csv", ".txt", ".tsv"); return trees_found(as_text(read(p)), name)
     elseif ext in (".db", ".sqlite", ".sqlite3", ".db3"); return data_found(p)
