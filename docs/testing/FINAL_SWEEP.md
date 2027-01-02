@@ -220,12 +220,8 @@ At the end of the trials 16 cases were open, 12 of them only with a script of ca
 
 ## Known differences
 
-Found in the trials, traced, and not changed. Neither of the first two is a different projection of a stand.
-
-- **`MPBECHO` without a file name.** FVS takes the next card as the name and leaves an empty file with that name; FVSjl makes no file (lpmpb/mpbin.f:376-400; BC-1312-17).
-- **A scorch height of 0 in a fire above 60 °C** is printed as -0.0 by FVS and as 0.0 by FVSjl (fire/vbase/fmburn.f:471; ON-1312-13).
-
-Found with scripts of calls to the library interface (stop points, changed and added trees), compared with the shared libraries of FVS:
+None of the keyword runs of the trials differs any more from FVS with the corrections, except for the input without a meaning under ON-21-89 below. What is left was found with scripts of calls to the library interface (stop points, changed and added trees), compared with the
+shared libraries of FVS:
 
 - **`MORTMULT` added with two of its four values** (CA-43-10). FVS takes the diameter limits from what an earlier activity left in memory (ca/morts.f:151-152). With all four values both are the same.
 - **Trees of 999 inches and more** (CS-43-3) are not in the stand density index of FVS (base/fvs.f:450, base/grincr.f:244).
