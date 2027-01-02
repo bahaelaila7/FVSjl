@@ -2243,7 +2243,11 @@ BFFDLN    FD               0.1
 VOLEQNUM  FD        I00FW2W202
 BFVOLUME           2FD
 CFVOLEQU
+    0.0500    0.0020    0.0000    0.0000    0.0000    0.0000    0.0000
+    0.1000    0.0019    0.0000    0.0000    0.0000    0.0000    0.0000
 BFVOLEQU
+    0.0500    0.0020    0.0000    0.0000    0.0000    0.0000    0.0000
+    0.1000    0.0019    0.0000    0.0000    0.0000    0.0000    0.0000
 NOTREES
 ZZCHECK
 PROCESS
@@ -2347,8 +2351,71 @@ VOLEQNUM   NATIONAL CRUISE SYSTEM VOLUME EQUATION NUMBERS CHANGED FOR SPECIES=FD
 BFVOLUME   MERCHANTABILITY STANDARDS FOR SPECIES= FD  (CODE=  3) ARE:  MINIMUM DBH= 17.50; TOP DIAMETER= 10.00; STUMP HEIGHT= 30.00
            FORM CLASS=  0.00
 
+CFVOLEQU   DEFAULT COEFFICIENTS FOR CUBIC METER VOLUME
+           EQUATIONS REPLACED FOR ALL SPECIES.
+           TRANSITION SIZE CODE =    0;   TRANSITION SIZE =       0.00
+           COEFFICIENTS FOR TREE THAT IS SMALLER THAN TRANSITION SIZE:
+                0.05000     0.00200     0.00000     0.00000     0.00000     0.00000     0.00000
+           COEFFICIENTS FOR TREE THAT IS LARGER THAN TRANSITION SIZE:
+                0.10000     0.00190     0.00000     0.00000     0.00000     0.00000     0.00000
+
+BFVOLEQU   DEFAULT METRIC COEFFICIENTS FOR BOARD VOLUME
+           EQUATIONS REPLACED FOR ALL SPECIES.
+           TRANSITION SIZE CODE =    0;   TRANSITION SIZE =       0.00
+           COEFFICIENTS FOR TREE THAT IS SMALLER THAN TRANSITION SIZE:
+                0.05000     0.00200     0.00000     0.00000     0.00000     0.00000     0.00000
+           COEFFICIENTS FOR TREE THAT IS LARGER THAN TRANSITION SIZE:
+                0.10000     0.00190     0.00000     0.00000     0.00000     0.00000     0.00000
+
+NOTREES    NO PROJECTABLE TREE RECORDS EXPECTED.
+           (EZCRUISE OPTION IN REGENERATION ESTABLISHMENT MODEL IS AUTOMATICALLY INVOKED.)
+
+ 'ZZCHECK ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=  28
+
+PROCESS    PROCESS THE STAND.
 @@DFLT
-=cuts1
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+TREEFMT    (I4,T1,I7,F6.0,I1,A3,F5.1,F4.1,2F5.1,F5.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
+
+
+DESIGN     BASAL AREA FACTOR=    9.2; INVERSE OF FIXED PLOT AREA=  741.3; BREAK DBH=   12.7
+           NUMBER OF PLOTS=     1; NON-STOCKABLE PLOTS=     0; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+STDINFO    BEC=ICHmw2/01      ; AGE=    0; ASPECT AZIMUTH IN DEGREES=   0.; SLOPE=   5.%
+           ELEVATION (M)= 1158.2; REFERENCE CODE=
+
+ MAXIMUM BASAL AREA FOR ICHmw2/01      IS SET BY DEFAULT TO:  89.0 SQ M/HA.
+
+ SPECIES      PW      LW      FD      BG      HW      CW      PL      SE      BL      PY
+ SDI MAX    2066.   2066.   2066.   2066.   2066.   2066.   2066.   2066.   2066.   2066.
+
+ SPECIES      EP      AT      AC      OC      OH
+ SDI MAX    2066.   2066.   2066.   2066.   2066.
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT
+------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- ------- ---------- ----------
+  PW    ---        ---         LW    ---        ---         FD    I00FW2W202 ---         BG    ---        ---
+  HW    ---        ---         CW    ---        ---         PL    ---        ---         SE    ---        ---
+  BL    ---        ---         PY    ---        ---         EP    ---        ---         AT    ---        ---
+  AC    ---        ---         OC    ---        ---         OH    ---        ---
+SITECODE   SITE INDEX INFORMATION:
+            PW=   0.0;  LW=   0.0;  FD=   0.0;  BG=   0.0;  HW=   0.0;  CW=   0.0;  PL=   0.0;  SE=   0.0; BL=   0.0
+            PY=   0.0;  EP=   0.0;  AT=   0.0;  AC=   0.0;  OC=   0.0;  OH=   0.0
+           SITE SPECIES=FD CODE=    3
+           NOTE: SITE INDEX IS NOT USED IN THIS VARIANT.  VALUES ARE PRINTED FOR INFORMATIONAL PURPOSES.
+
+ INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=       0
+----------------------------------------------------------------------------------------------------------------------------------
 @@KEY files
 STDIDENT
 Sfiles

@@ -282,11 +282,13 @@ function _svs_write_tree!(io::IO, sp2::AbstractString, rec::Integer, dbh::Float3
 end
 
 # --- minimal Fortran edit-descriptor emitters (fixed width, blank-filled, gfortran rounding) ---
-_svs_i(v::Integer, w::Integer) = lpad(string(v), w)
+"A number in its column: one that does not fit becomes asterisks, without the zero before the point if that is enough."
+_svs_w(t::String, w::Integer) = length(t) <= w ? lpad(t, w) : (u = replace(t, r"^(-?)0\." => s"\1."); length(u) <= w ? u : "*"^w)
+_svs_i(v::Integer, w::Integer) = _svs_w(string(v), w)
 _svs_i4(v::Integer) = lpad(string(v), 4, '0')                       # I4.4
-_svs_f(v::Real, w::Integer, d::Integer) = lpad(_fmt_fixed(Float64(v), d), w)
+_svs_f(v::Real, w::Integer, d::Integer) = _svs_w(_fmt_fixed(Float64(v), d), w)
 "Fortran F<w>.0 — nearest (ties to even), printed WITH a trailing decimal point (73.0 → \"   73.\")."
-_svs_f0(v::Real, w::Integer) = lpad(_fmt_fixed(Float64(v), 0) * ".", w)
+_svs_f0(v::Real, w::Integer) = _svs_w(_fmt_fixed(Float64(v), 0) * ".", w)
 
 """Format `v` with exactly `d` fractional digits the way gfortran's F edit descriptor does: the exact binary value rounded to
 nearest, an exact tie to EVEN (gfortran-16: 0.25 → F6.1 \"0.2\", 72.5 → F6.0 \"72.\") — C printf semantics."""

@@ -24,6 +24,7 @@ using Test, FVSjl, SHA, SQLite
                        r"(ESTAB: IDT=)(\s+0|[3-9]\d{3}|\d{5}|-\d+|\*+);" => s"\1 #;",
                        r"(IN ESSUBH \(1\) DELAY=.{10,20}? N=) *-?\d+" => s"\1 #",
                        r"(LOOPING BY NTIMES.*ITPP=) *-?\d+" => s"\1 #",
+                       r"(IN REGENT SI,RELSI,X,ISPC,J = .*?) +-?\d+ *(?=\n)" => s"\1 #",
                        r"\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (?:ON .)?[0-9a-f]{8}" => "#")
             t = replace(t, a => b)
         end

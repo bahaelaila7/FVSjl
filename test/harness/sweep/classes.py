@@ -78,6 +78,7 @@ def inside(d, rc):
             for k, v in r.items():
                 if isinstance(v, float) and not math.isfinite(v): say((t, k, "finite"), f"{at}: {k} is {v}")
                 elif number(v) and v < 0 and re.fullmatch(NOT_NEGATIVE, k): say((t, k, "negative"), f"{at}: {k} is {v}")
+                elif number(v) and k in ("dbh", "qmd") and v > 500: say((t, k, "size"), f"{at}: {k} is {v}")      # inches or cm: no tree is as thick as this
             for q, whole, parts in SUMS:
                 if re.fullmatch(q, t):
                     w = [v for k, v in r.items() if re.fullmatch(whole, k) and number(v)]; p = [v for k, v in r.items() if re.fullmatch(parts, k) and not re.fullmatch(whole, k) and number(v)]

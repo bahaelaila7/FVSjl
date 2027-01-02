@@ -1,0 +1,29 @@
+--- a/ak/regent.f
++++ b/ak/regent.f
+@@ -364,13 +364,22 @@
+ C  USE INVERTED CHAPMAN RICHARDS FUNCTION (INVENTORY EQUATION) TO CALCULATE
+ C  DIAMETERS (DK,DKK)
+ C----------
+-          DK = 1/HTT12(ISPC) * LOG(1-((HK-4.5)/HTT11(ISPC))**
+-     &         (1/HTT13(ISPC)))
++C  A HEIGHT AT OR ABOVE THE LIMIT OF THE CURVE HAS NO DIAMETER (-1).
++          DK = ((HK-4.5)/HTT11(ISPC))**(1/HTT13(ISPC))
++          IF(DK .GE. 1.0) THEN
++            DK = -1.0
++          ELSE
++            DK = 1/HTT12(ISPC) * LOG(1-DK)
++          ENDIF
+           IF(H .LE. 4.5) THEN
+             DKK=D
+           ELSE
+-            DKK = 1/HTT12(ISPC) * LOG(1-((H-4.5)/HTT11(ISPC))**
+-     &         (1/HTT13(ISPC)))
++            DKK = ((H-4.5)/HTT11(ISPC))**(1/HTT13(ISPC))
++            IF(DKK .GE. 1.0) THEN
++              DKK = -1.0
++            ELSE
++              DKK = 1/HTT12(ISPC) * LOG(1-DKK)
++            ENDIF
+          ENDIF
+ 
+           IF(DEBUG)WRITE(JOSTND,*)'INVENTORY EQN DUB',' K=',K,' ISPC=',

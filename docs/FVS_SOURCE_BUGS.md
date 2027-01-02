@@ -2000,6 +2000,9 @@ Patch: `docs/patches/livecrash_htdbh_inverse_west.patch` returns D = -1 there. E
 and uses its rule of thumb (DG = 0.2·HTG·BARK). The eastern clamp to 0.9999·P2 is no use in the west: DK became 1e24 for CA willow, and whole stands died.
 FVSjl: `curtis_arney_dbh` (src/engine/volume.jl), one function for all variants. With the patched Fortran no stand stops and no other one changes;
 FVSjl matches it on all 388 stands at the asymptote.
+Alaska has a curve of another form (Chapman-Richards, ak/regent.f:367-373) with the same limit. AK-21-85, an ordinary stand with a cycle of 20 years: red alder seedlings
+on a good site reach 147 ft, 28 ft above the limit of the curve; FVS stops there, and FVSjl went on with diameters that are no number. The correction is the same, D = -1:
+[livecrash_ak_regent_height_limit.patch](patches/livecrash_ak_regent_height_limit.patch) (2027-01-02, repaired in 0.4.4).
 Credit: raised by their [PR 157](https://github.com/advanced-forestry-systems/fvs-modern/pull/157). The PR extended the guard to the western
 htdbh.f copies, canada/on and the CI, TT and UT regent.f. The measurements and the patch are ours.
 **Divergence from stock FVS:** only where stock stops.
@@ -3149,8 +3152,8 @@ Patch: `docs/patches/livecrash_dgscor_endless.patch` (after 100,000 draws, the b
 ## canada/on/morts.f:667, canada/on/volont.f — square roots of negative numbers (Ontario; 2026-12-29, not patched in the shared oracles)
 
 MORTS takes the root of SD2SQN/TN. In a stand that is dying out, rounding can leave SD2SQN slightly below 0. VOLONT solves the taper equation for the height of the merchantable top; for a
-diameter that the curve does not reach, three of its roots have negative arguments. FVSon stops with SIGFPE in both places; without the traps the volume or the mortality is NaN.
-Patch: `docs/patches/livecrash_on_sqrt.patch` (MORTS ends its loop as for TN = 0; VOLONT returns no merchantable height).
+diameter that the curve does not reach, its two square roots or its cube root (`**(1.0/3.0)`) have negative arguments. FVSon stops with SIGFPE in both places; without the traps the volume or the mortality is NaN.
+Patches: `docs/patches/livecrash_on_sqrt.patch` (MORTS ends its loop as for TN = 0; VOLONT returns no merchantable height) and `docs/patches/livecrash_on_zakht_cube_root.patch` (the same for the cube root).
 
 **Divergence from stock FVS:** FVSjl does the same as the patched program. Upstream draft: fvs-111.
 

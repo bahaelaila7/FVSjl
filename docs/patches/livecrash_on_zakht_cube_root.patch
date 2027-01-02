@@ -1,0 +1,15 @@
+--- a/canada/on/volont.f
++++ b/canada/on/volont.f
+@@ -359,4 +359,10 @@
+       T62 = SQRT(CA_H * T60)
+-      T69 = ((9.*T7*B2(J) - 72.*T7*T9 + 27.*T11*G2(J) +
+-     &        27.*T7*T13 + 2.*T15 + 3.*T3*T62)/T15/T43)**(1.0/3.0)
++      T69 = (9.*T7*B2(J) - 72.*T7*T9 + 27.*T11*G2(J) +
++     &        27.*T7*T13 + 2.*T15 + 3.*T3*T62)/T15/T43
++C     THE STEM INSIDE BARK IS THINNER THAN THE TOP DIAMETER
++      IF (T69 .LE. 0.0) THEN
++        ZHT = 0.0
++        RETURN
++      ENDIF
++      T69 = T69**(1.0/3.0)
+       T71 = K*G2(J)

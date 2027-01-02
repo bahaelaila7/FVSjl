@@ -48,12 +48,24 @@ whose results had changed. The goldens were renewed from the corrected FVS and t
 - Root disease in stands with many tree records: density before the first cut, and the order of trees with the same diameter (a fault of FVSjl).
 - The Douglas-fir beetle without trees of 9 inches and more (a run without end), and `COVER` when all trees have died (a stop); both are faults of FVS that FVSjl had copied.
 
-Proven faults of FVS that are corrected in 0.4.4: 106. Diameters of sprouts close to the greatest height of their height curve stay as in FVS; that needs a decision of the FVS developers.
+Proven faults of FVS that were corrected at this point: 106. Diameters of sprouts close to the greatest height of their height curve stay as in FVS; that needs a decision of the FVS developers.
 
-The 4,291 runs of the trial were repeated on `be7da1c70`: all 4,191 that both programs can complete are equal ([table](CERTIFICATION_STATUS.md)). Of 81 runs with fields left blank, 77 are equal, FVS stops in one, and three differ in lines of the text report or of the list of messages only (two in ON, one in KT; planned for 0.4.5). The 903 trial runs with root disease, `COVER` or the beetle on the final code: 876 equal, 23 in which FVS stops, 2 in which both stop, and 2 that no program of FVS can run as they are meant.
+The 4,291 runs of the trial were repeated on `be7da1c70`: all 4,191 that both programs can complete are equal ([table](CERTIFICATION_STATUS.md)). Of 81 runs with fields left blank, 77 are equal, FVS stops in one, and three differed in lines of the text report or of the list of messages only (two in ON, one in KT; corrected since). The 903 trial runs with root disease, `COVER` or the beetle on the final code: 876 equal, 23 in which FVS stops, 2 in which both stop, and 2 that no program of FVS can run as they are meant.
 Full suite and tiered suite on `be7da1c70`: 446 files, of which 55 failed, all with expected values from before the correction of the snag height. Those values were made again with the corrected FVS, and only where FVS without that one correction gives the old value exactly.
-**Final test run of 0.4.4** on the final code (`560e2eded`; the files with renewed values on `3abec2c7b`, the same source): 198,212 checks in 446 test files, among them the tiered suite of 24 variants. Every file passed. In a first round three files had failed: two with values
+**Test run** on the code of that day (`560e2eded`; the files with renewed values on `3abec2c7b`, the same source): 198,212 checks in 446 test files, among them the tiered suite of 24 variants. Every file passed. In a first round three files had failed: two with values
 from before the correction of the snag height, and one that compared two switches which FVS prints before it sets them; they passed after that. Web app: 136 and 170 checks passed.
+
+**Held back once more (2027-01-02, `unclear-044`, `small-044`).** The points that were still listed as open were settled before the release, and the search for their causes found more faults in both programs:
+
+- Every stand of a run starts afresh. Each of 1,558 later stands of 886 runs, and of 538 later stands of 275 runs with insect models, was also run alone. 13 of the first, and a few with the budworm model, had other tables than alone, because FVS, and FVSjl with it, kept values of the stand before. None differs now.
+- 1,516 new runs that combine more: several stands, two and more extensions, the insect models, all zones of BC. 1,447 were equal at once. Corrected in FVSjl: the order of blister rust and root disease in a cycle; sizes of snags, infection by height and potential fire
+  in OC, where ORGANON grows the trees earlier in the cycle; planted heights in cycles of less than 5 years (WC, PN, OP). Corrected in both: the mortality and the growth limits of BC after a restart, the values of a second tree list request, the double
+  calibration of shrubs, the running number of activities that models schedule, and pictures of a fire with top-killed trees, which do not end in FVS.
+- 41 runs with blister rust and root disease in one stand, of which 21 were wrong before.
+- Ten output and trace texts.
+
+Full suite and tiered suite on the final code (`@@G@@`): @@K@@ checks in @@F@@ test files, all passed. All @@N@@ runs of the trials on the same code: [table](CERTIFICATION_STATUS.md). Web app: @@W@@ checks passed.
+95 reports for the FVS developers were drafted, one for each group of corrections that had none; all patches apply to unchanged upstream FVS (`5fa2d247`).
 
 ## Review of the web app, 2026-12-30 (`release-publish`)
 

@@ -163,10 +163,10 @@ function cuts_entry_tredel!(s::StandState; save_ptbal::Bool = false)
         @inbounds for i in 1:n; t.tpa[i] <= 1f-10 && (any = true; break); end
         if any && n <= length(d.point_bal)
             copyto!(d.ptbal_stale, 1, d.point_bal, 1, n); d.ptbal_stale_n = n
-            if s.control.cycle > 0                           # the sums over the shorter list would round differently
-                point_density!(s)
-                d.dense_stale = vcat(Float32[stand_ba(s), stand_top_height(s), stand_qmd(s), stand_ccf(s), stand_tprob(s)], d.point_ba, d.point_ccf, d.point_tpa)
-            end
+            ci = s.control.cycle == Int32(0) && !d.ind_resorted  # the sums over the shorter list would round differently
+            if s.control.cycle == Int32(0); point_basal_area!(s; cratet_ind = ci); stand_pct!(s; cratet_ind = ci); copyto!(d.ptbal_stale, 1, d.point_bal, 1, n); end
+            point_density!(s)
+            d.dense_stale = vcat(Float32[stand_ba(s), stand_top_height(s; cratet_ind = ci), stand_qmd(s), stand_ccf(s), stand_tprob(s)], d.point_ba, d.point_ccf, d.point_tpa)
         end
     end
     svs_tdel!(s, 1f-10)                                      # SVTDEL (tredel.f:73)

@@ -52,6 +52,7 @@ def mask(t):
                  (r'(ESTAB: IDT=)(\s+0|[3-9]\d{3}|\d{5}|-\d+|\*+);', r'\1 #;'),                # ESNUTR: IDT without a tally card
                  (r'(IN ESSUBH \(1\) DELAY=.{10,20}? N=) *-?\d+', r'\1 #'),                    # AK ESSUBH: N
                  (r'(LOOPING BY NTIMES.*ITPP=) *-?\d+', r'\1 #'),                              # AK ESTAB: ITPP of the first plot
+                 (r'(IN REGENT SI,RELSI,X,ISPC,J = .*?) +-?\d+ *(?=\n)', r'\1 #'),               # UT REGENT: J
                  (r'\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (?:ON .)?[0-9a-f]{8}', '#')):
         t = re.sub(a, b, t)
     out = []; unset = True                       # CS LS NE REGENT: HTG1 and AGET of the trees ahead of the first one with an age
@@ -73,7 +74,7 @@ def run(c, d):
     if c['v'] in NOTRAP:
         so = os.path.join(d, 'notrap.so'); env['LD_PRELOAD'] = so
         subprocess.run(['gcc', '-shared', '-fPIC', '-x', 'c', '-', '-o', so], input=b'void _gfortran_set_fpe(int e) { (void)e; }', check=True)
-    exe = f"{REPAIRED}/FVS{c['v']}" if c['v'] != 'ut' else f"{ORACLES}/FVS{c['v']}_up"
+    exe = f"{REPAIRED}/FVS{c['v']}"
     p = subprocess.run(f"ulimit -c 0; ulimit -f 1000000; exec timeout 100 {exe} --keywordfile=s.key", shell=True, cwd=d, env=env,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if p.returncode not in (0, 10, 20): sys.exit(f"{c}: exit code {p.returncode}")

@@ -1,0 +1,14 @@
+--- a/organon/start2.f
++++ b/organon/start2.f
+@@ -1047,6 +1047,11 @@
+      2           2.898, 2.878, 2.861, 2.845, 2.831, 2.819, 2.807, 2.797,
+      3           2.787, 2.779, 2.771, 2.763, 2.756, 2.750, 2.704, 2.660,
+      4           2.617, 2.576/
++C     NO CALIBRATION WHEN EVERY PREDICTED VALUE IS ZERO
++      IF(XSS.LE.0.0) THEN
++         BETA=1.0
++         RETURN
++      ENDIF
+       BETA=YXS/XSS
+       IDEGF=N-1
+       DEGF=FLOAT(IDEGF)

@@ -178,7 +178,7 @@ function algcmp_code!(s, D::Bool, expr::AbstractString, lif::Bool, nodes...; tab
             lstone = false
         else
             k = _dbg_token(names, tok)                                       # 500: no number here
-            k == 500 && !_ev_known(names, tok) && return false               # EVMKV: its table is full (algcmp.f:414, GOTO 470); SELECTED and the like are known
+            k == 500 && !_ev_known(names, tok) && (put_text!(s, :evmkv_text); return false)      # EVMKV: its table is full (algcmp.f:414, GOTO 470); SELECTED and the like are known
             push!(st, k); lstone = 1 <= k <= 9
         end
         return true

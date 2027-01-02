@@ -2092,7 +2092,10 @@ function ev_compile(expr::AbstractString; lif::Bool = false, s = nothing)
     consts = Float32[]; names = String[]               # those new in this expression
     function name!(nm)                                 # EVMKV: false when the table is full
         (s === nothing || nm in names || _ev_known(s, nm)) && return true
-        length(s.control.compute_names) + length(names) < _EV_MXTST5 || (_ev_table_full!(s); return false)
+        if length(s.control.compute_names) + length(names) >= _EV_MXTST5
+            dbg_any(s) ? hold_text(() -> _ev_table_full!(s), s, :evmkv_text) : _ev_table_full!(s)      # the trace of ALGCMP has the name first: `algcmp_code!`
+            return false
+        end
         push!(names, nm); return true
     end
     room(k) = store === nothing || store.icod + k <= _OP_MAXCOD
@@ -2518,8 +2521,8 @@ function _parms_store!(s::StandState, kw::String, tag, idt::Integer, vals::Vecto
         fs = s.fire; k = _simfire_slot(fs, seq)
         fyear = k !== nothing ? Int(fs.fire_schedule[k][1]) : expn_date(c, idt)
         ev = (Float32(fyear), p(1), Float32((Int32(1) <= fc <= Int32(4)) ? fc : Int32(0)),
-              Float32(unsafe_trunc(Int32, p(3))), Float32(round(Int32, p(4), RoundNearestTiesAway)),
-              p(5), Float32(round(Int32, p(6), RoundNearestTiesAway)))
+              Float32(unsafe_trunc(Int32, p(3))), clamp(Float32(round(Int32, p(4), RoundNearestTiesAway)), 0f0, 1f0),      # the limits of the card: docs/patches/fmburn_simfire_parms_limits.patch
+              clamp(p(5), 0f0, 100f0), clamp(Float32(round(Int32, p(6), RoundNearestTiesAway)), 1f0, 4f0))
         k === nothing ? push!(fs.fire_schedule, ev) : (fs.fire_schedule[k] = ev)
         _fire_sync!(fs)
     elseif tag === :fmortmlt                              # fmmain.f:79-90 PRMS = (multiplier, species IFIX, DBH lo, DBH hi)
