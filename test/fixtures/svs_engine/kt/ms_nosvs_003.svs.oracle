@@ -6,7 +6,7 @@
 ;                  trcl  stus             fang
 ;species        tr#  |crcl|   dbh   ht lang |edia crd  cr    crd  cr    crd  cr    crd  cr ex mk  xloc    yloc  z
 #FIRE_LINE   81.18  89.57  84.95  80.95  73.89  65.78  70.82  72.21  63.44  62.70  55.08  55.57  65.14  63.03  52.88  48.37  50.99  35.30  39.19  36.24
-#PRE_FIRE_LOAD   3.68  29.86   2.60   0.55   5.40  23.59
+#PRE_FIRE_LOAD   0.00   0.00   0.00   0.00   0.00   0.00
 #POST_FIRE_LOAD   0.43   0.09   0.77   1.39   1.39   0.00
 @flame.eob       465 99 0 1 0    1.    6.  176 0   1.9 0 0 0 0 0 0 0 1 0  168.74   45.66    0.00
 @flame.eob       466 99 0 1 0    0.   16.  350 0   1.7 0 0 0 0 0 0 0 1 0  105.97   64.67    0.00

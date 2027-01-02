@@ -1282,7 +1282,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                            ((Float32(per) - 5f0) / Float32(per)) * s.plot.at_avg_ht
                     hg5, _ = _rg_smhgdg(s.variant, sp, 1f0, 0.1f0, 0.5f0, 0f0, 0f0, si, avht)   # PN: no DF King SI
                     hht_wc = 1f0 + hg5
-                    per < 5 && (hht_wc *= Float32(per) / 5f0)
+                    per < 5 && (hht_wc = hht_wc * Float32(per) / 5f0)          # essubh.f:86 from left to right
                     hht_wc
                 end
             elseif s.variant isa Olympic
@@ -1297,7 +1297,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                            ((Float32(per) - 5f0) / Float32(per)) * s.plot.at_avg_ht
                     hg5, _ = op_smhgdg(sp, 1f0, 0.1f0, 0.5f0, 0f0, 0f0, avht, si)
                     hht_op = 1f0 + hg5
-                    per < 5 && (hht_op *= Float32(per) / 5f0)
+                    per < 5 && (hht_op = hht_op * Float32(per) / 5f0)          # essubh.f:86 from left to right
                     hht_op
                 end
             elseif s.variant isa SouthCentralOregon

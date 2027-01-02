@@ -1450,7 +1450,7 @@ a negative base to a non-integer power is invalid. The negative height comes fro
 `DG·DGM + DG2·DGM²` factor goes negative for a large DGM, e.g. OH HTM 11.44 m, DGM 18.92 cm ⇒ V3HTG −63.8 ft. Those DGs
 come from the EP/OH stale DDS (bug 3) scaled ×4 by the ln(4)-capped calibration. A zero height with the new-model
 exponent < 0 traps too (0**x divides by zero).
-FIX: `IF (HTM .LE. 0.0) RETURN` (V3HTG = 0, zero growth) right after HTM/D/DGM are formed. Stock traps on every such call of the
+FIX: `IF (HT .LE. 0.0) RETURN` (V3HTG = 0, zero growth) right after the test of LTH%FIT. Stock traps on every such call of the
 new model; the old model's exponent is positive for these species, where 0**x = 0 already gave 0. FVSjl's
 britishcolumbia/height_growth.jl already gated V3HTG on `hti > 0`.
 
@@ -1476,7 +1476,7 @@ probe (KAM-SBSmm/03 and KAM-SBSdk/01 × GROWTH FINT 5/10 × FINTH 5/6/10) traps 
 all 12 trap at htgf.f:2106 (bug 2); with (1)+(2) all 12 complete; the measured-HTG-only SBS15h variants (12 × 4 stands)
 complete on stock. The EP/OH garbage-DDS trap at dgf.f:1987-1988 (bug 3) is the nearest match.
 
-PATCH: docs/patches/livecrash_bc_calib.patch. Apply docs/patches/livecrash_bc_htgf_sproutage.patch before it: the htgf.f hunk includes its guard. Built with livecrash_bc_sthgzone.patch, too.
+PATCH: docs/patches/livecrash_bc_calib.patch. Built with livecrash_bc_sthgzone.patch and livecrash_bc_htgf_sproutage.patch, too; the order does not matter.
 Private oracle: /workspace/.fvsup/tmp/bc_calib/FVSbc_calib, sha256
 8f849ae0c251d580b377146d7df31c67ca70a60568db326925c041f7c3b7291b. `build.sh` there relinks FVSbc_up's objects (the untouched
 relink is sha-identical to FVSbc_up) and recompiles, with the stock strict flags, the four bc_sthgzone units (fmburn, fmpofl,

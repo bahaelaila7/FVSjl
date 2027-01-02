@@ -1861,10 +1861,11 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # the RD report and never RDTRIPped the driver (the report-time resize booked the tripled parts as RDESTB regen).
     rd_fire_post = rd_stand && (stash !== nothing) && _ffe_kill_due(s)
     # The budworm and the tussock moth shorten trees (HT) ahead of RDTREG (gradd.f:103, :111, :131), and RDROOT takes the root radius of a small tree
-    # from HT: in a cycle that does not triple RDTREG waits for them too.
-    rd_ins_post = rd_stand && ins && stash === nothing
+    # from HT; blister rust (BRTREG, :126) does too, and what it kills makes stumps in RDTREG: in a cycle that does not triple RDTREG waits for them too.
+    br_on = s.wpbr !== nothing && (s.wpbr::WpbrState).active
+    rd_late = rd_stand && (ins || br_on) && stash === nothing
     dbg_sec!(s, :rdtreg)
-    if !(rd_post_triple || rd_fire_post || rd_ins_post)                             # WRD gradd.f RDTREG seam — inert unless an RDIN block is active
+    if !(rd_post_triple || rd_fire_post || rd_late)                             # WRD gradd.f RDTREG seam — inert unless an RDIN block is active
         rpt_on(s) && (_mrep(s).e[:gen_rdtreg] = (Int(s.control.cycle), length(get(_mrep(s).e, :gen, ()))))     # FMMAIN comes before RDTREG (gradd.f:118/131): see `gen_id_fmmain!`
         root_disease_treg!(s, fint)
     end
@@ -1936,11 +1937,10 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # booking waits for RDEND too (FIRKIL per record handed back in rd_fk).
     rd_fk = (fire_cyc && rd_stand) ? Float32[] : nothing
     # BRUST likewise: BRTREG (gradd.f:126) raises WK2 between FMKILL(1) and FMKILL(2), so its kills are booked there too.
-    br_on = s.wpbr !== nothing && (s.wpbr::WpbrState).active
     if br_on
         fire_cyc ? (rd_fk = Float32[]) : (post_book = true)
     end
-    rd_fp = rd_fire_post || (rd_ins_post && fire_cyc) ? Float32[] : nothing
+    rd_fp = rd_fire_post || (rd_late && fire_cyc) ? Float32[] : nothing
     rd_prob = old_tpa               # PROB at RDTREG, by record: TRIPLE's split of it in a cycle that triples
     rd_ba0 = s.plot.basal_area      # PLOT BA as DENSE left it at the cycle start; mortality_and_fire! re-DENSEs post-fire
     dbg_sec!(s, :morts)
@@ -1969,11 +1969,6 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
                 t.mort_pa[c] = m
             end
         end
-    elseif rd_ins_post && fire_cyc               # RDTREG on the full PROB; its RDEND follows below
-        surv = t.tpa[1:t.n]; copyto!(t.tpa, 1, rd_fp, 1, t.n)
-        ba_post = s.plot.basal_area; s.plot.basal_area = rd_ba0
-        root_disease_treg!(s, fint)
-        s.plot.basal_area = ba_post; copyto!(t.tpa, 1, surv, 1, t.n)
     end
     s.control.dm_mrt_defer = false
     if ins && !fire_cyc && stash === nothing     # untripled cycle: the insect kill goes into MORTS' WK2 (mort_killed) before RDEND
@@ -1981,36 +1976,39 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
         @inbounds for i in 1:nlive; t.tpa[i] = old_tpa[i]; end
         oc_pest_stage!(() -> insect_gradd!(s, wk2i, fint; beetles = seam), s, fint)
         fmmain_late() || return nothing
-        rd_ins_post && (dbg_sec!(s, :rdtreg); root_disease_treg!(s, fint))      # gradd.f:131, on the full PROB
         kb = s.scratch.mort_killed
         length(kb) < nlive && resize!(kb, nlive)
         @inbounds for i in 1:nlive; kb[i] = wk2i[i]; t.tpa[i] = max(0f0, old_tpa[i] - wk2i[i]); end
-    end
-    # WRD rd/rdend.f: reconcile the RD infected-tree kill (RRKILL) with FVS's just-applied
-    # MORTS WK2 (= old_tpa − t.tpa) and re-apply the RD-adjusted WK2 — FVS runs RDEND at
-    # MORTS time (GRINCR MORTS → GRADD RDTREG/RDEND). Non-fire, non-tripled RD path only;
-    # gated so a no-RD stand is byte-identical (root_disease === nothing ⇒ no-op).
-    rd_wk2 = nothing
-    if !tripled && !rd_post_triple && (s.root_disease !== nothing) && rd_linked(s.root_disease) &&
-       s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
-        # RDEND reads WK2 itself: on a fire cycle FMKILL(1)'s MAX(MORTS, FIRKIL) (fmkill.f:86), which
-        # mortality_and_fire! left in t.mort_pa — PROB−survivor rounds to the survivor's ULP.
-        wk2_rd = fire_cyc ? Float32[t.mort_pa[c] for c in 1:t.n] : _morts_wk2(s, old_tpa, t.n)
-        rd_wk2 = rd_end_apply!(s.root_disease, s, old_tpa; wk2_in = wk2_rd)   # RDEND (un-tripled path only; tripled RD runs post-triple below)
     end
     # WPBR wpbr/brtreg.f (BRTREG, gradd.f:126): after MORTS/MISTOE (and the DFB/DFTM
     # couplers), grow this cycle's blister-rust cankers and impose canker mortality —
     # a fully girdled bole canker sets WK2=PROB·0.99999 (t.tpa override), a top-kill
     # canker lowers ITRUNC/NORMHT and reduces the crown. Per-record canker state
-    # persists across cycles in w.recs. Non-fire, non-tripled path only; inert
+    # persists across cycles in w.recs. Non-tripled path only; inert
     # (byte-identical) unless a BRUST block is active with a host pine present.
     # On a TRIPLING cycle FVS's BRTREG (gradd.f:126) runs AFTER GRINCR's TRIPLE, on the tripled records at full
     # pre-UPDATE PROB (BRANN draws per tripled record) — see the post-triple blocks below (br_post).
     br_post = br_on && !tripled && stash !== nothing
+    rd_end = rd_stand && !tripled && stash === nothing
+    # RDEND reads WK2 itself: on a fire cycle FMKILL(1)'s MAX(MORTS, FIRKIL) (fmkill.f:86), which
+    # mortality_and_fire! left in t.mort_pa — PROB−survivor rounds to the survivor's ULP — and where the rust kills PROB·0.99999.
+    wk2_rd = !rd_end ? Float32[] : fire_cyc ? Float32[t.mort_pa[c] for c in 1:t.n] : _morts_wk2(s, old_tpa, t.n)
     if !tripled && br_on && !br_post
         dbg_sec!(s, :brtreg)
+        surv = rd_end ? t.tpa[1:t.n] : Float32[]
         oc_pest_stage!(() -> wpbr_brtreg!(s, fint, old_tpa; ba = rd_ba0), s, fint)
+        for c in eachindex(surv); t.tpa[c] == surv[c] || (wk2_rd[c] = _brtreg_wk2(old_tpa[c], t.tpa[c])); end
     end
+    # gradd.f:131 RDTREG of an untripled cycle that waited for the insects and the rust: on the full PROB, with the basal area of before the fire
+    if rd_late
+        surv = t.tpa[1:t.n]; copyto!(t.tpa, 1, fire_cyc ? rd_fp : old_tpa, 1, t.n)
+        ba_post = s.plot.basal_area; s.plot.basal_area = rd_ba0
+        dbg_sec!(s, :rdtreg)
+        root_disease_treg!(s, fint)
+        s.plot.basal_area = ba_post; copyto!(t.tpa, 1, surv, 1, t.n)
+    end
+    # Its end, RDEND (rd/rdend.f): the kill of infected trees (RRKILL) and WK2 of MORTS, the fire, the insects and the rust become one.
+    rd_wk2 = rd_end ? rd_end_apply!(s.root_disease, s, old_tpa; wk2_in = wk2_rd) : nothing
     # tripled MORTS WK2 per record (triple.f WEIGHT split of the per-original kill) — BRTREG's WK2 input
     _wk2_trip(wk2_u, nl) = (v = zeros(Float32, 3nl);
                             @inbounds(for i in 1:nl; v[i] = wk2_u[i] * 0.60f0; v[nl+2i-1] = wk2_u[i] * 0.25f0;
@@ -2093,7 +2091,6 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
             wk2i = ins ? insect_gradd!(s, _wk2_trip(wk2_u, nlive), fint; mistoe = spread, beetles = seam) : nothing
             ins || spread === nothing || spread()
             fmmain_late() || return nothing
-            root_disease_treg!(s, fint)                                  # RDCNTL RDINSD/RDMORT/RDSTP on full PROB
             @inbounds for i in 1:nlive                                   # survivors = PROB − WK2 (triple.f WEIGHT split)
                 t.tpa[i]          = max(0f0, full_prob[i]          - wk2_u[i] * 0.60f0)   # update.f:73-75 (OC: WK2 may exceed PROB)
                 t.tpa[nlive+2i-1] = max(0f0, full_prob[nlive+2i-1] - wk2_u[i] * 0.25f0)
@@ -2102,9 +2099,13 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
             wk2t = ins ? wk2i : _wk2_trip(wk2_u, nlive)
             ins && @inbounds(for c in 1:n2; t.tpa[c] = max(0f0, full_prob[c] - wk2t[c]); end)
             mis_post && ie_dm_mismrt_post!(s, full_prob, fint; wk2 = wk2t)   # MISMRT into WK2 before RDEND
-            br_post && wpbr_brtreg!(s, fint, full_prob; ba = rd_ba0, wk2_hint = ins ? copy(wk2t) : _wk2_trip(wk2_u, nlive))   # gradd.f:126 BRTREG (before RDTREG's RDEND)
+            br_post && (dbg_sec!(s, :brtreg); wpbr_brtreg!(s, fint, full_prob; ba = rd_ba0, wk2_hint = ins ? copy(wk2t) : _wk2_trip(wk2_u, nlive)))   # gradd.f:126 BRTREG
             # RDEND reads WK2 itself: TRIPLE's WK2·WEIGHT, or MISMRT/BRTREG's raised kill where they re-killed the record
-            wk2r = Float32[t.tpa[c] == max(0f0, full_prob[c] - wk2t[c]) ? wk2t[c] : full_prob[c] - t.tpa[c] for c in 1:n2]
+            wk2r = Float32[t.tpa[c] == max(0f0, full_prob[c] - wk2t[c]) ? wk2t[c] : _brtreg_wk2(full_prob[c], t.tpa[c]) for c in 1:n2]
+            surv = t.tpa[1:n2]; copyto!(t.tpa, 1, full_prob, 1, n2)
+            dbg_sec!(s, :rdtreg)
+            root_disease_treg!(s, fint)                                  # gradd.f:131 RDTREG: RDCNTL RDINSD/RDMORT/RDSTP on full PROB
+            copyto!(t.tpa, 1, surv, 1, n2)
             wk2e = rd_end_apply!(s.root_disease, s, full_prob; wk2_in = wk2r)   # RDEND: fold RRKILL into WK2, re-apply
             wk2e === nothing || (wk2t = wk2e)                            # OMORT/MortPA read RDEND's WK2
             @inbounds for c in 1:n2                                      # OMORT + MortPA from the final tripled kill

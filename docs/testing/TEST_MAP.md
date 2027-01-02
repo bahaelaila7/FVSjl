@@ -199,6 +199,8 @@ What the last column says:
 | Basal area of a sample point without trees (PTBAA) and the seedlings on it | engine/standstats.jl `point_basal_area!` | test_point_ba.jl | repaired FVS; live FVS differs in CI, WC, PN and OP |
 | Background mortality and limits of large-tree growth of BC (zones ESSF, MS, PP) after a stop and a restart | io/restart_events.jl | test_sweep_trial.jl BC-00127, BC-00278 | repaired FVS; live FVS loses both |
 | OC: forced mistletoe infection by height; snags and potential fire of a cycle with an insect model | variants/inlandempire/mistoe_coefficients.jl `dm_misinf!`; engine/simulate.jl `fmmain_late` | test_sweep_trial.jl OC-02421, OC-ins-7 | repaired FVS |
+| Blister rust ahead of root disease in one cycle, with and without tripling and fire | engine/simulate.jl `grow_increments!` | test_sweep_trial.jl EM-ins-9, BC-both-0, BC-both-1, CI-both-0 | repaired FVS |
+| Height of planted trees in a cycle of less than 5 years (WC, PN, OP) | engine/establishment.jl | test_sweep_trial.jl OP-00561 | repaired FVS |
 | Running number of activities that root disease and the budworm schedule themselves | io/opcom.jl `op_copy!`; engine/wsbwe.jl | test_sweep_trial.jl IE-ins-6, KT-ins-6, test_insects.jl | repaired FVS |
 | Two tree list requests of one year; both shrub calibrations in one run | io/dbs_output.jl `prtrls_requests!`; engine/cover.jl | test_sweep_trial.jl ON-00800, IE-00550 | repaired FVS |
 | Crown of a dead tree in a picture after top kill, and the flames on it | engine/svs.jl `_svs_icr` | test_sweep_trial.jl CR-ins-1 | repaired FVS; live FVS does not end |

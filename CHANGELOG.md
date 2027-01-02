@@ -136,6 +136,9 @@ height, which is the height of the break for a broken tree, from one tree only. 
   summary as the cards alone, as in FVS. FVSjl decided too early that the cycle had no fire, and burned with the wrong fuels.
 - **Shrubs after a year in which only piles were burned (CA, NC, WS, OC):** the fuel model follows the age of the shrubs as in FVS. FVSjl took the fire for one of the whole stand and could choose another fuel model in the next years.
 - **Stumps after burned piles and a fire in the same year:** no more stumps than trees, as in FVS.
+- **Root disease together with blister rust:** blister rust acts first, as in FVS. The trees that it kills leave stumps for the root disease of the same cycle, and the root disease sees the heights after the top kill. FVSjl let
+  the root disease act first, which changed its area and mortality in later cycles by a few percent.
+- **WC, PN and OP: planted trees in cycles of less than 5 years** have the height of FVS to the last digit.
 - **Root disease together with the budworm or the tussock moth:** in a cycle that does not triple the tree records, root disease sees the heights after the top kill of the insects, as in FVS. The spread and the deaths of trees under
   3.5 inches could differ.
 - **`MINHARV` in BC:** the board feet of the card are ignored, as in FVS.
