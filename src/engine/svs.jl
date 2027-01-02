@@ -874,12 +874,11 @@ function _svsnad_backdate!(sv::SVSState, idead::Int, imc::Int, iyear::Integer, f
     return nothing
 end
 
-# ICR(R): a tree that survived a fire of this cycle with a scorched crown carries it as -FMICR until the next CROWN (fmkill.f:94), so that
-# its snag has no crown in the pictures (svsnage.f:113)
+# The size of ICR(R): top kill, insects, pruning and a fire leave it negative until the next CROWN (svout.f:422 takes its size, too); docs/patches/svsnad_negative_crown.patch
 function _svs_icr(s::StandState, r::Integer)
     byp = s.fire === nothing ? nothing : s.fire.crown_bypass
-    byp !== nothing && r <= length(byp) && byp[r] != 0 && return -Float32(byp[r])
-    return Float32(s.trees.crown_pct[r])
+    byp !== nothing && r <= length(byp) && byp[r] != 0 && return Float32(abs(byp[r]))
+    return Float32(abs(s.trees.crown_pct[r]))
 end
 
 # One new snag slot IDEAD from object K = ISNADD(NSNGS−ISNAG) (svsnad.f:160-299 enough room; identical first-fill
@@ -1760,6 +1759,7 @@ function svs_start!(s::StandState, stem::AbstractString; nimage0::Integer = 0, n
     if _svs_lfmon(s)
         # svstart.f:80 is SO's first FMCBA: ALLDWN/DECAYX/FALLX are set before cycle 1's FMSDIT and CUTS (fuel_additions.jl fmscro!)
         s.variant isa SouthCentralOregon && _so_snag_params!(s)
+        dbg_any(s) && tr_direct(() -> dbg_sdical!(s, 0), s)              # the maximum density for the fuels (svstart_fuels_of_first_picture.patch)
         _svs_with_fmcba_cwd(s, sv) do
             dbg_any(s) && _tr_svstart(s, s.fire.cwd)
             _svout!(s, sv, iy1, 0, "Inventory conditions"; icyc = 0)

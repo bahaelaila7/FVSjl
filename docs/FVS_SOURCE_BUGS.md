@@ -1462,12 +1462,8 @@ stack value: DDS is a non-SAVEd local and the strict build has no -fno-automatic
 another stand in the same keyfile, and EP/OH-only alone, trap at dgf.f:1987-1988 `DDS*DDS` (overflow/denormal of the
 garbage) — and NOT reproducibly: KAM-SBSmm/03 on EPOH alone completed in one working directory and trapped at :1988 in
 another (same binary, same keyfile), i.e. the result depends on the stack contents.
-FIX: `DATA DDS/0.0/` (DATA implies SAVE): the first record of a call reads the last value the previous call left (0 at
-program start). This is exactly the "SAVEd DDS" FVSjl already emulated (britishcolumbia/diameter_growth.jl
-c.bc_dgf_dds, carried across the stands of a run by run_keyfile); within a call nothing changes. The V2 (LV2ATV) branch
-runs in the same loop, so a V2 stand leaves its last record's DDS too (FVSjl's bc_v2_dgf! now records it).
-The underlying modelling gap — no EP/OH large-tree DG model outside IDF/ICH — is NOT patched (that would change every
-non-trapping SBS run with EP/OH, e.g. bcv2sei sbsmm).
+First fix (2026-12-24): `DATA DDS/0.0/`, so that the first record of a call reads what the call before left and the run does not stop.
+Since 0.4.4 the cause is corrected, too: see "canada/bc/dgf.f:1948 — paper birch grows like the tree before it" ([bc_dgf_birch_outside_idf_ich.patch](patches/bc_dgf_birch_outside_idf_ich.patch)).
 
 **4. canada/bc/morts.f:660 `WKI=P*(1.0-(1.0-RIPP)**FINT)*X` underflow.** MEASURED (EP-only BIGEPOH SBS stand on the
 private build with 1-3, cycle 2+): ISPC 11 EP, P 0.4047, RIPP 0.999894 (BA near BAMAX after the EP/OH runaway), FINT 10
@@ -1658,7 +1654,7 @@ at fvs.f:447. So SDINEW = 0, and EFFECT = 1.
 * MEASURED with the same two-stand run, after the HHT patch: 2002 Live_Merch_CuFt is 0 for stand 1 and 22.58 for
   stand 2. A 4-stand run (BBOUT + INFSIMS stand A, then B, C without RD, D) gave 34.06 and 33.52 for B and D.
 * During the projection, WK1 holds DGDRIV's DG (ie/dgdriv.f:142). So in US variants the column reports Σ TCLAS·DG, not
-  merchantable volume. That is a separate design-level bug. FVSjl matches it, and it is reported upstream, not patched.
+  merchantable volume. Corrected in 0.4.4: [rdpr_merch_volume.patch](patches/rdpr_merch_volume.patch) takes the volume where it is now (see the section on RDPR).
 
 FIX (docs/patches/rd_nonhost_parea0_hht_wk1.patch; private FVS{ie,bm}_rdp in /workspace/.fvsup/tmp/rdwk1225, which also
 carries livecrash_rd_pkills0.patch):
@@ -1667,8 +1663,7 @@ carries livecrash_rd_pkills0.patch):
   are set to 0 when PA ≤ 0, because no patch means no inside-patch density. RDBB3/RDBB4 skip a type-0 record.
 * rdprin.f: `HHT = 0.0` before the RDROOT call. A stump has no height, and RDIN's STREAD path passes 0.0 the same way
   (rdin.f:2005).
-* WK1 is not patched: the leftover is deterministic, so FVSjl reproduces it (b81ee00dc, `carry_tree_slots!`). The first version of
-  the patch cleared it in rdinit.f; that hunk was removed on 2026-12-25 and the two goldens it touched were remade.
+* WK1 is not touched by this patch. It is 0 at the start of each stand since 0.4.4 ([fvs_tree_values_of_earlier_stand.patch](patches/fvs_tree_values_of_earlier_stand.patch)), and the column no longer uses it.
 
 Zero regression: FVS{ie,bm}_rdp reproduces all 67 pre-existing goldens of test/fixtures/rdin_kw (.sum rows,
 FVS_TreeList, FVS_RD_Sum, FVS_RD_Beetle). With the patch, stand 2 of the two-stand run is identical to stand 1 (.sum,
@@ -1770,7 +1765,7 @@ MEASURED with FVSws_up, FIA WS stand 24221943010900 (29 MC records), cycle 1 (20
 | after stand 23790553010900 | 33 | 4861 |
 | 12th stand of a 30-stand keyfile | 37 | 5252 |
 
-FVSjl up to 0.4.2 reproduced all three: `carry_tree_slots!` hands a stand the slots the stand before it left (2026-12-25). A full DEBUG trace of the alone and chained runs is identical up to the
+FVSjl up to 0.4.2 reproduced all three. A full DEBUG trace of the alone and chained runs is identical up to the
 cycle-end VOLS, where copy 51 (MC, original height 17.0) has HT 17.0 alone and 30.81 chained.
 
 The same chained trace also shows WK4(I) printed by SDICLS (vbase/sdical.f:264) and the I1 argument printed by the
@@ -2135,7 +2130,7 @@ an older board foot method (BFVOLUME field 7) that still is the volume of the eq
 
 **Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: the sawlog cubic columns, and board feet with BFVOLUME cards, of a stand that follows a stand with FIAVBC in the same run; they are what the stand gives in a run of its own (western variants). Correction for FVS: [vols_scfv_earlier_stand.patch](patches/vols_scfv_earlier_stand.patch).
 
-## volume/NVEL/nsvb.f NVB_EcoProv: binary search in an unsorted table (2026-12-27, not patched)
+## volume/NVEL/nsvb.f NVB_EcoProv: binary search in an unsorted table (2026-12-27, without effect on results)
 
 District 61631 is in the table of ecological provinces but out of order, so the search misses it and the forest's province is used. FVSjl's
 table (data/centralrockies/nvb/ecoprov.csv) holds what the search finds. **Divergence from stock FVS:** none.
@@ -2145,8 +2140,7 @@ table (data/centralrockies/nvb/ecoprov.csv) holds what the search finds. **Diver
 - so/fmvinit.f:228 leaves DECAYX at -1 until the first FMCBA, which runs after the first cycle's CUTS. FMSCRO then has a negative
   time to soften and books nothing: the crowns of trees left standing by a first-cycle cut (YARDLOSS) disappear, except for a species with a SNAGDCAY card. TFALL,
   the years a dead crown takes to fall, has no value before that call either, and the crowns of the dead trees of the inventory (FMSDIT) go the same way.
-- fire/vbase/fmburn.f: FMCFIR returns early when the canopy bulk density is 0, with RFINAL as it was. A user crown-burn value still takes the
-  crown-fire branch, so flame length and scorch height come out 0 until a fire of the run has set RFINAL.
+- fire/base/fmcfir.f returns early when the canopy bulk density is 0, with RFINAL as it was: see "fire/base/fmcfir.f:84 — no spread rate without a canopy".
 
 **Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: down wood from the crowns of the inventory snags and of the trees cut in the first cycle (SO). Correction for FVS: [so_first_cycle_decayx.patch](patches/so_first_cycle_decayx.patch).
 
@@ -2346,6 +2340,7 @@ Patch: [insects_wsbwe.patch](patches/insects_wsbwe.patch); upstream draft fvs-53
 | bweest.f | after BWESIT starts over, ICUMYR is 0 and APRBYR(,,,0) is read outside the array; the establishment model can then see an outbreak | return |
 | bweraws.f | a larval stage not reached within the year gives a day of 0 and loops outside the arrays | the stage ends on day 365 (our choice; the code gives no hint) |
 | bwedam.f:135 | `DO 70 ITYPE=1,2` uses the stand's habitat type (PLOT.F77) as its counter: it is 3 after the first budworm year, and FFE's snag fall and fuel decay (fmr6sdcy.f, fmr6fall.f, fmcba.f) in BM, EC and SO read the wrong class | a local variable |
+| bweint.f, bwep1.f, bwep3.f | the marks "first row printed" and the year of the tables 1 and 3 stay from stand to stand: a later stand lacks rows, or the headings come twice | set at each stand; headings once in a run |
 | bwelit.f, bwedr.f, bwep1.f, bwekrd.f | dispersal without foliage unset; the overflow message goes to another table's file; DEFTOT is an integer; fields 8-12 of a card are read past an 80-character record | 0; unit 4; real; 130 characters |
 
 Kept as in the Fortran: the whole-tree percentages of the DEFOL table are SUMEL2 and SUMSPR, which table 6 turns into percentages first when
@@ -2954,12 +2949,13 @@ test_ppe_beetle_runs.jl. Upstream drafts: fvs-90 (SVIMAGES), fvs-91 (SVS), fvs-9
 
 **Divergence from stock FVS:** only where stock stops, and `CRNMULT` in ON. Upstream draft: fvs-94.
 
-## vbase/initre.f, option 96 (also metric/vbase and canada/bc) — the default of the upper diameter on a CRNMULT card is set too late (not patched, 2026-12-30)
+## vbase/initre.f, option 96 (also metric/vbase and canada/bc) — the default of the upper diameter on a CRNMULT card is set too late (2026-12-30, repaired in 0.4.4)
 
 The card is filed with `CALL OPNEW (KODE,IDT,81,5,ARRAY(2))`, and only then follows `IF (ARRAY(5) .LE. 0.0) ARRAY(5)=99.0`. The activity therefore has 0, and only the echo of the card shows 99. crown.f takes a limit above 0 only
 (`IF(PRM(4) .GT. 0.0)DHI(ISPCC)=PRM(4)`), so a blank field leaves the limit as it was: the start value (99, in AK 999) or that of an earlier card for the species. Measured in LS (stand 103337570010661), a first card with a limit
-of 8 inches and, 20 years later, a second one with a blank limit: all crown ratios are those of a second card with 8, not of one with 99. Whether 99 was meant for the activity, too, is not clear. FVSjl does the same as FVS
-(test/fixtures/crnmult, ls_103337570010661).
+of 8 inches and, 20 years later, a second one with a blank limit: all crown ratios are those of a second card with 8, not of one with 99. The assignment of 99 can only be meant for the activity: nothing reads ARRAY(5) after the echo.
+
+**Divergence from stock FVS:** a CRNMULT card with a blank upper limit has no upper limit. Correction for FVS: [initre_crnmult_blank.patch](patches/initre_crnmult_blank.patch).
 
 ## canada/on/crown.f:234, metric/base/cwidth.f:133 — two DEBUG lines that stop the run (ON, BC; 2026-12-28, patch not applied to the shared oracles)
 
@@ -3776,7 +3772,7 @@ Correction: the mark and the test that the other tables have. The mark is -0.5 a
 
 **Divergence from stock FVS:** fall times that a caller sets in SO before the growth of the first cycle. FVSjl never had the fault. Correction for FVS: [so_fall_times_of_caller.patch](patches/so_fall_times_of_caller.patch).
 
-## vbase/initre.f:179 — tree values of the stand before: percentile of dead trees in the tree list, and all values at stop point 7 (all variants; 2026-12-31, repaired in 0.4.4)
+## vbase/initre.f:179 — tree values of the stand before: percentile of dead trees in the tree list, and all values at stop point 7 (all variants; 2026-12-31 and 2027-01-02, repaired in 0.4.4)
 
 At stop point 7 the keywords and the trees of a stand are read, but nothing is computed. The arrays PCT, PTBALT, CRWDTH, WK2, CFV, MCFV, SCFV, BFV and RELDSP get their first values later, in CRATET and DENSE. In the first stand of a run they are 0. In
 every later stand they still hold the values of the stand before, and `fvsTreeAttr` returns them as `bapctile`, `ptbalt`, `crwdth`, `mort`, `tcuft`, `mcuft`, `scuft` and `bdft` of the new trees, `fvsSpeciesAttr` as `spccf`.
@@ -3790,6 +3786,9 @@ The projection does not change: all of them are computed before the model reads 
 The tree lists of an ordinary run change in one place. When a stand has only dead trees in its inventory, DENSE computes no percentile (`IF (ITRN.LE.0) GOTO 6`, base/dense.f:63), and nothing else sets it. The tree list of the first year (`.trl`, FVS_TreeList) then prints for each
 dead tree the percentile of an unrelated tree of the stand before. In NC-21-72 a dead Douglas-fir has the percentile 44.58 as part of a run, and 0 when its stand is run alone; corrected it is 0 in both. The other arrays of the list are computed for dead trees too (CWIDTH, VOLS), or
 set to 0 when there are no live trees (PTBAL). Tests: NC-21-72 and EC-21-81 in test_sweep_trial, ci_carrypct in test_kwmethods.
+
+The correction sets all tree arrays to 0 that a stand can read before it has filled them: also WK1, DBH, DG, HT, HT2TD, ICR, ITRE, KUTKOD and DECAYCD, the registers of the Event Monitor and the sequence numbers of its activities.
+FVS reads them for the trees a stand adds later (the height of a sprout's or a seedling's record before it has one) and in the volume columns of the inventory. Test: the two-stand runs of test_sweep_trial and test_bcv2sei.
 
 **Divergence from stock FVS:** the values above at stop point 7 of the second and later stands, and the percentile of dead trees in the first tree list of a second or later stand without live trees. FVSjl up to 0.4.3 printed what FVS prints there. Correction for FVS: [fvs_tree_values_of_earlier_stand.patch](patches/fvs_tree_values_of_earlier_stand.patch).
 
@@ -4403,6 +4402,138 @@ of 56,531, WC 23,997 instead of 25,138, CI 15,301 instead of 15,298. Found by a 
 (test/harness/sweep/alone.py); the second stand of CI-00731 had 2.1984 instead of 2.1993 inches mean diameter in 2038.
 
 **Divergence from stock FVS:** in FVSjl a point without trees has the basal area 0. Correction for FVS: [ptbal_points_without_trees.patch](patches/ptbal_points_without_trees.patch).
+
+## Values of the stand before in a later stand of a run (all variants; 2027-01-02, repaired in 0.4.4)
+
+A run projects its stands one after the other in the same program, and the programs keep everything that no routine sets back. So a stand can give other results as the
+second stand of a run than alone. Nothing in the documents says that the order of the stands matters, and nearly every value has a place where a new stand clears it
+(GRINIT, FMINIT, ESINIT, CVINIT, RDINIT and others); the values below were forgotten there. Found by a comparison that needs no second program (test/harness/sweep/alone.py):
+each later stand of a run is run alone, and every table has to be the same. Of the 1,558 later stands of 886 random runs 13 were not; with the corrections all are. The same holds for the 538
+later stands of 275 runs with insect models. Values that a user sets for the whole run (RANNSEED, TREEFMT, SPCODES, REUSCORD and the like, files, units) stay.
+
+| Where | What stays from the stand before | What it changes | Correction |
+|---|---|---|---|
+| fire/base/fminit.f | the number and weights of the fuel models, the fuel moistures and the down wood of the last fire, RFINAL, the output of MOREOUT and, in ON, the cards of CFIM | fuel model and flame length of a first fire, PotFire table, Event Monitor functions of a stand without a fire | [extension_values_of_earlier_stand.patch](patches/extension_values_of_earlier_stand.patch) |
+| vbase/svstart.f | the habitat code, the maximum density, the canopy cover and the basal areas by species, which the first picture of a stand needs before they are computed | fuels and everything that follows from them, in stands with SVS pictures | [svstart_fuels_of_first_picture.patch](patches/svstart_fuels_of_first_picture.patch) |
+| canada/bc/dgf.f, regent.f | growth coefficients, ATTEN and standard deviations of species that the new site unit has no values for | diameter and height growth in BC when the stands have different zones | [bc_site_unit_coefficients.patch](patches/bc_site_unit_coefficients.patch) |
+| estb/esinit.f and its copies | slope, aspect, habitat, position and preparation of the sample points | plots that the new stand's cards do not describe | [extension_values_of_earlier_stand.patch](patches/extension_values_of_earlier_stand.patch) |
+| covr/cvinit.f | all values of the cover tables and the number of species of SHOWSHRB | cover tables of a COVER card whose year does not come | the same |
+| rd/rdinit.f, rdinitca.f | the switches of BBOUT, INFSIMS and SMCOUT | extra output for a stand that did not ask for it, rows of FVS_RD_Beetle | the same |
+| oc/grinit.f, op/grinit.f | crown ratio, growth and mortality that ORGANON computed | growth of a stand for which ORGANON stops with an error | the same |
+| ak/forkod.f | "forest code found" | the message and the region of a stand with an unknown forest code | the same |
+| fire/cfim/cfim.cpp | the length of the plume's path, which only grows, and the last particle temperature | the ignition of the canopy with USECFIM; also from fire to fire within a stand | [cfim_plume_path_start.patch](patches/cfim_plume_path_start.patch) |
+| metric/strp/estab.f | SUMPRB, set only when a species is in the tally | an extra column in FVS_Regen_Tally_Metric | [metric_estab_tally_probability.patch](patches/metric_estab_tally_probability.patch) |
+| wsbwe/bweint.f, bwep1.f, bwep3.f | "first row printed" and the current year of the budworm tables 1 and 3 | rows that are missing from the budworm tables of a later stand | [insects_wsbwe.patch](patches/insects_wsbwe.patch) |
+
+Measured, among others: in BC-01721 and BC-02431 (test_sweep_trial) tree growth, volumes, fuels and carbon of the later stand change; in NE-02121, BC-00201 and CI-00731 fuels, fires and carbon; in SO-00051 and BM-00891 FVS_RD_Beetle
+has one and two rows more than the stand alone; in IE-budworm-2 the canopy table of the budworm model has 22 rows less, and two more tables lack rows.
+
+**Divergence from stock FVS:** the second and later stands of a run in the cases above; each is now what it is alone. FVSjl up to 0.4.3 kept the same values from stand to stand as FVS.
+
+## canada/bc/dgf.f:1948 — paper birch grows like the tree before it (BC outside the zones IDF and ICH; 2027-01-02, repaired in 0.4.4)
+
+For paper birch and other hardwood (species 11 and 15) DGF has two equations, one for the zone IDF and one for ICH (`ELSEIF (INDEX(BEC%Zone,'ICH') .GT. 0)`). In the zones SBS and SBPS no branch applies, DDS is not set, and the tree takes the growth of the tree
+computed before it, whatever its species and size. In a stand of birch alone this is an undefined value. Every other species without coefficients for a zone goes through the general equation with zeros, and the program says for both species, too: "the
+re-parameterized model is not available". That all coefficients are 0 there makes the general equation the least growth.
+
+Correction: `ELSE` in place of the test for ICH, whose equation is the general one. A run: the birch of the stand sbsmm (test_bcv2sei).
+
+**Divergence from stock FVS:** diameter growth of birch and other hardwood in BC's zones SBS and SBPS. Correction for FVS: [bc_dgf_birch_outside_idf_ich.patch](patches/bc_dgf_birch_outside_idf_ich.patch).
+
+## base/intree.f — a dead tree of a tree file has no decay code (all variants; 2027-01-02, repaired in 0.4.4)
+
+INTREE gives a dead tree without a valid decay code the code 3 and a live tree the code 0. The test stands where a record of the database has been read, before the place where a record of a file is read. For a file, it therefore
+uses the history code of the tree before, and the tree itself keeps what the array holds: 0, or the value of the stand before. A tree file has no field for the decay code at all.
+
+Correction: the test comes after both ways of reading. A run: IE-deadfile (test_sweep_trial); the dead trees have the code 3 in FVS_FIAVBC_TreeList and its biomass.
+
+**Divergence from stock FVS:** decay code and biomass of dead trees read from a tree file, with the FIAVBC tables. Correction for FVS: [intree_decay_code_of_record.patch](patches/intree_decay_code_of_record.patch).
+
+## fire/base/fmcfir.f:84 — no spread rate without a canopy (all variants; 2027-01-02, repaired in 0.4.4)
+
+FMCFIR computes the final spread rate RFINAL from that of the surface fire and the crown fraction burned. When the canopy has no bulk density it returns early, with RFINAL and the fire type of the fire before, or 0. FMBURN then computes the flame length
+from RFINAL if the user gave a share of crowns burned (FLAMEADJ): 0, or a flame of another fire. Without a canopy there is only the surface fire; its rate is right there in the next lines (`RFINAL = SFRATE(FMOIS)` where no crown burns).
+
+**Divergence from stock FVS:** flame length and scorch height of a fire in a stand without a canopy with FLAMEADJ. Correction for FVS: [fmcfir_no_canopy_spread_rate.patch](patches/fmcfir_no_canopy_spread_rate.patch).
+
+## fire/vbase/fmpofl.f — POTSRATE(3) and POTSRATE(4) are 0 (SN, CS; 2027-01-02, repaired in 0.4.4)
+
+The Event Monitor function POTSRATE gives the spread rate of the potential fire: 1 and 2 that of the surface fire, 3 and 4 the total one, in severe and moderate weather. FMPOFL stores RFINAL for 3 and 4, which FMCFIR computes. SN and CS have no crown fire model and do
+not call FMCFIR, so RFINAL is 0. Without a crown fire the total rate is that of the surface fire, as in every other variant.
+
+Runs: SN-potsrate, 0 in place of 16.6 and 7.4 ft/min; CS-potsrate, 0 in place of 11.8 and 3.6 (test_sweep_trial).
+
+**Divergence from stock FVS:** POTSRATE(3) and POTSRATE(4) in SN and CS. Correction for FVS: [fmpofl_spread_rate_sn_cs.patch](patches/fmpofl_spread_rate_sn_cs.patch).
+
+## canada/bc/varget.f — a run that is stopped and restarted loses its background mortality (BC in the zones ESSF, MS and PP; 2027-01-02, repaired in 0.4.4)
+
+The mortality of these zones works with two sets of rates per species, GMULT_C and REIN_C, which `MORCON` computes at the start of a run from the site unit, the forest and
+the site index (canada/bc/morts.f). They are not in the restart file, and `VARGET` does not compute them again, so after a restart both are 0 and no tree dies of anything
+but crowding. The same run without a stop has the mortality; all other variants, and BC in the zones ICH, IDF, SBS and SBPS, continue a stopped run without a change.
+
+Shown by a run: BC-00127 stopped after the cuts of 1993 and restarted has 3,031 trees per hectare in 2003, without the stop 2,307. With the correction both have 2,307,
+and the other years agree too.
+
+**Divergence from stock FVS:** in FVSjl a restarted run gives the results of the run without a stop. Correction for FVS: [bc_restart_mortality_rates.patch](patches/bc_restart_mortality_rates.patch).
+
+## canada/bc/becset.f, canada/bc/varget.f — a run that is stopped and restarted loses the limits of large-tree growth (BC in the zones ESSF, MS and PP; 2027-01-02, repaired in 0.4.4)
+
+In these zones the diameter growth of a tree is reduced between two diameters that depend on the subzone and the species, and is 0 above the second one (`SEIMORT`, called by dgdriv.f). The
+index of the subzone, JBECY, is in a common block of its own (/BECREF/, "need to remember this between calls") that is not in the restart file. After a restart it is 0, and `SEIMORT` then
+returns without a reduction: the largest trees grow on.
+
+Shown by runs: in BC-00278 (MSdk) a tree of 62.48 cm grows by 0.00002 cm in the cycle after the stop point without a stop, and by 0.23 cm after a restart. Four random runs with a stop (BC-00127, BC-00278, BC-00449
+and BC-00669) differ from the same runs without one; with the correction all tables and reports agree.
+
+**Divergence from stock FVS:** in FVSjl a restarted run gives the results of the run without a stop. Correction for FVS: [bc_restart_subzone_index.patch](patches/bc_restart_subzone_index.patch), which finds the
+index again from the name of the site unit, as `BECSET` does.
+
+## base/opadd.f OPCOPY, wsbwe/bwedr.f — an activity that is scheduled in the course of a run has the wrong place in the list (all variants; 2027-01-02, repaired in 0.4.4)
+
+Every activity has a place in the list (1 to 1,000) and a running number (ISEQ). The running number of a finished activity counts from ISEQDN, so that the activity summary
+lists what was done in the order it was done; the change note of 2005-05-05 says so. Two routines do not take the next number. `OPCOPY`, which root disease uses to schedule its
+bark beetles again, sets ISEQ to the place in the list; the budworm model sets no number at all for the year of an outbreak. Such an activity stands in the wrong place of the
+summary, and activities of the same date can change places.
+
+Shown by runs: IE-ins-6, EM-ins-8, KT-00151 and others; the lines of the bark beetles of root disease, and those of the budworm outbreaks, stand ahead of activities that were done earlier.
+With the running number both are in the order of the work. No result of the stand changes.
+
+**Divergence from stock FVS:** in FVSjl such an activity has the next running number. Corrections for FVS: [opcopy_running_number.patch](patches/opcopy_running_number.patch) and, for the
+budworm model, [insects_wsbwe.patch](patches/insects_wsbwe.patch).
+
+## vbase/prtrls.f:97, metric/base/prtrls.f, metric/vbase/prtrls.f — a tree list request takes values of the request before it (all variants; 2027-01-02, repaired in 0.4.4)
+
+A tree list request has up to six values, and a request with fewer leaves the rest of the array TEM as the request before it filled it. So a second TREELIST card of the same year
+without values prints the list of the first card once more: with its dead trees, its format and its unit. `OPGET` only writes the values that an activity has; the other callers
+set the array to 0 before, or look at the number of values.
+
+Shown by a run: ON-00800, with a list of the dead trees and an ordinary one in the same year.
+
+**Divergence from stock FVS:** in FVSjl a request only has its own values. Correction for FVS: [prtrls_values_of_request.patch](patches/prtrls_values_of_request.patch).
+
+## covr/cvin.f:248, :299, :341 — shrubs are calibrated twice (variants with COVER; 2027-01-02, repaired in 0.4.4)
+
+The cover model can be fitted to measured shrubs in two ways: by layer (SHRBLAYR) or by species (SHRUBHT, SHRUBPC). `CVBCAL` takes one of them: when values by species are
+there, it computes the factors from them and leaves the layers alone (covr/cvbcal.f:97). `CVBROW` applies the factors, which stand in the same arrays BHTCF and BPCCF for both methods, once
+for each of the two switches (vcovr/cvbrow.f:851-869). With both kinds of cards in a run both switches are on, and every height and every cover is multiplied by its factor twice: a species
+measured with half the predicted cover gets a quarter of it.
+
+Shown by runs: IE-00550, KT-00041, CI-00741, CI-02361 and EM-00951, which have cards of both kinds.
+
+**Divergence from stock FVS:** in FVSjl the method by species goes ahead of the one by layer, as in `CVBCAL`, and only one is applied. Correction for FVS:
+[cvin_one_calibration_method.patch](patches/cvin_one_calibration_method.patch).
+
+## base/svsnad.f — the picture of a fire does not end when a tree lost its top in the same cycle (all variants with SVS; 2027-01-02, repaired in 0.4.4)
+
+A negative crown ratio is a mark: top kill, pruning, an insect or a fire has set the crown, and `CROWN` must leave it alone. `SVOUT` takes its size for a living tree and says why
+(vbase/svout.f:422: "ICR can be negative when SVOUT is called during a fire or bug model call"). `SVSNAD`, which draws the trees that have died, uses the value with its sign in six places:
+the crown ratio of the dead tree becomes negative, or a killed top gets a negative length. Most pictures then only lack the crown of the tree. During a crown fire, though, `FMSVTREE` draws flames from the base of the crown
+upwards, in steps that depend on the crown ratio; with a ratio under -50 the steps lead downwards, the loop never reaches the top of the tree, and the program does not end.
+
+Shown by runs: CR-ins-0 and CR-ins-1 (budworm or tussock moth and a fire in the same cycle) ran until they were stopped; with the correction they end after 2 seconds. Programs without insect models
+have negative ratios after TOPKILL, HTGSTOP and fires.
+
+**Divergence from stock FVS:** FVSjl takes the size of the crown ratio. Correction for FVS: [svsnad_negative_crown.patch](patches/svsnad_negative_crown.patch).
 
 ## Questions to the developers of FVS (2027-01-01)
 

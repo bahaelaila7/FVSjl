@@ -196,7 +196,19 @@ What the last column says:
 | FUEL_MODEL of a database is a dated FUELMODL | engine/fire/ffe_acts.jl `ffe_schedule_db_fuels!` | test_report.jl: ec~1143391214290487_simfire, exitstatus~bm_plant100 | compares with live; fails when the line is broken |
 | Decay rates of 1 or more | engine/fire/fuel_decay.jl | unit/test_fuel_decay.jl | own check: live stops here |
 | A fire that does not carry: type, EXPOSR, crown fuels | engine/fire/fmburn.jl | test_fires.jl: \*_nocarry, \*_three, ie_pbscor; test_cfim.jl: \*_wet\* | compares with live; fails when the line is broken |
-| Basal area of a sample point without trees (PTBAA) and the seedlings on it | engine/standstats.jl `point_basal_area!` | test_point_ba.jl |
+| Basal area of a sample point without trees (PTBAA) and the seedlings on it | engine/standstats.jl `point_basal_area!` | test_point_ba.jl | repaired FVS; live FVS differs in CI, WC, PN and OP |
+| Background mortality and limits of large-tree growth of BC (zones ESSF, MS, PP) after a stop and a restart | io/restart_events.jl | test_sweep_trial.jl BC-00127, BC-00278 | repaired FVS; live FVS loses both |
+| OC: forced mistletoe infection by height; snags and potential fire of a cycle with an insect model | variants/inlandempire/mistoe_coefficients.jl `dm_misinf!`; engine/simulate.jl `fmmain_late` | test_sweep_trial.jl OC-02421, OC-ins-7 | repaired FVS |
+| Running number of activities that root disease and the budworm schedule themselves | io/opcom.jl `op_copy!`; engine/wsbwe.jl | test_sweep_trial.jl IE-ins-6, KT-ins-6, test_insects.jl | repaired FVS |
+| Two tree list requests of one year; both shrub calibrations in one run | io/dbs_output.jl `prtrls_requests!`; engine/cover.jl | test_sweep_trial.jl ON-00800, IE-00550 | repaired FVS |
+| Crown of a dead tree in a picture after top kill, and the flames on it | engine/svs.jl `_svs_icr` | test_sweep_trial.jl CR-ins-1 | repaired FVS; live FVS does not end |
+| Root disease behind the top kill of insects in a cycle that does not triple | engine/simulate.jl `grow_increments!` | test_sweep_trial.jl IE-ins-6, EM-ins-9 | repaired FVS |
+| Trees per acre against the limit of the structure class; board feet of MINHARV in BC; warnings of FERTILIZ ahead of those of a fire | engine/structure_stage.jl; engine/keyword_dispatch.jl; io/debug_trace.jl `dbg_cycle!` | test_sweep_trial.jl LS-00961, BC-00158, NE-00581 | repaired FVS |
+| Nothing of the stand before in a later stand of a run | engine/simulate.jl; the constructors in core/state.jl | test_sweep_trial.jl: BC-00031, BC-00201, BC-01721, BC-02431, CI-00731, NE-02121, SO-00051, BM-00891, IE-cover-2, IE-rootoutput-2, IE-budworm-2; test_bcv2sei.jl: carry_\*; test_ocop_clearcut.jl: \*c2s | repaired FVS, in which each later stand is what it is alone; live FVS differs |
+| Total spread rate without a crown fire model, `POTSRATE(3)` and `POTSRATE(4)` in SN and CS | engine/fire/fmpofl.jl | test_sweep_trial.jl: SN-potsrate, CS-potsrate | repaired FVS; live FVS has 0 |
+| Age of the shrubs after a year with a pile burn only (CA, NC, WS, OC) | engine/fire/fmpofl.jl; io/summary.jl | test_sweep_trial.jl: OC-03014-2 | equals FVS |
+| Stumps after burned piles and a fire | engine/fire/fuel_additions.jl `fmkill_stumps!` | test_sweep_trial.jl: ON-03015 | equals FVS |
+| Decay code of the dead trees of a tree file | engine/treeinput.jl | test_sweep_trial.jl: IE-deadfile | repaired FVS; live FVS has 0 |
 | A fire ordered by an event, also one behind the cuts of the cycle; a fire whose list cannot be computed | io/summary.jl `sum_part5!`; engine/event_monitor.jl `ev_undefined_fires!` | test_event_fire.jl; test_short_parms_lists.jl | own check: the same as with a card, or as without; FVS agrees |
 | PILEBURN and SIMFIRE in one year | engine/fire/consumption.jl | test_fires.jl: sn_pile, wc_pile, wc_pile_nocarry | compares with live; fails when the line is broken |
 | FUELMODL and DEFULMOD: unreadable records, metric units | engine/keyword_dispatch.jl | test_fires.jl: ie_fuelmodl_\*, ie_defulmod_\*, on_defulmod | compares with live; fails when the line is broken |
@@ -206,7 +218,7 @@ What the last column says:
 | Moisture used for the fuel models in BC and ON | engine/fire/fmpofl.jl | test_cfim.jl: bc_pmsev, bc_multi | repaired build; fails when the line is broken |
 | Crown lift uses the coming cycle's length | io/summary.jl; engine/fire/fuel_additions.jl `compute_crown_lift!` | test_whole_runs.jl: \*_u-fi, \*_v-fi | compares with live; fails when the line is broken |
 | SNAGBRK by species group | engine/keyword_dispatch.jl | test_kwmethods.jl: \*_spfgrp1, \*_spbgrp, ie_spfgrp15 | compares with live; fails when the line is broken |
-| USECFIM and CFIMCALC (BC and ON) | engine/fire/cfim.jl | test_cfim.jl: kernel (53 calls) and cases | unit value from Fortran dump; repaired build |
+| USECFIM and CFIMCALC (BC and ON) | engine/fire/cfim.jl | test_cfim.jl: kernel (57 calls) and cases | unit value from Fortran dump; repaired build |
 | CFIMdebug.txt | engine/fire/cfim.jl `_cfim_list!` | test_cfim.jl: cfimdebug.save | repaired build |
 | Volume of a salvaged western snag | engine/fire/snag.jl | test_kwmethods.jl: {ut,ie,cr,ws}_salv | compares with live |
 | SVIMAGES 1 | engine/svs.jl | test_svs_engine.jl: kt/simfire_1 | repaired build (live stops here) |

@@ -5435,7 +5435,9 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "NUMTRIP";  rec.present[1] && (s.control.icl4 = unsafe_trunc(Int32, rec.values[1]))  # ICL4 (initre.f:2538)
     elseif haskey(_THIN_ICFLAG, kw); kw_thin!(s, rec, _THIN_ICFLAG[kw])
     elseif kw == "SPECPREF"; kw_thin!(s, rec, Int32(201))   # cut modifier: species preference
-    elseif kw == "MINHARV";  kw_thin!(s, rec, Int32(200))   # cut modifier: minimum-harvest thresholds
+    elseif kw == "MINHARV"                                  # cut modifier: minimum-harvest thresholds
+        s.variant isa BritishColumbia && (rec.values[3] = 0f0)                 # canada/bc/initre.f:2117: BC has no board feet
+        kw_thin!(s, rec, Int32(200))
     elseif kw == "SPLEAVE";  kw_thin!(s, rec, Int32(206))   # cut modifier: leave named species
     elseif kw == "TCONDMLT"; kw_thin!(s, rec, Int32(202))   # cut modifier: tree-condition weight (TCWT)
     elseif kw == "YARDLOSS"                                 # yarding loss (initre.f:3463-3512, option 103)

@@ -979,7 +979,8 @@ variants: infects a proportion of a targeted species' TPA by setting DMR (0-tree
 1..LEVEL, over a visit order chosen by METHOD (0 = random via MISRAN, 1 = tallest→shortest, 2 =
 shortest→tallest). No-op when no card is due (⇒ byte-identical, RNG-safe).
 """
-dm_misinf!(s::StandState) = _tr_mis(s) ? _tr_misinf(() -> _dm_misinf!(s), s) : _dm_misinf!(s)
+# MISTOE runs ahead of UPDATE: the order of the heights (method 1 and 2) is that of before the growth, which ORGANON has done already in OC
+dm_misinf!(s::StandState) = _oc_with_pre_dims(() -> _tr_mis(s) ? _tr_misinf(() -> _dm_misinf!(s), s) : _dm_misinf!(s), s)
 function _dm_misinf!(s::StandState)
     dbg_sec!(s, :mistoe)
     isempty(s.control.mistpinf) && return s

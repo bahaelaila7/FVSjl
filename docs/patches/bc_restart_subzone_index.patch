@@ -1,0 +1,40 @@
+--- a/canada/bc/becset.f
++++ b/canada/bc/becset.f
+@@ -1663,6 +1663,23 @@
+ 
+ C--------------------------------------------------------------------
+ C
++C     FIND JBECY AGAIN FOR A STAND THAT COMES FROM A RESTART FILE (CALLED
++C     BY SUBROUTINE **VARCHGET**): /BECREF/ IS NOT IN THE FILE.
++
++      ENTRY SEIIDX
++
++      JBECY = 0
++      DO I = 1,ACNT2
++        IF (INDEX(BEC%FullName,LTHGMOD(I)%BECszn) .GT. 0 .AND.
++     >     LTHGMOD(I)%OK) THEN
++          JBECY = I
++          RETURN
++        ENDIF
++      ENDDO
++      RETURN
++
++C--------------------------------------------------------------------
++C
+ C     COPY TERMS REQUIRED TO ADJUST LARGE TREE HEIGHT
+ C     GROWTH MODEL (CALLED BY SUBROUTINE **UPDATE**). IF THE
+ C     SS IS NOT SUPPORTED FOR A SUBZONE, RETURN 1.0 AS THE
+--- a/canada/bc/varget.f
++++ b/canada/bc/varget.f
+@@ -195,6 +195,11 @@
+          BEC%PrettyName(I:I) = CT
+       ENDDO
+ 
++C     THE INDEX OF THE SUBZONE (JBECY) IS NOT IN THE FILE. IT GIVES THE
++C     BREAKPOINTS THAT REDUCE THE GROWTH OF LARGE TREES (SEIMORT).
++
++      IF (LV2ATV) CALL SEIIDX
++
+ C     GET THE CHARACTER DATA FOR MORT STRUCTURE
+       DO I=1,15
+          CALL CHREAD (CBUFF,IPNT,LNCBUF,CT,2)

@@ -413,7 +413,7 @@ end
 # SHRBLAYR (cvin.f opt 4): observed shrub-layer heights/covers → AVGBHT/AVGBPC/NKLASS/
 # SUMCVR, bubble-sorted by decreasing height.  Fields 1,3,5 = heights, 2,4,6 = covers.
 function _cvin_shrblayr!(cal::ShrubCalib, r)
-    cal.lcal1 = true
+    cal.lcal1 = !cal.lcal2              # by species goes first (covr/cvbcal.f:97); docs/patches/cvin_one_calibration_method.patch
     cal.lcalib = true
     getv(i) = (i <= length(r.values) && r.present[i]) ? r.values[i] : 0.0f0
     pres(i) = i <= length(r.present) && r.present[i]
@@ -456,7 +456,7 @@ end
 # SHRUBHT / SHRUBPC (cvin.f opt 5/6): read up to 4 data records, format 8(A4,F6.1); set SHRBHT (isheight) or SHRBPC per
 # species, -99999 for the ones not listed. "-999" ends the data ⇒ true; false when the 4 records (or the file) end without it.
 function _cvin_shrub_species!(s::StandState, cal::ShrubCalib, kr, isheight::Bool)::Bool
-    cal.lcal2 = true
+    cal.lcal2 = true; cal.lcal1 = false
     cal.lcalib = true
     target = isheight ? cal.shrbht : cal.shrbpc
     for _ in 1:4

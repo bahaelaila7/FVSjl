@@ -2525,8 +2525,8 @@ writer call (a duplicate request is dropped, prtrls.f:98-122) — and mark them 
 activities (date 0) are copied into every cycle (OPEXPN step04); a cycle's activities are taken in
 date/sequence order. At the pre-projection call (`lstart`, fvs.f:328) FVS has the cycle-1 option pointers
 set (OPCSET(1), fvs.f:179), so `icyc` must be 1 there; field-4 code 1 suppresses the cycle-0 list and
-code 2 marks the request done at cycle 0 (so it does not repeat at the end of cycle 1). TEM is NOT reset
-between requests (OPGET fills only TEM(1:NPRMS)) — reproduced.
+code 2 marks the request done at cycle 0 (so it does not repeat at the end of cycle 1). Values that a request
+does not have are 0 (docs/patches/prtrls_values_of_request.patch).
 """
 function prtrls_requests!(s::StandState, iwho::Integer, icyc::Integer; lstart::Bool = false)
     c = s.control
@@ -2556,14 +2556,11 @@ function prtrls_requests!(s::StandState, iwho::Integer, icyc::Integer; lstart::B
     isempty(todo) && return out
     sort!(todo)
     ntodo = length(todo)
-    tem = zeros(Float32, 6)
     dup = zeros(Float32, 5, 5); numreq = 0
     for (itodo, (_, _, k, q)) in enumerate(todo)
         a = c.list_acts[k]
         nprms = length(a.params)
-        for j in 1:min(nprms, 6)
-            tem[j] = a.params[j]
-        end
+        tem = zeros(Float32, 6); copyto!(tem, 1, a.params, 1, min(nprms, 6))     # docs/patches/prtrls_values_of_request.patch
         if ntodo > 1                                  # prtrls.f:98-122 duplicate-request filter
             key = (tem[1], tem[2], tem[3], tem[4], tem[6])
             if itodo == 1
@@ -2582,7 +2579,7 @@ function prtrls_requests!(s::StandState, iwho::Integer, icyc::Integer; lstart::B
             (nprms >= 3 && tem[3] == 2f0) && continue
             push!(c.list_done, (k, q))
         end
-        push!(out, copy(tem))
+        push!(out, tem)
         # prtrls.f:176-192: a database-only list flag (ITREELIST/ICUTLIST/IATRTLIST = 2) makes the matching DBS writer
         # set KODE=0 and PRTRLS RETURNs — the remaining requests of this cycle are neither written nor marked done.
         dbonly = iwho == 1 ? (c.dbs_treelist && c.dbs_treelist_mode == 2) :

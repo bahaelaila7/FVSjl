@@ -831,13 +831,12 @@ end
 function mr_op_lists!(s, iwho::Int, icyc::Int; lstart::Bool = false)
     m = _mrep(s); m === nothing && return
     c = s.control; iy = _op_iy(s); jyr = Int(iwho == 1 ? iy[lstart ? 1 : icyc+1] : iy[icyc])
-    tem = get!(() -> zeros(Float32, 6), m.e, :prtrls_tem); fill!(tem, 0f0)
     n = op_find!(s, (80, 199, 198)[iwho]); seen = Any[]; due = Vector{Float32}[]; nfst = 0
     dbonly = iwho == 1 ? (c.dbs_treelist && c.dbs_treelist_mode == 2) : iwho == 2 ? (c.dbs_cutlist && c.dbs_cutlist_mode == 2) :
              (c.dbs_atrtlist && c.dbs_atrtlist_mode == 2)
     for i in 1:n
         p = op_get(s, i)[3]; np = length(p)
-        for j in 1:min(np, 6); tem[j] = p[j]; end
+        tem = zeros(Float32, 6); copyto!(tem, 1, p, 1, min(np, 6))             # docs/patches/prtrls_values_of_request.patch
         if n > 1
             key = (tem[1], tem[2], tem[3], tem[4], tem[6])
             key in seen && continue
@@ -852,7 +851,7 @@ function mr_op_lists!(s, iwho::Int, icyc::Int; lstart::Bool = false)
             op_done!(s, i, iwho == 1 ? jyr - 1 : jyr)
         end
         dbonly && break
-        push!(due, copy(tem))
+        push!(due, tem)
     end
     nreq = iwho == 2 ? 0 : op_find!(s, 204)
     for i in 1:nreq

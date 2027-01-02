@@ -1,0 +1,29 @@
+--- a/covr/cvin.f
++++ b/covr/cvin.f
+@@ -245,7 +245,9 @@
+ C========== OPTION NUMBER  4: SHRBLAYR ====================
+       IF(LKECHO)WRITE(JOSTND,9011) KEYWRD
+  9011 FORMAT (/,A8,'   SHRUB MODEL CALIBRATION BY LAYER')
+-      LCAL1 = .TRUE.
++C     THE METHOD BY SPECIES GOES FIRST (CVBCAL). WITH BOTH SWITCHES ON, CVBROW
++C     WOULD APPLY ITS FACTORS TWICE.
++      LCAL1 = .NOT.LCAL2
+       LCALIB = .TRUE.
+       AVGBHT(1) = ARRAY(1)
+       AVGBPC(1) = ARRAY(2)
+@@ -296,6 +298,7 @@
+  9014 FORMAT (/,A8,'   SHRUB MODEL CALIBRATION BY SPECIES',
+      &        ' HEIGHT')
+       LCAL2 = .TRUE.
++      LCAL1 = .FALSE.
+       LCALIB = .TRUE.
+       DO 210 K = 1,4
+       READ (IREAD,8000,END=600) (SHRBSP(I),ARRAY2(I),I=1,8)
+@@ -338,6 +341,7 @@
+  9022 FORMAT (/,A8,'   SHRUB MODEL CALIBRATION BY SPECIES',
+      &        ' PERCENT COVER')
+       LCAL2 = .TRUE.
++      LCAL1 = .FALSE.
+       LCALIB = .TRUE.
+       DO 310 K = 1,4
+       READ (IREAD,8000,END=600) (SHRBSP(I),ARRAY2(I),I=1,8)

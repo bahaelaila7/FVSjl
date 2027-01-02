@@ -1,0 +1,12 @@
+--- a/base/opadd.f
++++ b/base/opadd.f
+@@ -127,7 +127,8 @@
+       NCOPYS=NCOPYS+1
+       IOPSRT(IMGL)=IMGL
+       IDATE(IMGL)=IYR2
+-      ISEQ (IMGL)=IMGL
++      ISEQDN=ISEQDN+1
++      ISEQ (IMGL)=ISEQDN
+       IACT(IMGL,1)=IACT(I,1)
+       IACT(IMGL,2)=IACT(I,2)
+       IACT(IMGL,3)=IACT(I,3)

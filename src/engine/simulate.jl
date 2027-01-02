@@ -1860,8 +1860,11 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # deferred to just after it (rd_fire_post). jl ran RDCNTL here on the un-tripled list, then skipped RDEND, RDGROW and
     # the RD report and never RDTRIPped the driver (the report-time resize booked the tripled parts as RDESTB regen).
     rd_fire_post = rd_stand && (stash !== nothing) && _ffe_kill_due(s)
+    # The budworm and the tussock moth shorten trees (HT) ahead of RDTREG (gradd.f:103, :111, :131), and RDROOT takes the root radius of a small tree
+    # from HT: in a cycle that does not triple RDTREG waits for them too.
+    rd_ins_post = rd_stand && ins && stash === nothing
     dbg_sec!(s, :rdtreg)
-    if !(rd_post_triple || rd_fire_post)                             # WRD gradd.f RDTREG seam — inert unless an RDIN block is active
+    if !(rd_post_triple || rd_fire_post || rd_ins_post)                             # WRD gradd.f RDTREG seam — inert unless an RDIN block is active
         rpt_on(s) && (_mrep(s).e[:gen_rdtreg] = (Int(s.control.cycle), length(get(_mrep(s).e, :gen, ()))))     # FMMAIN comes before RDTREG (gradd.f:118/131): see `gen_id_fmmain!`
         root_disease_treg!(s, fint)
     end
@@ -1892,6 +1895,16 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # scratch tripled copy (core-resid-2 8986b2eb).
     pf_fire_cyc = _ffe_kill_due(s)          # (fixed before the burn; the burn itself retires the SIMFIRE)
     fuel_late = seam_late && fuel_period !== nothing
+    # FMMAIN (gradd.f:118) after MISTOE and the insect models, on the tripled list with its full PROB and ahead of UPDATE: the reports, FMPOFL (FMPROB =
+    # PROB) and the annual fuel loop (fmmain.f:228). Returns false where the fire model ends the run (gradd.f:119-120).
+    fmmain_late() = _oc_with_pre_dims(s) do
+        seam_late && _tr_fmm_late(s, fint)
+        fmm_late && (dbg_sec!(s, :fmmain); fmmain_hook(s, nothing))
+        pofl_late && pofl_hook(s, nothing)
+        s.control.fatal && return false
+        fuel_late && ffe_fuel_update!(s, fuel_period; burnt = pf_fire_cyc)
+        return true
+    end
     pf = (carbon_hook !== nothing || fuel_period !== nothing || pofl_hook !== nothing) ?
          (st -> (pofl_hook === nothing || pofl_late || pofl_hook(st, _fire_due(st) ? nothing : stash);
                  carbon_hook === nothing || carbon_hook(st);
@@ -1927,7 +1940,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     if br_on
         fire_cyc ? (rd_fk = Float32[]) : (post_book = true)
     end
-    rd_fp = rd_fire_post ? Float32[] : nothing
+    rd_fp = rd_fire_post || (rd_ins_post && fire_cyc) ? Float32[] : nothing
     rd_prob = old_tpa               # PROB at RDTREG, by record: TRIPLE's split of it in a cycle that triples
     rd_ba0 = s.plot.basal_area      # PLOT BA as DENSE left it at the cycle start; mortality_and_fire! re-DENSEs post-fire
     dbg_sec!(s, :morts)
@@ -1956,17 +1969,19 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
                 t.mort_pa[c] = m
             end
         end
+    elseif rd_ins_post && fire_cyc               # RDTREG on the full PROB; its RDEND follows below
+        surv = t.tpa[1:t.n]; copyto!(t.tpa, 1, rd_fp, 1, t.n)
+        ba_post = s.plot.basal_area; s.plot.basal_area = rd_ba0
+        root_disease_treg!(s, fint)
+        s.plot.basal_area = ba_post; copyto!(t.tpa, 1, surv, 1, t.n)
     end
     s.control.dm_mrt_defer = false
     if ins && !fire_cyc && stash === nothing     # untripled cycle: the insect kill goes into MORTS' WK2 (mort_killed) before RDEND
         wk2i = _morts_wk2(s, old_tpa, nlive)
         @inbounds for i in 1:nlive; t.tpa[i] = old_tpa[i]; end
         oc_pest_stage!(() -> insect_gradd!(s, wk2i, fint; beetles = seam), s, fint)
-        seam_late && _tr_fmm_late(s, fint)
-        fmm_late && (dbg_sec!(s, :fmmain); _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s))
-        pofl_late && pofl_hook(s, nothing)
-        s.control.fatal && return nothing
-        fuel_late && ffe_fuel_update!(s, fuel_period; burnt = pf_fire_cyc)
+        fmmain_late() || return nothing
+        rd_ins_post && (dbg_sec!(s, :rdtreg); root_disease_treg!(s, fint))      # gradd.f:131, on the full PROB
         kb = s.scratch.mort_killed
         length(kb) < nlive && resize!(kb, nlive)
         @inbounds for i in 1:nlive; kb[i] = wk2i[i]; t.tpa[i] = max(0f0, old_tpa[i] - wk2i[i]); end
@@ -2041,11 +2056,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
             spread = () -> (with_ffert_htg(() -> _dm_spread!(s; fint = fint), s, fint);   # mistoe.f spread (rann! over ITRN×3)
                             dm_misinf!(s))                 # mistoe.f:517 MISINF
             ins ? insect_gradd!(s, wk2s, fint; mistoe = spread, beetles = seam) : spread()
-            seam_late && _tr_fmm_late(s, fint)
-            fmm_late && (dbg_sec!(s, :fmmain); _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s))  # gradd.f:118 FMMAIN pass after MISTOE, on the tripled full-PROB list
-            pofl_late && pofl_hook(s, nothing)   # gradd.f:118 FMMAIN (FMPOFL) after MISTOE, FMPROB = full PROB
-            s.control.fatal && return nothing                        # gradd.f:119-120
-            fuel_late && ffe_fuel_update!(s, fuel_period; burnt = pf_fire_cyc)   # fmmain.f:228 annual loop (same FMMAIN), tripled full PROB
+            fmmain_late() || return nothing
             if wk2s === nothing
             @inbounds for i in 1:nlive
                 t.tpa[i]          = max(0f0, full_prob[i]          - wk2_u[i] * 0.60f0)   # update.f:73-75 (OC: WK2 may exceed PROB)
@@ -2081,11 +2092,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
             spread = mis_post ? (() -> (with_ffert_htg(() -> _dm_spread!(s; fint = fint), s, fint); dm_misinf!(s))) : nothing   # gradd.f:96 MISTOE precedes :131 RDTREG
             wk2i = ins ? insect_gradd!(s, _wk2_trip(wk2_u, nlive), fint; mistoe = spread, beetles = seam) : nothing
             ins || spread === nothing || spread()
-            seam_late && _tr_fmm_late(s, fint)
-            fmm_late && (dbg_sec!(s, :fmmain); _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s))  # gradd.f:118 FMMAIN pass after MISTOE
-            pofl_late && pofl_hook(s, nothing)                           # gradd.f:118 FMMAIN, before :131 RDTREG
-            s.control.fatal && return nothing                        # gradd.f:119-120
-            fuel_late && ffe_fuel_update!(s, fuel_period; burnt = pf_fire_cyc)                # fmmain.f:228 annual loop (same FMMAIN)
+            fmmain_late() || return nothing
             root_disease_treg!(s, fint)                                  # RDCNTL RDINSD/RDMORT/RDSTP on full PROB
             @inbounds for i in 1:nlive                                   # survivors = PROB − WK2 (triple.f WEIGHT split)
                 t.tpa[i]          = max(0f0, full_prob[i]          - wk2_u[i] * 0.60f0)   # update.f:73-75 (OC: WK2 may exceed PROB)
@@ -2121,11 +2128,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
                 full = Float32[t.tpa[i] for i in 1:3nlive]
                 wk2t = _wk2_trip(wk2_u, nlive)
                 wk2i = insect_gradd!(s, wk2t, fint; beetles = seam)
-                seam_late && _tr_fmm_late(s, fint)
-                fmm_late && (dbg_sec!(s, :fmmain); _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s))
-                pofl_late && pofl_hook(s, nothing)
-                s.control.fatal && return nothing
-                fuel_late && ffe_fuel_update!(s, fuel_period; burnt = pf_fire_cyc)
+                fmmain_late() || return nothing
                 @inbounds for c in 1:3nlive
                     t.tpa[c] = max(0f0, full[c] - wk2t[c]); t.mort_pa[c] = wk2t[c]
                 end
@@ -2191,13 +2194,13 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # WK2 array itself (t.mort_pa), not PROB−survivor, which rounds to the survivor's ULP (FMSADD's density-weighted
     # HTDEAD then drifts: akffe YC 8.4"×5' ⇒ 4.9999995 live).
     # Behind RDRDEL (RDTREG comes before FMKILL(2)): the kill of a record deleted there makes no snag.
-    post_book && book_mortality_snags!(s, Float32[t.mort_pa[c] for c in 1:t.n], t.n, fint)
+    post_book && _oc_with_pre_dims(() -> book_mortality_snags!(s, Float32[t.mort_pa[c] for c in 1:t.n], t.n, fint), s)     # FMKILL(2), gradd.f:135, ahead of UPDATE
     # fmkill.f:119-123: SNGNEW = WK2 − FIRKIL where FIRKIL < WK2, WK2 after RDEND. RDRDEL has already deleted records: TREMOV moves WK2 with
     # its record, FMTDEL does not move FIRKIL, so a record that filled a gap is compared with the fire kill of the deleted one.
     if rd_fk !== nothing
         nb = min(t.n, length(rd_fk))
         bas = Float32[t.mort_pa[c] > rd_fk[c] ? t.mort_pa[c] - rd_fk[c] : 0f0 for c in 1:nb]
-        book_mortality_snags!(s, bas, nb, fint; firkil = rd_fk)
+        _oc_with_pre_dims(() -> book_mortality_snags!(s, bas, nb, fint; firkil = rd_fk), s)
     end
     # MISTOE post-triple seam. FVS runs MISTOE at gradd.f:96 — in GRADD, AFTER GRINCR's MORTS+TRIPLE — so on a
     # TRIPLING cycle the spread draws its per-host-tree rann! on the ALREADY-TRIPLED record list (ITRN×3). jl

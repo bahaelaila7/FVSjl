@@ -1066,7 +1066,7 @@ function wsbwe_dr!(s::StandState, w::WsbweState, IYRCUR::Int)
     wsbwe_dam!(s, w, IYRCUR, TOTP, TOTR)
     if !w.defol_now && w.lcalbw && IYRCUR >= w.iyrst                    # bwedr.f:253: the budworm's years in the activity list
         db && rptl(s, "IN BWEDR: OPNEW 2150 YR=", IYRCUR)
-        i = op_new!(s, IYRCUR, 2150); i > 0 && (_opcom(s).iact[i, 4] = IYRCUR)
+        i = op_new!(s, IYRCUR, 2150); i > 0 && _op_mark!(_opcom(s), i, IYRCUR)
     elseif db && !w.defol_now && w.krecvr != 0
         rptl(s, "IN BWEDR: OPNEW 2154 YR=", IYRCUR)
     end
