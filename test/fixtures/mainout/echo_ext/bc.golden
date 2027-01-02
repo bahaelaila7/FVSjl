@@ -849,7 +849,7 @@ MISTMORT   Date/Cycle=    1; Species= PL  (  7); Mortality Multiplier=  1.00
 
 ********   FVS04 ERROR:  A REQUIRED PARAMETER IS MISSING OR A PARAMETER IS INCORRECT; KEYWORD IGNORED.
 
-MISTPRT    Print mistletoe summary output; DMRs and DMIs calculated for trees with DBH >= 0.0
+MISTPRT    Print mistletoe summary output; DMRs and DMIs calculated for trees with DBH >= 2.5
 
 MISTPRT    Print mistletoe summary output; DMRs and DMIs calculated for trees with DBH >= 5.0
 
@@ -1502,23 +1502,14 @@ DMOPQMLT Relative P(stopping DM seed) IN 1 M**3 of avg. PP/LP foliage will be mu
 
 ********   FVS04 ERROR:  A REQUIRED PARAMETER IS MISSING OR A PARAMETER IS INCORRECT; KEYWORD IGNORED.
 
- CARD NUM =   46; KEYWORD FIELD = 'DMBCA   '
-      PARAMETERS ARE:0.0000000000000.0000000000000.0000000000000.0000000000000.0000000000000.0000000000000.0000000000000.0000000000000.0000000000000.0000000000000.0000000000000.000000000000
-      COL 11 TO 130 ='                                                                                                                        '
+DMBCA      DATE/CYCLE=    1; Application of Biocontrol Agent: 1
+            Strength:    1.00; Height (m):   50.00
 
-********   FVS25 ERROR:  INCORRECT USE/PLACEMENT OF PARMS; KEYWORD IGNORED.
+DMBCA      DATE/CYCLE= 2001; Application of Biocontrol Agent: 2
+            Strength:   20.00; Height (m):   50.00
 
- CARD NUM =   47; KEYWORD FIELD = 'DMBCA   '
-      PARAMETERS ARE:**************2.500000000000****************************0.0000000000000.0000000000000.0000000000000.0000000000000.0000000000000.0000000000000.0000000000000.000000000000
-      COL 11 TO 130 ='      2001       2.5        30        60                                                                                '
-
-********   FVS25 ERROR:  INCORRECT USE/PLACEMENT OF PARMS; KEYWORD IGNORED.
-
- CARD NUM =   48; KEYWORD FIELD = 'DMBCA   '
-      PARAMETERS ARE:1.0000000000009.000000000000****************************0.0000000000000.0000000000000.0000000000000.0000000000000.0000000000000.0000000000000.0000000000000.000000000000
-      COL 11 TO 130 ='         1         9        -1        -1                                                                                '
-
-********   FVS25 ERROR:  INCORRECT USE/PLACEMENT OF PARMS; KEYWORD IGNORED.
+DMBCA      DATE/CYCLE=    1; Application of Biocontrol Agent: 5
+            Strength:    0.00; Height (m):    0.00
 
 ********   FVS06 ERROR:  KEYWORD RECORD WAS INCORRECTLY READ. RECORDS READ=  49
 
@@ -5560,4 +5551,3 @@ MISTOE     MISTLETOE KEYWORDS:
 ********   FVS06 ERROR:  KEYWORD RECORD WAS INCORRECTLY READ. RECORDS READ=  11
 
 ********   FVS02 ERROR:  NO "STOP" RECORD IN KEYWORD FILE;  RECORDS READ=  11; END-OF-FILE.
-

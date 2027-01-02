@@ -510,7 +510,7 @@ function mr_final!(s, ioage::Int)
     mr_oplist!(s, false)
     cheapo_label!(s)
     mr_fiavbc_warn!(s)
-    dbg_late_out!(s, :sstage_last)                                                    # fvs.f:459, ahead of ESOUT
+    text_late_out!(s, :sstage_last)                                                    # fvs.f:459, ahead of ESOUT
     mr_tables!(s)
     return
 end
@@ -768,7 +768,6 @@ function mr_op_growth!(s)
     yr = Int(current_cycle_year(s))
     for c in (82, 91, 92, 93, 96, 98, 99, 94, 97); op_done_all!(s, yr, c); end
     n = op_find!(s, 260); n > 0 && (op_done!(s, n, yr); for i in 1:n-1; op_del!(s, i); end)
-    op_done_all!(s, yr, 110, 111)
     return
 end
 # CROWN (each activity in its own year) and CWIDTH at the end of GRADD
@@ -867,7 +866,7 @@ end
 # After GRADD (fvs.f:404-427): RESAGE, then the lists
 function mr_op_cycle_end!(s, icyc::Int)
     _mrep(s) === nothing && return
-    n = op_find!(s, 443); n > 0 && op_done!(s, n, Int(_op_iy(s)[icyc+1]) - 1)
+    n = pop!(_mrep(s).e, :resage_bad, false)::Bool ? 0 : op_find!(s, 443); n > 0 && op_done!(s, n, Int(_op_iy(s)[icyc+1]) - 1)      # the last one alone, or none
     mr_op_lists!(s, 1, icyc)
     return
 end

@@ -12,13 +12,13 @@ function dbg_covolp!(s, crarea, idx, cccoef::Float32)::Float32
     return cover
 end
 
-"`f()`, whose text FVS writes later: it waits for `dbg_late_out!(s, k)`."
-function dbg_late(f, s, k::Symbol)
-    dbg_any(s) || return f()
-    m = _mrep(s); o = m.out; m.out = IOBuffer()
-    try return f() finally dbg_saved(s)[k] = String(take!(m.out)); m.out = o end
+"`f()`, whose text FVS writes later: it waits for `text_late_out!(s, k)`."
+function text_late(f, s, k::Symbol)
+    m = _mrep(s); m === nothing && return f()
+    o = m.out; m.out = IOBuffer()
+    try return f() finally m.e[Symbol(:late_, k)] = String(take!(m.out)); m.out = o end
 end
-dbg_late_out!(s, k::Symbol) = (dbg_any(s) && write(_mrep(s).out, pop!(dbg_saved(s), k, "")::String); nothing)
+text_late_out!(s, k::Symbol) = (m = _mrep(s); m === nothing || write(m.out, pop!(m.e, Symbol(:late_, k), "")::String); nothing)
 
 """
     dbg_sstage!(s, iba; after_cuts = false, ffe = false, thresh = STRCLASS's)
@@ -336,12 +336,12 @@ function dbg_opeval_open!(s, args)
     o = _opcom(s); o === nothing && return nothing
     D = dbg(s, "OPEVAL")
     k = something(findfirst(i -> o.iact[i, 2] < 0 && o.iact[i, 4] >= 0 && o.exprs[-o.iact[i, 2]] === args, 1:_OP_MAXACT), 0)
-    D && rptl(s, "OPEVAL ICYC, IREFN, IRC=", dbg_icyc(s), k, get(dbg_saved(s), :opeval, 0))
+    D && rptl(s, "OPEVAL ICYC, IREFN, IRC=", dbg_icyc(s), k, 0)                 # IRC: a local of OPGET, not set yet
     return dbg_algevl_open!(s, args, D)
 end
 "And after it, with the registers `m`."
 function dbg_opeval_end!(s, m, irc::Int)
-    dbg_saved(s)[:opeval] = irc; l = _dbg_lreg(s)
+    l = _dbg_lreg(s)
     dbg(s, "OPEVAL") || return
     x1 = isempty(m.x) ? 0f0 : m.x[1]; rpt(s, "(/' IN OPEVAL: IRC,XREG(1),LREG(1)=',I3,F9.2,L3)", irc, x1, l[1])
     np = unsafe_trunc(Int, x1); g(i) = i <= length(m.x) ? m.x[i] : 0f0

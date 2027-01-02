@@ -2,7 +2,7 @@
 """Goldens of the older fixtures that have no make_goldens.py of their own, from the repaired reference (FVS with the corrections of docs/patches that FVSjl has; docs/testing/FINAL_SWEEP.md).
 Run from this directory:  FVS_REPAIRED=<folder of FVS<v>> python3 make_repaired.py [set ...]
 Every set runs its key files as the test does and rewrites a golden only if a row changed: timeint5, crnmult, besttree, metric_dbs, svs_engine, scenarios, kwgap, westside_volume,
-escprs, tiered_ti10, rd_tables, mainout;
+escprs, tiered_ti10, rd_tables, mainout, fire_activity, thinrdsl, keyword_coverage, west_estab, eastcascades;
 and cells:<folder>[:<cases>] for the folders of the tiered suite and of the keyword cases (see `cells`)."""
 import csv, glob, os, re, shutil, sqlite3, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); REF = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/ref4'); PROJECT = os.path.abspath(HERE + '/../..')
@@ -73,6 +73,28 @@ def scenarios():
         if len(rows('\n'.join(old))) != len(new): print(n, 'another number of rows'); continue
         put(k, '\n'.join(next(i) if re.match(r'\d{4}[ -]', l) else l for l in old) + '\n', key=rows)
 
+def fire_activity():
+    """A thinning and a fire in the same cycle (test_core_resid.jl): FVS_PotFire of the stands of the tiered suite named in the table."""
+    p = HERE + '/../harness/scenarios/thin_fire_activity.live.csv'; l = text(p).split('\n'); cols = ','.join(l[0].split(',')[2:]); new = [l[0]]
+    for v, cn in dict.fromkeys(tuple(x.split(',')[:2]) for x in l[1:] if x):
+        k = text(f'{HERE}/tiered/{v}/{cn}_thinbba.key'); k = k[:k.index('NUMCYCLE')] + 'NUMCYCLE         5.0\nTHINBBA          2.0      40.0\nFMIn\nSIMFIRE          2.0     10.00         1      50.0\n' \
+            'BURNREPT\nCARBREPT\nPOTFIRE\nEnd\nDATABASE\nSUMMARY\nPOTFIRDB\nBURNREDB\nCARBREDB\nEND\nECHOSUM\nPROCESS\nSTOP\n'
+        d = run(v, k, [f'{HERE}/tiered/{v}/stands.db']); new += [f'{v},{cn},{r}' for r in query(d + '/out.db', f'SELECT {cols} FROM FVS_PotFire ORDER BY rowid')]
+    put(p, '\n'.join(new) + '\n')
+
+def thinrdsl():
+    for k in sorted(glob.glob(HERE + '/thinrdsl/*.key')):
+        s = k[:-4]; n = os.path.basename(s)
+        d = run('sn' if n.startswith('sn_') else 'ne', text(k), [f for f in (s + '.tre', HERE + '/thinrdsl/stands.db' if n.startswith('db_') else '') if os.path.exists(f)], n); put(s + '.live.sum', text(f'{d}/{n}.sum'), key=rows)
+
+def keyword_coverage():
+    """The .sum files of ../keyword_coverage/scenarios (SN)."""
+    for k in sorted(glob.glob(HERE + '/../keyword_coverage/scenarios/ft_*/*.sum')):
+        s = k[:-4]; n = os.path.basename(s); d = run('sn', text(s + '.key'), [f for f in (s + '.tre',) if os.path.exists(f)], n)
+        old = text(k).rstrip('\n').split('\n'); new = rows(text(f'{d}/{n}.sum')) if os.path.exists(f'{d}/{n}.sum') else []; i = iter(new)
+        if len(rows('\n'.join(old))) != len(new): print(n, 'another number of rows'); continue
+        put(k, '\n'.join(next(i) if re.match(r'\d{4}[ -]', l) else l for l in old) + '\n', key=rows)
+
 def kwgap():
     b = HERE + '/kwgap/errgro/ie_errs'; d = run('ie', text(b + '.key').replace('@OUTDB@', 'out.db'), [(b + '.tre', 't.tre')], 't'); put(b + '.live.sum', text(d + '/t.sum'), key=rows)
     t = subprocess.run(['julia', '--startup-file=no', f'--project={PROJECT}', '-e', f'using SQLite, DBInterface; include("{HERE}/../integration/kwgap_tables.jl"); print(kwgap_dump_tables("{d}/out.db"))'], capture_output=True, text=True)
@@ -104,13 +126,24 @@ def tiered_ti10():
         for c in sorted(glob.glob(s + '.*.csv')): v == 'oc' and put(c, text(f"{d}/{c.split('.')[-2]}.csv"))
 
 def rd_tables():
-    """rd_kw, rd_regen_wk1, rd_stand_entry and rd_shrink: the root disease summary and the tree lists with all columns, as their tests read them."""
-    for k in sorted(glob.glob(HERE + '/rd_kw/*.key') + glob.glob(HERE + '/rd_regen_wk1/*.key') + glob.glob(HERE + '/rd_stand_entry/*.key') + glob.glob(HERE + '/rd_shrink/*.key')):
+    """rd_kw, rd_regen_wk1, rd_stand_entry, rd_shrink and tt_rd_simfire: the root disease summary and the tree lists with all columns, as their tests read them."""
+    for k in sorted(glob.glob(HERE + '/rd_kw/*.key') + glob.glob(HERE + '/rd_regen_wk1/*.key') + glob.glob(HERE + '/rd_stand_entry/*.key') + glob.glob(HERE + '/rd_shrink/*.key') + glob.glob(HERE + '/tt_rd_simfire/*.key')):
         s = k[:-4]; n = os.path.basename(s); d = run('tt', text(k), [s + '.tre'], n); db = glob.glob(d + '/*.db')[0]; put(s + '.live.sum', '\n'.join(rows(text(f'{d}/{n}.sum'))) + '\n', key=rows)
         for t, e, order in (('FVS_RD_Sum', '.rd_sum.tsv', 'rowid'), ('FVS_TreeList', '.tl_full.tsv', 'Year,TreeIndex')):
             if not os.path.exists(s + e): continue
             old = text(s + e).split('\n'); cols = old[0].split('\t'); q = sqlite3.connect(db).execute(f'select {",".join(cols)} from {t} order by {order}'); show = repr if "'" in old[1] else str
             put(s + e, '\n'.join([old[0]] + ['\t'.join(show(x) for x in r) for r in q]) + '\n')
+
+def eastcascades():
+    b = HERE + '/eastcascades/ecvol'; put(b + '_oracle.rows', rows(text(run('ec', text(b + '.key'), [b + '.tre'], 'ecvol') + '/ecvol.sum'))[0] + '\n', key=rows)
+
+def west_estab():
+    """west_estab: FVS_TreeList of the planted trees (all records from the first new one on), and the rows of the summary for KT."""
+    for k in sorted(glob.glob(HERE + '/west_estab/*.key')):
+        s = k[:-4]; v = os.path.basename(s)[:2]; d = run(v, text(k), [f'{HERE}/tiered/{v}/stands.db']); p = s + '_live_tl.csv'; old = text(p).split('\n'); lo = min(int(l.split(',')[1]) for l in old[1:] if l)
+        q = sqlite3.connect(d + '/out.db').execute(f'select {old[0]} from FVS_TreeList where TreeIndex>={lo} order by Year,TreeIndex')
+        have = {l.split(',')[0] for l in old[1:] if l}; put(p, '\n'.join([old[0]] + [','.join(str(x).strip() for x in r) for r in q if str(r[0]) in have]) + '\n')
+        if os.path.exists(s + '_live.rows'): put(s + '_live.rows', '\n'.join(rows(text(f'{d}/s.sum'))) + '\n', key=rows)
 
 def cells(folder, pattern='.'):
     """cells:<folder>[:<regular expression>], for example cells:tiered/bc:mistletoe or cells:kwcov: the .live.sum and the tables of each key file. The variant is the folder's

@@ -1,0 +1,14 @@
+--- a/vcovr/cvbrow.f
++++ b/vcovr/cvbrow.f
+@@ -507,9 +507,9 @@
+ C  SET TIME SINCE DISTURBANCE TO THE NEW STAND AGE.
+ C----------
+       DO 32 I=1,NTODO
+-      CALL OPGET (I,0,KDT,IACT,NP,A)
++      CALL OPGET (I,1,KDT,IACT,NP,A)
++      IF (IACT .GE. 0) SAGE = A(1)
+    32 CONTINUE
+-      SAGE = A(1)
+    35 CONTINUE
+ C
+       IF ((.NOT. LSTART).AND.(.NOT. LTHIN))

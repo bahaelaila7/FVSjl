@@ -1,6 +1,6 @@
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    01-01-2027  21:18:10
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -223,7 +223,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184  99  63  5.1  1589   690  3330     0     0     0     0  77  184  99  63  5.1       0    0     0     0.0 201 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    01-01-2027  21:18:10
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -431,7 +431,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184  99  69  5.1  1589   690  3330     0     0     0     0  77  184  99  69  5.1       0    0     0     0.0 201 21
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    01-01-2027  21:18:10
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -630,7 +630,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184  99  63  5.1  1589   690  3330     0     0     0     0  77  184  99  63  5.1       0    0     0     0.0 201 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    01-01-2027  21:18:10
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -828,7 +828,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184  99  66  5.1  1589   690  3330     0     0     0     0  77  184  99  66  5.1       0    0     0     0.0 201 22
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    01-01-2027  21:18:10
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -1027,7 +1027,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184  99  63  5.1  1589   690  3330     0     0     0     0  77  184  99  63  5.1       0    0     0     0.0 201 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    01-01-2027  21:18:10
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -1069,20 +1069,20 @@ KEYWORD    PARAMETERS:
  ------------------------------------------------------------  ------------------------------------------------------------
  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT
  -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------
- STAND3                     U2   0.9500E+01 0.1697E+02   YES   STAND2                     U1   0.9000E+01 0.1200E+02   YES
- STAND5                     U2   0.8000E+01 0.1702E+02   YES   STAND1                     U1   0.7000E+01 0.1447E+02   YES
+ STAND3                     U2   0.9500E+01 0.1698E+02   YES   STAND2                     U1   0.9000E+01 0.1201E+02   YES
+ STAND5                     U2   0.8000E+01 0.1703E+02   YES   STAND1                     U1   0.7000E+01 0.1448E+02   YES
 
- SELECTED RESOURCE= 0.6046153E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.6046153E+02  PERCENT OF TARGET=  40.3
+ SELECTED RESOURCE= 0.6048877E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.6048877E+02  PERCENT OF TARGET=  40.3
 
 
  YEAR= 2020  MASTER CYCLE= 4  POLICY= 1  TARGETED RESOURCE=  0.1500000E+03  MSPLABEL= ALL
  ------------------------------------------------------------  ------------------------------------------------------------
  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT
  -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------
- STAND3                     U2   0.9500E+01 0.2301E+02   YES   STAND2                     U1   0.9000E+01 0.6223E+01   YES
+ STAND3                     U2   0.9500E+01 0.2301E+02   YES   STAND2                     U1   0.9000E+01 0.6256E+01   YES
  STAND5                     U2   0.8000E+01 0.2322E+02   YES   STAND1                     U1   0.7000E+01 0.1358E+02   YES
 
- SELECTED RESOURCE= 0.6603176E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.6603176E+02  PERCENT OF TARGET=  44.0
+ SELECTED RESOURCE= 0.6606725E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.6606725E+02  PERCENT OF TARGET=  44.0
 
  ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -1127,7 +1127,7 @@ MEAN DMI = Average dwarf mistletoe rating for infected-only trees in the stand. 
 YEAR   AGE   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT    INF   INF   MORT  MORT    DMR   DMI
 ----   ---   -----  ----  -----   -----  ----  -----   -----  ----  -----   ----  ----   ----  ----   ----  ----
 1990    60     536    77   1589     345    77   1589      31     6    125     64   100      6     8    3.6   3.6
-2000    70     497    88   1902     392    88   1902      32     8    167     79   100      6     9    3.7   3.7
+2000    70     497    88   1904     392    88   1904      32     8    167     79   100      6     9    3.7   3.7
 2010    80     338    39    648     338    39    648      21     3     50    100   100      6     8    3.6   3.6
 2020    90     275    39    611     275    39    611      21     3     40    100   100      8     7    3.7   3.7
 2030   100     200    39    603     200    39    603      20     3     49    100   100     10     8    3.8   3.8
@@ -1153,7 +1153,7 @@ YEAR    MEAN DMR        MEAN DMI           WITH DM             FROM DM          
 2000 2.4 3.0 3.1 0.0 2.4 3.0 3.1 0.0  573  282  256    0   24   17    0    0 100 100 100   0   4   6   0   0  52  25  23   0
 2010 2.2 3.0 2.6 0.0 2.2 3.0 2.6 0.0  478  265  157    0   10   16    0    0 100 100 100   0   2   6   0   0  53  29  17   0
 2020 2.0 4.0 3.0 0.0 2.0 4.0 3.0 0.0  285   86   97    0    5    9    0    0 100 100 100   0   2  11   0   0  61  18  21   0
-2030 2.0 0.0 3.0 0.0 2.0 0.0 3.0 0.0  173    0   97    0    3    0    0    0 100   0 100   0   2   0   0   0  64   0  36   0
+2030 2.0 0.0 3.0 0.0 2.0 0.0 3.0 0.0  172    0   97    0    3    0    0    0 100   0 100   0   2   0   0   0  64   0  36   0
 
 
 ----------------------------------------------------------------------------------------------------------------------------
@@ -1176,7 +1176,7 @@ YEAR   AGE   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT    INF
 2000    70    1111    48    556    1111    48    556      41     2     25    100   100      4     4    2.7   2.7
 2010    80     900    69    776     900    69    776      27     2     21    100   100      3     3    2.5   2.5
 2020    90     468    48    551     468    48    551      14     2     21    100   100      3     4    2.6   2.6
-2030   100     270    60    894     270    60    894       3     1     10    100   100      1     1    2.4   2.4
+2030   100     269    59    908     269    59    908       3     1     11    100   100      1     1    2.4   2.4
 
 
 ----------------------------------------------------------------------------------------------------------------------------
@@ -1220,8 +1220,8 @@ YEAR   AGE   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT    INF
 ----   ---   -----  ----  -----   -----  ----  -----   -----  ----  -----   ----  ----   ----  ----   ----  ----
 1990    60     536    77   1589     345    77   1589      31     6    125     64   100      6     8    3.6   3.6
 2000    70     389    37    592     389    37    592      21     3     45    100   100      5     8    3.3   3.3
-2010    80     334    42    667     334    42    667      15     2     25    100   100      4     4    3.2   3.2
-2020    90     261    48    679     261    48    679      15     2     35    100   100      6     5    3.2   3.2
+2010    80     334    42    669     334    42    669      15     2     25    100   100      4     4    3.2   3.2
+2020    90     261    48    683     261    48    683      15     2     35    100   100      6     5    3.2   3.2
 2030   100     159    40    622     159    40    622       9     2     29    100   100      5     5    3.0   3.0
 
 
@@ -1265,10 +1265,10 @@ MEAN DMI = Average dwarf mistletoe rating for infected-only trees in the stand. 
 YEAR   AGE   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT    INF   INF   MORT  MORT    DMR   DMI
 ----   ---   -----  ----  -----   -----  ----  -----   -----  ----  -----   ----  ----   ----  ----   ----  ----
 1990    60    1179   170   3496     759   170   3496      69    13    275     64   100      6     8    3.6   3.6
-2000    70    1063   185   4092     677   185   4092      70    16    350     64   100      7     9    3.9   3.9
-2010    80     960   197   4689     605   197   4689      71    17    400     63   100      7     9    4.1   4.1
-2020    90     845   210   5365     535   210   5365      81    17    441     63   100     10     8    4.4   4.4
-2030   100     754   214   5819     481   214   5819      70    17    464     64   100      9     8    4.5   4.5
+2000    70    1063   185   4096     677   185   4096      70    16    350     64   100      7     9    3.9   3.9
+2010    80     960   197   4690     605   197   4690      71    17    400     63   100      7     9    4.1   4.1
+2020    90     845   210   5368     535   210   5368      81    17    441     63   100     10     8    4.4   4.4
+2030   100     754   214   5822     481   214   5822      70    17    465     64   100      9     8    4.5   4.5
 
 
 ----------------------------------------------------------------------------------------------------------------------------
@@ -1312,12 +1312,12 @@ YEAR   AGE   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT    INF
 ----   ---   -----  ----  -----   -----  ----  -----   -----  ----  -----   ----  ----   ----  ----   ----  ----
 1990    60     536    77   1589     345    77   1589      31     6    125     64   100      6     8    3.6   3.6
 2000    70     389    37    594     389    37    594      21     3     46    100   100      5     8    3.3   3.3
-2010    80     334    42    669     334    42    669      15     2     25    100   100      4     4    3.2   3.2
-2020    90     261    48    684     261    48    684      15     2     35    100   100      6     5    3.2   3.2
+2010    80     334    42    671     334    42    671      15     2     25    100   100      4     4    3.2   3.2
+2020    90     261    48    683     261    48    683      15     2     35    100   100      6     5    3.2   3.2
 2030   100     159    41    630     159    41    630       9     2     29    100   100      5     5    3.0   3.0
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    01-01-2027  21:18:10
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -1334,7 +1334,7 @@ KEYWORD    PARAMETERS:
  ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    01-01-2027  21:18:10
 
  NOTE:  PROCESSING STAND NUMBER:    1 STAND ID: STAND1                      MGMT ID (AS INPUT): U1
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1355,7 +1355,7 @@ STAND ID: STAND1                        MGMT ID: U1                          cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184  99  63  5.1  1589   690  3330     0     0     0     0  77  184  99  63  5.1      10   46    15    11.5 201 23
-2000  70   497  88  201 113  68  5.7  1902   804  3839   135  1532   804  3839  25   69  46  38  3.6      10   31     3    11.5 201 23
+2000  70   497  88  201 113  68  5.7  1904   804  3839   135  1534   804  3839  25   69  46  38  3.6      10   31     3    11.5 201 23
 2010  80   338  39   98  66  45  4.6   648     0     0    37   291     0     0  25   66  52  38  3.9      10   28     3    10.1 265 24
 2020  90   275  39   93  65  45  5.1   611     0     0    50   309     0     0  25   63  51  33  4.5      10   33     3     8.9 265 24
 2030 100   200  39   87  64  41  6.0   603     0     0     0     0     0     0  39   87  64  41  6.0       0    0     0     8.0 201 24
@@ -1385,7 +1385,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    01-01-2027  21:18:10
 
  NOTE:  PROCESSING STAND NUMBER:    2 STAND ID: STAND2                      MGMT ID (AS INPUT): U1
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1409,7 +1409,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 2000  70   303  13   39  40  32  2.8   152     0     0    49    88     0     0   7   23  29  24  2.2      10   15     0     9.9 201 33
 2010  80   246  19   51  45  32  3.7   212     0     0   114   154     0     0   7   20  20  20  3.1      10   10     0     8.6 201 32
 2020  90   128  13   33  27  28  4.3   150     0     0    53    75     0     0   7   18  15  28  4.1      10   17     0     7.7 201 33
-2030 100    74  16   36  26  36  6.4   244     0     0     0     0     0     0  16   36  26  36  6.4       0    0     0     6.9 201 23
+2030 100    73  16   36  26  37  6.4   248     0     0     0     0     0     0  16   36  26  37  6.4       0    0     0     6.9 201 23
 
 
 
@@ -1437,7 +1437,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    01-01-2027  21:18:10
 
  NOTE:  PROCESSING STAND NUMBER:    3 STAND ID: STAND3                      MGMT ID (AS INPUT): U2
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1458,9 +1458,9 @@ STAND ID: STAND3                        MGMT ID: U2                          cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184  99  63  5.1  1589   690  3330   121  1238   690  3330  25   71  41  36  3.3      10   27     3    11.5 201 23
-2000  70   389  37   95  67  45  4.2   592     0     0    38   223     0     0  25   69  54  36  3.6      10   31     2     9.9 261 24
-2010  80   334  42  103  72  45  4.8   667     0     0    54   358     0     0  25   66  54  32  4.0      10   39     2     8.6 265 24
-2020  90   261  48  109  79  40  5.8   679     0     0    91   379     0     0  25   59  44  31  5.2      10   34     2     7.7 201 24
+2000  70   389  37   95  67  45  4.2   592     0     0    38   223     0     0  25   69  54  36  3.6      10   32     2     9.9 261 24
+2010  80   334  42  103  72  45  4.8   669     0     0    54   358     0     0  25   66  54  32  4.0      10   39     2     8.6 265 24
+2020  90   261  48  109  79  40  5.8   683     0     0    91   383     0     0  25   59  44  31  5.2      10   34     2     7.7 201 24
 2030 100   159  40   86  60  36  6.8   622     0     0     0     0     0     0  40   86  60  36  6.8       0    0     0     6.9 201 24
 
 
@@ -1489,7 +1489,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    01-01-2027  21:18:10
 
  NOTE:  PROCESSING STAND NUMBER:    4 STAND ID: STAND4                      MGMT ID (AS INPUT): NONE
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1509,13 +1509,13 @@ STAND ID: STAND4                        MGMT ID: NONE                        cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184  99  66  5.1  1589   690  3330     0     0     0     0  77  184  99  66  5.1      10   42    15    11.5 201 22
-2000  70   483  84  193 100  70  5.7  1860   799  3802     0     0     0     0  84  193 100  70  5.7      10   45    18    11.4 201 22
-2010  80   437  90  199 102  74  6.1  2131   991  4816     0     0     0     0  90  199 102  74  6.1      10   52    21    12.4 201 22
-2020  90   384  96  205 103  77  6.8  2438  1556  7509     0     0     0     0  96  205 103  77  6.8      10   43    22    17.3 201 12
-2030 100   343  97  203 102  78  7.2  2645  1984  9998     0     0     0     0  97  203 102  78  7.2       0    0     0    19.8 201 12
+2000  70   483  84  193 100  70  5.7  1862   799  3802     0     0     0     0  84  193 100  70  5.7      10   45    18    11.4 201 22
+2010  80   437  90  199 102  74  6.1  2132   991  4816     0     0     0     0  90  199 102  74  6.1      10   52    21    12.4 201 22
+2020  90   384  96  205 103  77  6.8  2440  1557  7516     0     0     0     0  96  205 103  77  6.8      10   43    22    17.3 201 12
+2030 100   343  97  203 102  78  7.2  2647  1983  9998     0     0     0     0  97  203 102  78  7.2       0    0     0    19.8 201 12
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    01-01-2027  21:18:10
 
  NOTE:  PROCESSING STAND NUMBER:    5 STAND ID: STAND5                      MGMT ID (AS INPUT): U2
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1537,8 +1537,8 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184  99  63  5.1  1589   690  3330   121  1238   690  3330  25   71  41  36  3.3      10   27     3    11.5 201 23
 2000  70   389  37   95  67  45  4.2   594     0     0    38   226     0     0  25   69  54  36  3.6      10   32     2     9.9 261 24
-2010  80   334  42  103  72  45  4.8   669     0     0    54   360     0     0  25   66  54  32  4.0      10   39     2     8.6 265 24
-2020  90   261  48  110  80  40  5.8   684     0     0    91   383     0     0  25   59  44  31  5.2      10   35     2     7.7 201 24
+2010  80   334  42  103  72  45  4.8   671     0     0    54   360     0     0  25   66  54  32  4.0      10   39     2     8.6 265 24
+2020  90   261  48  110  80  40  5.8   683     0     0    91   383     0     0  25   59  44  31  5.2      10   35     2     7.7 201 24
 2030 100   159  41   87  61  36  6.9   630     0     0     0     0     0     0  41   87  61  36  6.9       0    0     0     6.9 201 24
 
 
@@ -1567,7 +1567,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS   RV:11/20/13    01-01-2027  21:18:10
 
 
                                        COMPOSITE YIELD STATISTICS
@@ -1578,10 +1578,10 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1589   690  3330   154  1330   690  3330   42  59  45  10  30   7      5 0.600000 NONE
- 2000  70   412  1020   321  1528    65   517   201   960   33  57  41  10  31   5      5 0.800000 NONE
- 2010  80   338   865   198   963    65   291     0     0   34  56  39  10  34   6      5 0.800000 NONE
- 2020  90   262   912   311  1502    71   287     0     0   36  51  40  10  32   6      5 0.800000 NONE
- 2030 100   187   949   397  2000     0     0     0     0   47  63  45   0   0   0      5 0.000000 NONE
+ 2000  70   412  1021   321  1528    65   518   201   960   33  57  41  10  31   5      5 0.800000 NONE
+ 2010  80   338   866   198   963    65   291     0     0   34  56  39  10  34   6      5 0.800000 NONE
+ 2020  90   262   913   311  1503    71   288     0     0   36  51  40  10  32   6      5 0.800000 NONE
+ 2030 100   187   950   397  2000     0     0     0     0   47  63  46   0   0   0      5 0.000000 NONE
 
 ********   FVS06 ERROR:  KEYWORD RECORD WAS INCORRECTLY READ. RECORDS READ= 150
 

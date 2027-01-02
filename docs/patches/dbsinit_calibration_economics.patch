@@ -1,0 +1,11 @@
+--- a/dbsqlite/dbsinit.f
++++ b/dbsqlite/dbsinit.f
+@@ -103,6 +103,8 @@
+       IREG3    = 0
+       IREG4    = 0
+       IREG5    = 0
++      ICALIB   = 0
++      IDBSECON = 0
+       RETURN
+       END
+ 

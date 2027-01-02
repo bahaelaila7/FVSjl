@@ -7,7 +7,7 @@ import os, re, shutil, sqlite3, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); EXE = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles') + '/FVSon_up'
 f10 = lambda *a: a[0].ljust(10) + ''.join(x.rjust(10) for x in a[1:]) + '\n'
 THIN = f10('THINBTA', '2014', '500.0', '1.0') + f10('THINBBA', '2034', '10.0', '0.8')
-THIN_C950 = f10('THINBTA', '2014', '940.0', '1.0')
+THIN_C950 = f10('THINBTA', '2014', '840.0', '1.0')
 KEEP = {'hardwood.key', 'hardwood_2cyc.key', 'ont01_tl.key'}                                   # keyword files that run as they are
 
 def run(stem, ncyc=None, extra=''):

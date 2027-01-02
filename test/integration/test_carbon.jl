@@ -943,7 +943,7 @@ end
             # post-fire crowns frozen at CROWNW·(1−PROPCR) (fmeff.f:352-608, fmcrow.f:126). Both render exact.
             @test agl == 19.1                       # RENDERED-== (post-fire frozen live crowns)
             @test bgd == 5.6                        # RENDERED-== : jl's F7.1 output equals live golden (Below-Dead fire-killed roots)
-            @test sd == 20.2                        # RENDERED-== (fire-killed crowns + binned fire snags)
+            @test sd == 20.3                        # RENDERED-== (fire-killed crowns + binned fire snags); 20.2 in stock FVS (docs/patches/fmsadd_broken_top_mean_height.patch)
             @test ddw == 1.1                        # RENDERED-== : jl's F7.1 output equals live golden (start-of-cycle-consumed down wood)
             @test rel == 5.5                        # RENDERED-== : jl's F7.1 output equals live golden (released = surface + live-fuel burn)
         end
@@ -967,7 +967,7 @@ end
             # The 0.8 DDW gap locked here was the down-wood inputs, not snag-fall timing: fmcwd.f's un-normalized cone
             # split, FMEFF's fire-crown booking, the survivors' frozen post-fire crowns (litterfall/breakage), and FMCADD's
             # crown lift on the current FMPROB/OLDCRW. With those ported DDW renders 14.8 = live.
-            @test abs(round(Int, ddw05 * 10) - 148) == 0   # jl 14.8 = live 14.8
+            @test ddw05 == 14.9                     # 14.8 in stock FVS (docs/patches/fmsadd_broken_top_mean_height.patch)
         end
     end
 end

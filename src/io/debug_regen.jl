@@ -1132,7 +1132,7 @@ function so_rg_tree!(s, i, k, sp, d, h, lestb::Bool, lskiph::Bool, pot, htgr0, c
     rptl(s, "K,DK,DKK,DG,BARK,XRDGRO= ", k, dk, dkk, dg, bark, xrdgro)
     lh && ib == 0 && (dg = 0.1f0 * htg * xrdgro)
     dg < 0f0 && (dg = 0.1f0)
-    rptl(s, "HARDWOOD EQU DG(K),DGMX,LHTDRG= "); rptl(s, ib2(min(dg, dgmx)), dgmx, lh)
+    rptl(s, "HARDWOOD EQU DG(K),DGMX,LHTDRG= "); rptl(s, min(dg, dgmx), dgmx, lh)
     return
 end
 

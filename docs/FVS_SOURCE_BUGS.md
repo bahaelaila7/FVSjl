@@ -1940,13 +1940,13 @@ Patch: `docs/patches/livecrash_estab_exp_overflow.patch` (argument not below -80
 
 **Divergence from stock FVS:** FVSjl completes these stands; stock stops. No run that stock completes changes.
 
-## vcovr/cvbrow.f:510 — RESETAGE with a COVER SHRUBS block reads an unset age (2026-12-25, not patched)
+## vcovr/cvbrow.f:510 — RESETAGE with a COVER SHRUBS block reads an unset age (2026-12-25, repaired in 0.4.4)
 
 `CALL OPGET (I,0,KDT,IACT,NP,A)` asks for no parameters, so `A(1)` is never set, and `SAGE = A(1)` takes whatever is in that memory.
-`FVSie_up` stops with a SIGFPE at :516 in every run tried (RESETAGE in 2027 and 2040, with and without a thin). The fix would be
+`FVSie_up` stops with a SIGFPE at :516 in every run tried (RESETAGE in 2027 and 2040, with and without a thin). The correction is
 `OPGET (I,1,…)`.
 
-**Divergence from stock FVS:** FVSjl uses the age on the RESETAGE card, as the comment in the code intends.
+**Divergence from stock FVS:** FVSjl uses the age on the RESETAGE card, as the comment in the code intends. Correction for FVS: [cvbrow_resetage.patch](patches/cvbrow_resetage.patch).
 
 ## Four stops found by the sweeps: balmod.f, nc/morts.f, vwc|ak|op/morts.f, sn/fmcfmd.f (FIXED: private oracles, 2026-12-25)
 
@@ -2671,6 +2671,15 @@ calibration statistics there (docs/patches/unapplied_grinit_jocalb.patch; privat
 
 Two more traits of these files, kept as they are: a stand with dead trees only calls DGDRIV twice (cratet.f), so its CALBSTAT heading appears
 twice, and a stand without trees has the heading alone, without `CALBSTAT END`.
+
+## dbsqlite/dbsinit.f:55-113 — CALBSTDB and ECONRPTS stay on for the later stands of the run (all variants; 2027-01-01, repaired in 0.4.4)
+
+DBSINIT switches the output tables off for each new stand. Its heading lists every table with its switch, but of these switches `ICALIB` (`FVS_CalibStats`) and `IDBSECON` (`FVS_EconSummary`, `FVS_EconHarvestValue`) are not among
+those that it sets to 0. A stand with calibration statistics or economics that comes after a stand with the card `CALBSTDB` or `ECONRPTS` therefore writes these tables too, without having the card. Seen in SN, two stands with `ECON`, the card `ECONRPTS` in the
+first one only: three rows in `FVS_EconSummary` and two in `FVS_EconHarvestValue` for the second. Alone, the second stand writes none.
+
+**Divergence from stock FVS:** in FVSjl the two cards are valid for their own stand, like the cards of all other tables. Correction for FVS: [dbsinit_calibration_economics.patch](patches/dbsinit_calibration_economics.patch).
+Test: test_database_cards_per_stand.jl.
 
 ## The Parallel Processing Extension of 2014: faults found while porting it (2026-12-27)
 
@@ -4186,16 +4195,17 @@ growth, and 0 in a stand without measured growth.
 ## base/gradd.f, canada/on/varmrt.f:245 — a tree record loses more trees than it has (all variants; 2027-01-01, repaired in 0.4.4)
 
 `WK2`, the trees that die, can be larger than `PROB`, the trees of the record: after `FIXMORT` with a proportion above 1 and an option above 3, and in ON in ordinary stands. There `VARMRT` removes trees in several passes, and the last one takes `PROB` and not what the passes before have left. `UPDATE` has the limit
-(base/update.f:73-76), so the living stand is right. The root disease model, the snags, the carbon report, the tree list and the stand pictures read `WK2` before that.
+(base/update.f:73-76), so the living stand is mostly right. The root disease model, the snags, the carbon report, the tree list and the stand pictures read `WK2` before that. In very dense stands of ON the living stand is wrong, too: `MORTS` subtracts `WK2` to see how many trees are left,
+gets less than nothing, and ends the search before the density limit is reached.
 
 - Independent evidence: `UPDATE` sets the limit, and so does the fire model: "MAKE SURE WE ARE NOT KILL MORE TREES THAN WE HAVE!!!" (fire/base/fmkill.f:73-75).
 - Best argument for the present code: the limit in `UPDATE` may have been meant to be the only one. Then the snags would hold trees that never stood.
 - Run: 12 records of 20 trees per acre and a `FIXMORT` of 2.0 (test/fixtures/repairs1230, `limit_ie`): 120 trees of 60 became snags in one class, 373 of 193 in the total; the rows of the living stand do not change. `VARMRT` of ON called alone (test/fixtures/varmrt_search): of 231 cases 19 had records with more dead trees than trees, 185 records in
-  all; after the correction none. 120 ordinary runs of ON: no summary changes.
+  all; after the correction none. 120 ordinary runs of ON: no summary changes. A stand of 950 records and 64,000 trees per hectare (test/fixtures/ontario, `ont_c950`): 852 trees per hectare after ten years, not 948.
 
 The limit is at the start of `GRADD`. What writes `WK2` after it keeps the limit itself: dfb/dfbmrt.f:172 and rd/rdend.f:132 limit it to `PROB`, dftm/tmcoup.f:550 takes a share of `PROB`, and fire/base/fmkill.f:86 takes `FIRKIL`, which line 75 has limited to `PROB`.
 
-**Divergence from stock FVS:** FVSjl has the limit in the same place, and ON uses the search of the other variants. Changed: dead trees, snags and carbon after such a `FIXMORT`; in ON the last digits of `MortPH`. Correction for FVS: [mortality_limit.patch](patches/mortality_limit.patch).
+**Divergence from stock FVS:** FVSjl has the limit in the same place, and ON uses the search of the other variants. Changed: dead trees, snags and carbon after such a `FIXMORT`; in ON the last digits of `MortPH`, and the number of trees in very dense stands. Correction for FVS: [mortality_limit.patch](patches/mortality_limit.patch).
 
 ## Reports of BC and ON (2027-01-01, repaired in 0.4.4)
 
@@ -4303,7 +4313,7 @@ The corrections of FMFINT, TOTHT, the crown ratio in the fire model, GROWTH, pon
 | em, ie, kt htgf.f | The third copy of a tripled record gets the smallest growth of 0.1 ft after the scaling to the length of the cycle, the first two before it (or the reverse) | height growth of the third copy in cycles of other than 10 years, for trees that hardly grow (EM, IE, KT) | [htgf_lower_copy_minimum.patch](patches/htgf_lower_copy_minimum.patch) |
 | ws/htgf.f:622 | Mountain-mahogany: the growth of 10 years is used for a cycle of any length, and HTGMULT and the calibration are not applied. Every other branch of the routine has the line | height growth of mountain-mahogany (WS) in cycles of other than 10 years, or with HTGMULT | [ws_htgf_mahogany_scale.patch](patches/ws_htgf_mahogany_scale.patch) |
 | so/regent.f:629-630 | Small hardwoods: the diameter growth, already that of the cycle, goes through the conversion to the length of the cycle twice | diameter growth of small hardwoods (SO) in cycles of other than 10 years | [so_regent_hardwood_scale.patch](patches/so_regent_hardwood_scale.patch) |
-| fire/vbase/fmcrowe.f | Weight of the unmerchantable bole of small trees: the piece below breast height is added as a volume, the pieces above it as a weight (`SG * TEMP / P2T`) | crown weights, fuels and carbon of small trees (CS, LS, NE, SN, ON, and the species of the other variants that use this routine, mostly hardwoods) | [fmcrowe_bole_below_breast_height.patch](patches/fmcrowe_bole_below_breast_height.patch) |
+| fire/vbase/fmcrowe.f | Weight of the unmerchantable bole of small trees: the piece below breast height is added as a volume, the pieces above it as a weight (`SG * TEMP / P2T`). Corrected in the eastern variants only; for the western ones see the [questions](#questions-to-the-developers-of-fvs-2027-01-01) | crown weights, fuels and carbon of small trees (CS, LS, NE, SN, ON) | [fmcrowe_bole_below_breast_height.patch](patches/fmcrowe_bole_below_breast_height.patch) |
 | base/gradd.f:141-154 | The test whether a fire burned in this cycle includes the first year of the next one (`IY(ICYC+1)`), so a fire counts twice for the shrub cover: in its own cycle and in the one before | shrub and cover statistics of the cycle before a fire (COVER with the fire model) | [cover_fire_of_this_cycle.patch](patches/cover_fire_of_this_cycle.patch) |
 | canada/fire/bc/fmcfim.f, metric fmpofl.f | The crown fire model gives the intensity in kW/m. It is divided by 3.28 and used as BTU/ft/min, and FMPOFL converts back with another factor; the flame length is taken from the column of the flame height | flame length, scorch height and intensity with USECFIM (BC, ON) | [bc_cfim_units.patch](patches/bc_cfim_units.patch) |
 | fire/so/fmcons.f | Six slips in the consumption equations of Consume (Ottmar et al. 1985), which fire/ie/fmcons.f has right: the share of the 1-3 inch class is not set; its percentage is used as a fraction; 5.2 stands for 13.7; 0.57 for 0.057; `+ SQRT` for `* SQRT` in three lines | fuel consumption, smoke and mineral soil exposure of fires (SO) | [so_fmcons_consumption.patch](patches/so_fmcons_consumption.patch) |
@@ -4327,6 +4337,24 @@ How much the two corrections of ordinary growth change was measured with FVS its
 PN 4 of 141, OP 2 of 146, AK 0 of 147). The final volume changes by 0 to 0.2 percent in the median (PN 0.9, OP 1.9) and by at most 8.0 percent.
 
 **Divergence from stock FVS:** FVSjl has the corrected results since 0.4.4; the third column says where. Tests: test_whole_runs.jl, test_tt_pp_height.jl, test_bc_dmtune.jl, test_insects_repaired.jl, test_tiered.jl.
+
+## base/opfind.f:83-86 and its callers — a card whose PARMS( ) list cannot be computed is carried out with values that nothing has set (all variants; 2027-01-01, repaired in 0.4.4)
+
+OPGET hands the values of an activity to the routine that carries it out. If they are a `PARMS( )` list, it computes them first (OPEVAL). When that fails, for example because a variable has no value yet, it returns at once with the
+activity number -1 and without values: the message FVS21 says "ANSWER IS IGNORED". Many callers look at the number and go on with the next card (mults.f, resage.f, htgstp.f, ffert.f, esnutr.f, cuts.f, `FIXMORT` in morts.f). 68 calls in 56 files do not. They take the
+values from their array, which is not set or still has those of the card before, and report the activity as done.
+
+- crown.f of 23 variants (`CRNMULT`) and morts.f of BM, CA, CR, EC, NC, OC, ON, SN, SO, UT, WS and vls (`MORTMULT`)
+- fmburn.f, fmmain.f, fmtret.f, fmusrfm.f, fmcfmd2.f: `MOISTURE`, `SIMFIRE`, `FLAMEADJ`, `DROUGHT`, `DEFULMOD`, `PILEBURN`, `FUELMOVE`, `FUELMODL`, `FUELTRET`, `FIRECALC`, `FMODLIST`, `FMORTMLT`; fmsalv.f: `SALVAGE`, `SALVSP`
+- estab.f, esuckr.f, esaddt.f: `PLANT`, `NATURAL`, `SPROUT`, `ADDTREES`; sstage.f: `STRCLASS`; dmcycl.f (BC): `DMBCA`
+
+The rule is that of OPGET's own description ("IACTK = -1 IF …") and of the routines that follow it. Seen in runs: with `CRNMULT 2 PARMS(0,XZ,0,999)` in SN, where XZ gets its value in cycle 5, FVS stops with an invalid number (the array holds
+the bits of something else); a build that runs on reports the card as done in 2 cycles and has another basal area than the same run without the card.
+
+Correction: `IF (IACTK .LT. 0) CYCLE` after these calls. The fuel cards (fmcba.f) and the models of insects, mistletoe and root disease take no `PARMS( )` and stay as they are.
+
+**Divergence from stock FVS:** in FVSjl a card whose list cannot be computed does nothing and is not listed as done, for every keyword that takes a list. Correction for FVS: [opget_failed_list.patch](patches/opget_failed_list.patch). Test:
+test_short_parms_lists.jl (each keyword, with the list and without the card).
 
 ## base/fvs.f:207 and :369 — MXDENMLT and CRNMULT with PARMS( ) take the variables of the stand as 0 in the first cycle (all variants; 2027-01-01, not patched, kept right in FVSjl)
 
@@ -4368,8 +4396,9 @@ Here the source does not decide what is meant. FVSjl gives the result of FVS.
 |---|---|
 | ws/dgf.f:777-779 | The limit DDSMAX is computed after the growth has been stored, so it has no effect. Was the growth fitted with the limit or without it? |
 | wpbr/brcmpr.f:172 | ITCAN of a compressed record is a sum weighted with the trees per acre, divided by the number of records. Should it be divided by the trees per acre, or not be weighted? |
+| fire/vbase/fmcrowe.f:421-462, western variants | Small hardwoods: the weights by size class are formed by taking the bole (UMBTW) off the crown weight TTOPW. In the East the bole has been added to TTOPW before (:255-280). In the West it has not, and FMSVL2 gives it to the stem. So a part of the branches is counted as bole: an aspen of 5 inches and 30 ft has 53 percent of its crown weight in the class above 3 inches, where the equations for its branches give 0. With the piece below breast height as a weight, as corrected in the East, it would be 85 percent, and hardly anything would be left of the finest class. Should the bole be left out for these trees, and the tip above 4 inches too? FVSjl does what FVS does |
 | fvsvol.f OCFVOL, twigcf.f (CS, LS, NE) | The fire model calls the volume routine without a tree, and IMC(0) decides on the class. Which class is meant? |
 | strp/esuckr.f:303, estb/esuckr.f:307 and the metric copies | The diameter of a tall sprout is the inverse of the height curve, which has a pole: 145.8 inches just below it, 0.1 above. Which upper limit is meant? |
 | base/apisubs.f:1183 (`fvsAddActivity`) | When a caller gives fewer values than the activity has, the routine that reads them keeps for the others what it read last (`MORTMULT` with two of four values: ca/morts.f:146-152). Should the call be refused, or the values of blank fields be taken? FVSjl takes 0. |
-| metric/vbase/initre.f:1290 (THINHT), options 112 and 129 | The height limits of THINHT are converted from centimetres to inches, and the residual SDI of THINSDI and THINPT is not converted. In which units are they given? |
+| canada/bc/initre.f, metric/vbase/initre.f, options 112, 129 and 141 | THINSDI, THINPT (with SETPTHIN 3) and, in BC, THINQFA pass a target given as stand density index on without a conversion, while `SDIMAX` and the reports of BC and ON have the index per hectare; ON multiplies that of THINQFA by 2.471. THINPT has no conversion for a relative density either. In which unit is the target given? |
 | vdbsqlite/dbssumry.f:526-527 | In the row after a thinning `SDIMax` is the maximum after the thinning (ATSDIX), and `RDSDI` is the density after the thinning over the maximum before it (BTSDIX). Is the relative density meant to be over the maximum of the same row? |

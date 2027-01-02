@@ -504,7 +504,7 @@ function sum_part1!(run::SumRun)
     # Every FMDOUT ends with TONRMS = TONRMH = TONRMC = 0 (fmdout.f:273-275), whatever is reported; `_carb_row!` does so only for the
     # reports it is asked for, and CUTS without a cut leaves TONRMH alone
     s.fire === nothing || (s.fire.tonrms = 0f0; s.fire.tonrmh = 0f0; s.fire.tonrmc = 0f0)
-    compute_forest_type!(s); dbg_late_out!(s, :resage)
+    compute_forest_type!(s); text_late_out!(s, :resage)
     last = c == ncyc
     mr_op_cycle!(s)             # OPCSET (grincr.f:73)
     per::Int = last ? 0 : cycle_period_at(s.control, c)   # THIS cycle's length (varies w/ TIMEINT/CYCLEAT)
@@ -608,7 +608,7 @@ function sum_part1!(run::SumRun)
     last || dbg_grincr_sdi!(s, false)                          # grincr.f:235-248
     dbg_sec!(s, :sstage1)
     sstage1() = (update_cccoef!(s, 1); s.control.strclass_on && dbg_any(s) && dbg_sstage!(s, 1); nothing)         # grincr.f:251 / fvs.f:459
-    last ? dbg_late(sstage1, s, :sstage_last) : sstage1()                       # the last one follows the last DISPLY, whose tables are written later here
+    last ? text_late(sstage1, s, :sstage_last) : sstage1()                       # the last one follows the last DISPLY, whose tables are written later here
     if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
         _density_report!(s)
         rep = structure_report(s)
@@ -718,8 +718,7 @@ function sum_part3!(run::SumRun, wwpb_barrier)
     (; cutlist_collect, atrtlist_collect, strclass_collect, dbs_out, met, ffe_on, g, s2_on) = run.kw
     (; cc_prev, prev_increment, s2b, s2a) = run
     di(x) = trunc(Int, x + 0.5)
-    run.fire_now = fire_this_cycle = !last && _ffe_kill_due(s)   # OPCYCL: cycle range contains fire_year
-    last && _sum_ffe_reports(run, fire_this_cycle)[1]()
+    last && _sum_ffe_reports(run, false)[1]()
     if !last
         (ffe_on && _sum_hvproj(s)) && (s.fire.fmcrow_on = true)      # so CUTS sees the CROWNW of the last cycle (none in the first): no slash of the trees cut there
         # apply this cycle's scheduled thin (CUTS) BEFORE growth; report the removed
@@ -816,17 +815,18 @@ end
 
 "The rest of GRINCR, and GRADD as far as stop point 5."
 function sum_part5!(run::SumRun, wwpb_barrier)
-    s = run.s; c = run.c; r = run.row; per = run.per; rem = run.rem; fire_this_cycle = run.fire_now
+    s = run.s; c = run.c; r = run.row; per = run.per; rem = run.rem
     (; carbon_collect, potfire_collect, hrvcarbon_collect, canprof_collect, dbs_out, ev_ffe, carbon_on, ffe_on, tmoth) = run.kw
-    snaginit_pending = run.snaginit_pending; fire_cycle = carbon_on && fire_this_cycle
+    snaginit_pending = run.snaginit_pending
     if c != run.kw.ncyc
         if tmoth                                                    # DFTMGO (grincr.f:415)
             dbg_sec!(s, :dftmgo)
             dftm_go!(s)
-            ncyc = Int(s.control.ncycle_eff); run.kw = merge(run.kw, (ncyc = ncyc,)); per = cycle_period_at(s.control, c); r.period = per
-            fire_this_cycle = _ffe_kill_due(s); fire_cycle = carbon_on && fire_this_cycle
-            run.per = per; run.fire_now = fire_this_cycle
+            ncyc = Int(s.control.ncycle_eff); run.kw = merge(run.kw, (ncyc = ncyc,)); per = cycle_period_at(s.control, c); r.period = run.per = per
         end
+        ev_undefined_fires!(s)
+        run.fire_now = fire_this_cycle = _ffe_kill_due(s)           # a fire of this cycle (OPCYCL), also one that an event of EVMON(2) has ordered
+        fire_cycle = carbon_on && fire_this_cycle
         (_ffe_reports!, _ev_snap) = _sum_ffe_reports(run, fire_this_cycle)
         _carb_push(st; vtrip::Bool = false) = _carb_row!(st, r, carbon_collect; vtrip = vtrip)
         s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, rem.tpa > 0f0, false)   # disply.f:428 DBSCARBBIOSUMRY
@@ -1030,7 +1030,7 @@ function sum_part7!(run::SumRun, wwpb_barrier)
     write_sum_row(io, rout; metric = met)
     _mrep(s) === nothing || push!(_mrep(s).sumrows, rout)
     # a landscape's last STOPRT comes behind RESAGE (grcend.f:49, groend.f:49), its summary row was stored ahead of it
-    last && (mr_final!(s, Int(ppe_link(s) === nothing ? r.age : stand_age_at(s, r.year))); dbg_late_out!(s, :sstage_last))
+    last && (mr_final!(s, Int(ppe_link(s) === nothing ? r.age : stand_age_at(s, r.year))); text_late_out!(s, :sstage_last))
     mr_screen_row!(s, r)
     # the final DISPLY (fvs.f:439-454): OLDTPA/OLDBA/ORMSQD/ODR016/BTSDIX/SDIBC/SDIBC2 of the projected stand, the
     # volumes OCVCUR(7)…, no removals.

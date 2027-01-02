@@ -19,7 +19,7 @@ function _ttpp_tables(path)
     end
     # the largest loss of height of a tree from one list to the next
     q = "select max(0, max(a.Ht - b.Ht)) as h from FVS_TreeList a join FVS_TreeList b on a.TreeId = b.TreeId and a.TreeIndex = b.TreeIndex and a.PtIndex = b.PtIndex " *
-        "and b.Year = (select min(Year) from FVS_TreeList where Year > a.Year) where a.TreeVal = b.TreeVal and a.Species = b.Species"
+        "and b.Year = (select min(Year) from FVS_TreeList where Year > a.Year) where a.TreeVal = b.TreeVal and a.SpeciesFVS = b.SpeciesFVS"
     for r in SQLite.DBInterface.execute(d, q); low = r.h === missing ? 0.0 : Float64(r.h); end
     close(d)
     return out, low

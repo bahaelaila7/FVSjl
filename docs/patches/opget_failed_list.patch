@@ -1,0 +1,656 @@
+--- a/ak/crown.f
++++ b/ak/crown.f
+@@ -129,6 +129,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/ak/estab.f
++++ b/ak/estab.f
+@@ -685,6 +685,7 @@
+       MYDO=NTODO
+       DO 244 IZERO=1,NTODO
+       CALL OPGET (IZERO,6,IPYEAR,IACTK,NP,PRMS)
++      IF (IACTK .LT. 0) CYCLE
+       IF(PRMS(2).LE.0.001 .OR. PRMS(3).LE. 0.001) THEN
+         CALL OPDEL1(IZERO)
+         MYDO=MYDO-1
+--- a/base/sstage.f
++++ b/base/sstage.f
+@@ -929,6 +929,7 @@
+       IF (NTODO.EQ.0) RETURN
+       DO ITODO=1,NTODO
+         CALL OPGET(ITODO,1,IDATE,IACTK,NP,PRM)
++        IF (IACTK .LT. 0) CYCLE
+         IF (NP.LT.1) CYCLE
+         IF(INICYCLE.GT.1.AND.INBA.EQ.1)THEN
+           CCCOEF2=PRM(1)
+--- a/bm/crown.f
++++ b/bm/crown.f
+@@ -128,6 +128,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/bm/morts.f
++++ b/bm/morts.f
+@@ -160,6 +160,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,4,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=INT(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
+--- a/ca/crown.f
++++ b/ca/crown.f
+@@ -134,6 +134,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/ca/morts.f
++++ b/ca/morts.f
+@@ -144,6 +144,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,4,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
+--- a/canada/bc/crown.f
++++ b/canada/bc/crown.f
+@@ -301,6 +301,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/canada/fire/bc/fmburn.f
++++ b/canada/fire/bc/fmburn.f
+@@ -95,6 +95,7 @@
+       IF (ITODO.GT.0) THEN
+         DO 422 IFT = 1,ITODO
+           CALL OPGET(IFT,3,JYR,IACTK,NPRM,CPRMS)
++          IF (IACTK .LT. 0) CYCLE
+ C          IF (JYR .NE. IYR) GO TO 422
+           ICOND = 1
+   422   CONTINUE
+@@ -111,6 +112,7 @@
+       IF (ITODO.EQ.0) GOTO 406
+       DO JDO = 1,ITODO
+         CALL OPGET(JDO,1,JYR,IACTK,NPRM,DPRMS)
++        IF (IACTK .LT. 0) CYCLE
+ C        IF (JYR .EQ. IYR) THEN
+           CALL OPDONE(JDO,IYR)
+           IDRYB = JYR
+@@ -130,6 +132,7 @@
+       IF (ITODO.EQ.0) GOTO 399
+       DO JDO = 1,ITODO
+         CALL OPGET(JDO,13,JYR,IACTK,NPRM,PRMS)
++        IF (IACTK .LT. 0) CYCLE
+ C        IF (JYR .EQ. IYR) THEN
+           LOK   = .TRUE.
+           SUMPS = 0.0
+@@ -278,6 +281,7 @@
+       IF (ITODO.GT.0) THEN
+         DO 400 IFT = 1,ITODO
+           CALL OPGET(IFT,6,JYR,IACTK,NPRM,CPRMS)
++          IF (IACTK .LT. 0) CYCLE
+ C          IF (JYR .NE. IYR) GO TO 400
+           CALL OPDONE (IFT,IYR)
+ C----------
+@@ -333,6 +337,7 @@
+       IF (JTODO.GT.0) THEN
+         DO 405 IFC = 1,JTODO
+           CALL OPGET(IFC,4,JYR,IACTK,NPRM,FPRMS)
++          IF (IACTK .LT. 0) CYCLE
+ C          IF (JYR .NE. IYR) GO TO 405
+           CALL OPDONE (IFC,IYR)
+ C
+@@ -369,6 +374,7 @@
+       IF (KTODO.GT.0) THEN
+         DO 415 JDO = 1,KTODO
+           CALL OPGET(JDO,7,JYR,IACTK,NPRM,MPRMS)
++          IF (IACTK .LT. 0) CYCLE
+ C          IF (JYR .NE. IYR) GO TO 415
+           CALL OPDONE (JDO,IY(ICYC))
+           FMOIS = 0
+--- a/canada/newmist/dmcycl.f
++++ b/canada/newmist/dmcycl.f
+@@ -295,6 +295,7 @@
+         IF (NTODO .NE. 0) THEN
+           DO I = 1,NTODO
+             CALL OPGET(I,3,JYR,IACTK,NPAR,PRM)
++            IF (IACTK .LT. 0) CYCLE
+             IF (JYR .EQ. IYR) THEN
+               BCT = IFIX(PRM(1))
+               IF (BCT .LE. 0 .OR. BCT .GT. MAXBC) THEN
+--- a/canada/on/crown.f
++++ b/canada/on/crown.f
+@@ -114,6 +114,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+ C----------
+--- a/canada/on/morts.f
++++ b/canada/on/morts.f
+@@ -190,6 +190,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,4,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
+--- a/ci/crown.f
++++ b/ci/crown.f
+@@ -147,6 +147,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=IFIX(PRM(1))
+--- a/cr/crown.f
++++ b/cr/crown.f
+@@ -88,6 +88,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/cr/morts.f
++++ b/cr/morts.f
+@@ -145,6 +145,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,4,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
+--- a/cs/crown.f
++++ b/cs/crown.f
+@@ -120,6 +120,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/ec/crown.f
++++ b/ec/crown.f
+@@ -160,6 +160,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/ec/morts.f
++++ b/ec/morts.f
+@@ -210,6 +210,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,4,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
+--- a/em/crown.f
++++ b/em/crown.f
+@@ -154,6 +154,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=IFIX(PRM(1))
+--- a/estb/esaddt.f
++++ b/estb/esaddt.f
+@@ -51,6 +51,7 @@
+         KDT = IY(ICYC+1)-1
+         DO ITODO = 1,NTODO
+           CALL OPGET(ITODO,2,IDT,IACTK,NP,PRMS)
++          IF (IACTK .LT. 0) CYCLE
+ 
+ C         GET THE METHOD SWITCH
+ 
+--- a/estb/estab.f
++++ b/estb/estab.f
+@@ -414,6 +414,7 @@
+       MYDO=NTODO
+       DO 244 IZERO=1,NTODO
+       CALL OPGET (IZERO,6,IPYEAR,IACTK,NP,PRMS)
++      IF (IACTK .LT. 0) CYCLE
+       IF(PRMS(2).LE.0.001 .OR. PRMS(3).LE. 0.001) THEN
+         CALL OPDEL1(IZERO)
+         MYDO=MYDO-1
+--- a/estb/esuckr.f
++++ b/estb/esuckr.f
+@@ -109,6 +109,7 @@
+ C
+       DO 50 IT=1,NTODO
+       CALL OPGET (IT,5,IDATE,IACTK,NP,PRMS)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       KDT=IY(ICYC)
+       J=IFIX(PRMS(1))
+--- a/fire/base/fmmain.f
++++ b/fire/base/fmmain.f
+@@ -78,6 +78,7 @@
+       IF (NTODO.GT.0) THEN
+         DO ITODO=1,NTODO
+           CALL OPGET(ITODO,4,IDSP,IACT,NPRM,PRMS)
++          IF (IACT .LT. 0) CYCLE
+           CALL OPDONE(ITODO,IY(ICYC))
+           IDSP = IFIX(PRMS(2))
+           DO I=1,ITRN
+--- a/fire/base/fmsalv.f
++++ b/fire/base/fmsalv.f
+@@ -126,6 +126,7 @@
+       DO JDO = 1,KEY
+ 
+         CALL OPGET(JDO,6,JYR,IACTK,NPRM,PRMS)
++        IF (IACTK .LT. 0) CYCLE
+ C
+ C       IF THIS IS A SALVSP SETTING, PROCESS IT
+ C
+--- a/fire/base/fmtret.f
++++ b/fire/base/fmtret.f
+@@ -69,6 +69,7 @@
+       IF (JTODO .LE. 0) RETURN
+       DO JDO = 1,JTODO
+         CALL OPGET(JDO,5,JYR,IACTK,NPRM,PRMS)
++        IF (IACTK .LT. 0) CYCLE
+ C        IF (JYR .EQ. IYR) THEN
+           AFFECT = PRMS(2) / 100.0
+           ATREAT = PRMS(3) / 100.0
+--- a/fire/base/fmusrfm.f
++++ b/fire/base/fmusrfm.f
+@@ -49,6 +49,7 @@
+       IF (NTODO.GT.0) THEN
+         DO 400 ITODO = 1,NTODO
+           CALL OPGET(ITODO,8,JYR,IACTK,NPRM,PRMS)
++          IF (IACTK .LT. 0) CYCLE
+ C          IF (JYR .NE. IYR) GO TO 400
+           CALL OPDONE (ITODO,IYR)
+ 
+@@ -75,6 +76,7 @@
+               PRMS(I) = 0
+             ENDDO
+             CALL OPGET(ITODO,8,JYR,IACTK,NPRM,PRMS)
++            IF (IACTK .LT. 0) CYCLE
+ C            IF (JYR .EQ. IYR) THEN
+                IF (NPRM.LE.0) THEN
+                   LUSRFM = .FALSE.
+@@ -221,6 +223,7 @@
+       IF (NTODO.GT.0) THEN
+         DO JDO = 1,NTODO
+           CALL OPGET(JDO,3,JYR,IACTK,NPRM,PRMS)
++          IF (IACTK .LT. 0) CYCLE
+ C          IF (JYR .EQ. IYR) THEN
+ 
+             LOK = .TRUE.
+--- a/fire/vbase/fmburn.f
++++ b/fire/vbase/fmburn.f
+@@ -93,6 +93,7 @@
+       IF (ITODO.GT.0) THEN
+         DO 422 IFT = 1,ITODO
+           CALL OPGET(IFT,3,JYR,IACTK,NPRM,CPRMS)
++          IF (IACTK .LT. 0) CYCLE
+ C          IF (JYR .NE. IYR) GO TO 422
+           ICOND = 1
+   422   CONTINUE
+@@ -109,6 +110,7 @@
+       IF (ITODO.EQ.0) GOTO 406
+       DO JDO = 1,ITODO
+         CALL OPGET(JDO,1,JYR,IACTK,NPRM,DPRMS)
++        IF (IACTK .LT. 0) CYCLE
+ C        IF (JYR .EQ. IYR) THEN
+           CALL OPDONE(JDO,IYR)
+           IDRYB = JYR
+@@ -128,6 +130,7 @@
+       IF (ITODO.EQ.0) GOTO 399
+       DO JDO = 1,ITODO
+         CALL OPGET(JDO,13,JYR,IACTK,NPRM,PRMS)
++        IF (IACTK .LT. 0) CYCLE
+ C        IF (JYR .EQ. IYR) THEN
+           LOK   = .TRUE.
+           SUMPS = 0.0
+@@ -276,6 +279,7 @@
+       IF (ITODO.GT.0) THEN
+         DO 400 IFT = 1,ITODO
+           CALL OPGET(IFT,6,JYR,IACTK,NPRM,CPRMS)
++          IF (IACTK .LT. 0) CYCLE
+ C          IF (JYR .NE. IYR) GO TO 400
+           CALL OPDONE (IFT,IYR)
+ C----------
+@@ -331,6 +335,7 @@
+       IF (JTODO.GT.0) THEN
+         DO 405 IFC = 1,JTODO
+           CALL OPGET(IFC,4,JYR,IACTK,NPRM,FPRMS)
++          IF (IACTK .LT. 0) CYCLE
+ C          IF (JYR .NE. IYR) GO TO 405
+           CALL OPDONE (IFC,IYR)
+ C
+@@ -367,6 +372,7 @@
+       IF (KTODO.GT.0) THEN
+         DO 415 JDO = 1,KTODO
+           CALL OPGET(JDO,7,JYR,IACTK,NPRM,MPRMS)
++          IF (IACTK .LT. 0) CYCLE
+ C          IF (JYR .NE. IYR) GO TO 415
+           CALL OPDONE (JDO,IY(ICYC))
+           FMOIS = 0
+--- a/fire/vbase/fmcfmd2.f
++++ b/fire/vbase/fmcfmd2.f
+@@ -110,6 +110,7 @@
+       IF (NTODO.GT.0) THEN
+         DO 400 ITODO = 1,NTODO
+           CALL OPGET(ITODO,2,JYR,IACTK,NPRM,PRMS)
++          IF (IACTK .LT. 0) CYCLE
+ C          IF (JYR .NE. IYR) GO TO 400
+           CALL OPDONE (ITODO,IYR)
+           IFUELMON(INT(PRMS(1))) = INT(PRMS(2))
+--- a/ie/crown.f
++++ b/ie/crown.f
+@@ -217,6 +217,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/kt/crown.f
++++ b/kt/crown.f
+@@ -159,6 +159,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/ls/crown.f
++++ b/ls/crown.f
+@@ -114,6 +114,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/ls/estab.f
++++ b/ls/estab.f
+@@ -288,6 +288,7 @@
+       MYDO=NTODO
+       DO 244 IZERO=1,NTODO
+       CALL OPGET (IZERO,6,IPYEAR,IACTK,NP,PRMS)
++      IF (IACTK .LT. 0) CYCLE
+       IF(PRMS(2).LE.0.001 .OR. PRMS(3).LE. 0.001) THEN
+         CALL OPDEL1(IZERO)
+         MYDO=MYDO-1
+--- a/metric/base/sstage.f
++++ b/metric/base/sstage.f
+@@ -961,6 +961,7 @@
+       IF (NTODO.EQ.0) RETURN
+       DO ITODO=1,NTODO
+         CALL OPGET(ITODO,1,IDATE,IACTK,NP,PRM)
++        IF (IACTK .LT. 0) CYCLE
+         IF (NP.LT.1) CYCLE
+         IF(INICYCLE.GT.1.AND.INBA.EQ.1)THEN
+           CCCOEF2=PRM(1)
+--- a/metric/strp/estab.f
++++ b/metric/strp/estab.f
+@@ -293,6 +293,7 @@
+       MYDO=NTODO
+       DO 244 IZERO=1,NTODO
+       CALL OPGET (IZERO,6,IPYEAR,IACTK,NP,PRMS)
++      IF (IACTK .LT. 0) CYCLE
+       IF(PRMS(2).LE.0.001 .OR. PRMS(3).LE. 0.001) THEN
+         CALL OPDEL1(IZERO)
+         MYDO=MYDO-1
+--- a/metric/strp/esuckr.f
++++ b/metric/strp/esuckr.f
+@@ -106,6 +106,7 @@
+ C
+       DO 50 IT=1,NTODO
+       CALL OPGET (IT,5,IDATE,IACTK,NP,PRMS)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       KDT=IY(ICYC)
+       J=IFIX(PRMS(1))
+--- a/nc/crown.f
++++ b/nc/crown.f
+@@ -128,6 +128,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/nc/morts.f
++++ b/nc/morts.f
+@@ -137,6 +137,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,4,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
+--- a/ne/crown.f
++++ b/ne/crown.f
+@@ -112,6 +112,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/oc/crown.f
++++ b/oc/crown.f
+@@ -139,6 +139,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/oc/morts.f
++++ b/oc/morts.f
+@@ -149,6 +149,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,4,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
+--- a/op/crown.f
++++ b/op/crown.f
+@@ -138,6 +138,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/pn/crown.f
++++ b/pn/crown.f
+@@ -143,6 +143,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/sn/crown.f
++++ b/sn/crown.f
+@@ -112,6 +112,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/sn/morts.f
++++ b/sn/morts.f
+@@ -163,6 +163,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,4,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
+--- a/so/crown.f
++++ b/so/crown.f
+@@ -106,6 +106,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/so/morts.f
++++ b/so/morts.f
+@@ -146,6 +146,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,4,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
+--- a/strp/esaddt.f
++++ b/strp/esaddt.f
+@@ -52,6 +52,7 @@
+         KDT = IY(ICYC+1)-1
+         DO ITODO = 1,NTODO
+           CALL OPGET(ITODO,2,IDT,IACTK,NP,PRMS)
++          IF (IACTK .LT. 0) CYCLE
+ 
+ C         GET THE METHOD SWITCH
+ 
+--- a/strp/estab.f
++++ b/strp/estab.f
+@@ -283,6 +283,7 @@
+       MYDO=NTODO
+       DO 244 IZERO=1,NTODO
+       CALL OPGET (IZERO,6,IPYEAR,IACTK,NP,PRMS)
++      IF (IACTK .LT. 0) CYCLE
+       IF(PRMS(2).LE.0.001 .OR. PRMS(3).LE. 0.001) THEN
+         CALL OPDEL1(IZERO)
+         MYDO=MYDO-1
+--- a/strp/esuckr.f
++++ b/strp/esuckr.f
+@@ -103,6 +103,7 @@
+ C
+       DO 50 IT=1,NTODO
+       CALL OPGET (IT,5,IDATE,IACTK,NP,PRMS)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       KDT=IY(ICYC)
+       J=IFIX(PRMS(1))
+--- a/tt/crown.f
++++ b/tt/crown.f
+@@ -113,6 +113,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/ut/crown.f
++++ b/ut/crown.f
+@@ -114,6 +114,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/ut/morts.f
++++ b/ut/morts.f
+@@ -152,6 +152,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,4,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
+--- a/vls/morts.f
++++ b/vls/morts.f
+@@ -144,6 +144,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,4,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
+--- a/wc/crown.f
++++ b/wc/crown.f
+@@ -141,6 +141,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/ws/crown.f
++++ b/ws/crown.f
+@@ -190,6 +190,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
+       ISPCC=INT(PRM(1))
+--- a/ws/morts.f
++++ b/ws/morts.f
+@@ -218,6 +218,7 @@
+       IF(NTODO .EQ. 0)GO TO 25
+       DO 24 I=1,NTODO
+       CALL OPGET(I,4,IDATE,IACTK,NP,PRM)
++      IF (IACTK .LT. 0) CYCLE
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21

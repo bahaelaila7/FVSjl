@@ -1,6 +1,6 @@
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:39:14
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:06
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -272,7 +272,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1       0    0     0     0.0 201 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:39:14
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:06
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -488,7 +488,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  69  5.1  1624  1102  5567     0     0     0     0  77  184 109  69  5.1       0    0     0     0.0 201 21
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:39:14
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:06
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -539,12 +539,12 @@ KEYWORD    PARAMETERS:
 
  **YES=  70.4 PERCENT OF STAND A                          WILL BE SELECTED.  THE REMAINING PORTION IS NOT SELECTED.
 
- SELECTED RESOURCE= 0.4957999E+02  NON-SELECTED RESOURCE SUPPLY= 0.7042001E+02  TOTAL= 0.1200000E+03  PERCENT OF TARGET= 100.0
+ SELECTED RESOURCE= 0.4957994E+02  NON-SELECTED RESOURCE SUPPLY= 0.7042006E+02  TOTAL= 0.1200000E+03  PERCENT OF TARGET= 100.0
 
  ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:39:14
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:06
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -561,10 +561,10 @@ KEYWORD    PARAMETERS:
  ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:39:14
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:06
 
  NOTE:  PROCESSING STAND NUMBER:    1 STAND ID: A                           MGMT ID (AS INPUT): NONE
-        PPE STAND WEIGHTING FACTOR:   0.2959390E+00
+        PPE STAND WEIGHTING FACTOR:   0.2959401E+00
  STAND:    1 NODE 1 BRANCH 1; NODE 2 BRANCH 1
 
  MULTISTAND POLICY LABELS: NORTH
@@ -583,10 +583,10 @@ STAND ID: A                             MGMT ID: NONE                           
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567   379   234     0     0  60  118  75  63  8.4      10  120    42    18.4 201 23
-2000  70   110  85  145  92  65 11.9  2170  2016  9759     0     0     0     0  85  145  92  65 11.9      10  139     3    28.8 321 14
-2010  80   108 123  195 126  77 14.5  3526  3332 16803     0     0     0     0 123  195 126  77 14.5      10  163     5    41.7 201 13
-2020  90   106 160  240 158  89 16.7  5101  4854 25950    66  2074  1970  9791  90  125  91  89 20.4      10  116    17    53.9 201 13
-2030 100    37 109  144 107  99 23.2  4018  3885 23137     0     0     0     0 109  144 107  99 23.2       0    0     0    38.8 301 14
+2000  70   110  85  145  92  65 11.9  2172  2015  9757     0     0     0     0  85  145  92  65 11.9      10  139     3    28.8 321 14
+2010  80   108 123  195 126  77 14.5  3530  3331 16797     0     0     0     0 123  195 126  77 14.5      10  163     5    41.6 201 13
+2020  90   106 160  240 158  89 16.7  5108  4869 26070    66  2073  1970  9792  90  125  91  89 20.4      10  117    17    54.1 201 13
+2030 100    37 109  144 107 100 23.2  4028  3884 23136     0     0     0     0 109  144 107 100 23.2       0    0     0    38.8 301 14
 
 
 
@@ -636,10 +636,10 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:39:14
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:06
 
  NOTE:  PROCESSING STAND NUMBER:    1 STAND ID: A                           MGMT ID (AS INPUT): NONE
-        PPE STAND WEIGHTING FACTOR:   0.7040610E+00
+        PPE STAND WEIGHTING FACTOR:   0.7040599E+00
  STAND:    1 NODE 1 BRANCH 1; NODE 2 BRANCH 2
 
  MULTISTAND POLICY LABELS: NORTH
@@ -658,10 +658,10 @@ STAND ID: A                             MGMT ID: NONE                           
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567   379   234     0     0  60  118  75  63  8.4      10  120    42    18.4 201 23
-2000  70   110  85  145  92  65 11.9  2170  2016  9759     0     0     0     0  85  145  92  65 11.9      10  139     3    28.8 321 14
-2010  80   108 123  195 126  77 14.5  3526  3332 16803     0     0     0     0 123  195 126  77 14.5      10  163     5    41.7 201 13
-2020  90   106 160  240 158  89 16.7  5101  4854 25950    66  2074  1970  9791  90  125  91  89 20.4      10  116    17    53.9 201 13
-2030 100    37 109  144 107  99 23.2  4018  3885 23137     0     0     0     0 109  144 107  99 23.2       0    0     0    38.8 301 14
+2000  70   110  85  145  92  65 11.9  2172  2015  9757     0     0     0     0  85  145  92  65 11.9      10  139     3    28.8 321 14
+2010  80   108 123  195 126  77 14.5  3530  3331 16797     0     0     0     0 123  195 126  77 14.5      10  163     5    41.6 201 13
+2020  90   106 160  240 158  89 16.7  5108  4869 26070    66  2073  1970  9792  90  125  91  89 20.4      10  117    17    54.1 201 13
+2030 100    37 109  144 107 100 23.2  4028  3884 23136     0     0     0     0 109  144 107 100 23.2       0    0     0    38.8 301 14
 
 
 
@@ -711,7 +711,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:39:14
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:06
 
  NOTE:  PROCESSING STAND NUMBER:    1 STAND ID: A                           MGMT ID (AS INPUT): NONE
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -733,9 +733,9 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567   486  1624  1102  5567   0    0   0   2  0.1      10    8     0    18.4 201 23
 2000  70    35   5   12   8  29  5.2    77     0     0     0     0     0     0   5   12   8  29  5.2      10   20     0    15.7 999 55
-2010  80    35  13   26  16  44  8.4   274   248  1312     0     0     0     0  13   26  16  44  8.4      10   28     0    16.9 999 55
-2020  90    35  23   40  24  58 10.9   551   499  2261     0     0     0     0  23   40  24  58 10.9      10   44     0    17.8 265 14
-2030 100    35  34   55  34  71 13.4   991   991  5037     0     0     0     0  34   55  34  71 13.4       0    0     0    20.9 201 14
+2010  80    35  13   26  16  44  8.4   274   268  1408     0     0     0     0  13   26  16  44  8.4      10   28     0    17.1 999 55
+2020  90    35  23   40  24  58 10.9   552   499  2261     0     0     0     0  23   40  24  58 10.9      10   45     0    17.8 265 14
+2030 100    35  34   55  34  72 13.4   997  1005  5131     0     0     0     0  34   55  34  72 13.4       0    0     0    21.1 201 14
 
 
 
@@ -785,7 +785,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:39:14
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:06
 
  NOTE:  PROCESSING STAND NUMBER:    1 STAND ID: A                           MGMT ID (AS INPUT): NONE
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -806,10 +806,10 @@ STAND ID: A                             MGMT ID: NONE                           
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1      10  168    49    18.4 201 23
-2000  70   375 127  256 160  66  7.9  2816  2526 12186     0     0     0     0 127  256 160  66  7.9      10  204     2    36.1 201 13
-2010  80   370 201  370 231  76 10.0  4840  4323 21258     0     0     0     0 201  370 231  76 10.0      10  250    33    54.0 201 12
-2020  90   329 260  443 281  86 12.0  7011  6726 34825   284  4031  3790 18490  90  128  93  86 19.2      10  132    15    74.7 201 12
-2030 100    42 115  153 114  97 22.4  4148  4007 23567     0     0     0     0 115  153 114  97 22.4       0    0     0    40.1 267 14
+2000  70   375 127  256 160  66  7.9  2818  2526 12184     0     0     0     0 127  256 160  66  7.9      10  210     2    36.1 201 13
+2010  80   370 201  370 231  76 10.0  4899  4321 21252     0     0     0     0 201  370 231  76 10.0      10  245    34    54.0 201 12
+2020  90   329 260  443 281  86 12.0  7019  6728 34827   284  4032  3790 18490  90  128  93  86 19.2      10  132    15    74.8 201 12
+2030 100    42 115  153 114  97 22.4  4159  4024 23720     0     0     0     0 115  153 114  97 22.4       0    0     0    40.2 267 14
 
 
 
@@ -843,14 +843,14 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 
    3   2010
                BASE     CUTLIST   2010  NOT DONE                    3.00      1.00
-               CMPU     XA        2010  DONE IN 2010              201.50
-               CMPU     XB        2010  DONE IN 2010              403.00
+               CMPU     XA        2010  DONE IN 2010              201.49
+               CMPU     XB        2010  DONE IN 2010              402.99
                BASE     HTGMULT   2010  DONE IN 2010                0.00      0.70
                BASE     MORTMULT  2020  DONE IN 2010                0.00      3.00      0.00    999.00
 
    4   2020
                CMPU     XA        2020  DONE IN 2020              260.12
-               CMPU     XB        2020  DONE IN 2020              520.25
+               CMPU     XB        2020  DONE IN 2020              520.24
                BASE     THINBBA   2020  DONE IN 2020               90.00      1.00      0.00    999.00      0.00    999.00
                BASE     CUTLIST   2020  DONE IN 2020                3.00      1.00
                BASE     HTGMULT   2020  DONE IN 2020                0.00      0.70
@@ -858,7 +858,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:39:14
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:06
 
  NOTE:  PROCESSING STAND NUMBER:    2 STAND ID: B                           MGMT ID (AS INPUT): NONE
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -879,10 +879,10 @@ STAND ID: B                             MGMT ID: NONE                           
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  69  5.1  1624  1102  5567   512  1202   700  3652  16   29  20  69 11.1      10   21     0    18.4 201 21
-2000  70    24  21   34  24  85 12.5   628   611  3032     6   131   129   635  16   27  19  85 12.9      10   16     1    18.7 201 14
-2010  80    18  19   31  21 101 14.0   655   628  3214     3    81    82   436  16   26  18 101 14.2      10   23     1    18.2 201 14
-2020  90    15  20   31  22 115 16.0   791   759  4033     0     0     0     0  20   31  22 115 16.0      10   25     1    18.6 201 14
-2030 100    14  25   36  25 126 17.8  1031  1006  5500     0     0     0     0  25   36  25 126 17.8       0    0     0    19.2 201 14
+2000  70    24  21   34  24  85 12.5   629   613  3059     6   131   130   647  16   27  19  85 12.9      10   17     1    18.8 201 14
+2010  80    18  19   31  21 101 14.0   656   627  3211     3    81    82   433  16   26  18 101 14.2      10   23     1    18.2 201 14
+2020  90    15  20   31  22 115 16.0   792   762  4054     0     0     0     0  20   31  22 115 16.0      10   25     1    18.6 201 14
+2030 100    14  25   36  25 126 17.8  1033  1006  5501     0     0     0     0  25   36  25 126 17.8       0    0     0    19.2 201 14
 
 
 
@@ -917,7 +917,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:39:14
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:06
 
 
                                        COMPOSITE YIELD STATISTICS
@@ -928,10 +928,10 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567   459  1020   601  3073   38  51  49  10  79  23      4 0.750000 NONE
- 2000  70   136  1423  1288  6244     6   131   129   635   58  70  61  10  95   2      4 0.250000 NONE
- 2010  80   133  2324  2133 10647     3    81    82   436   88  98  75  10 116  10      4 0.250000 NONE
- 2020  90   121  3364  3210 16767   175  3053  2880 14141   56  58  87  10  79   8      4 0.500000 NONE
- 2030 100    32  2547  2472 14310     0     0     0     0   71  70  98   0   0   0      4 0.000000 NONE
+ 2000  70   136  1424  1289  6250     6   131   130   647   58  70  61  10  97   2      4 0.250000 NONE
+ 2010  80   133  2340  2137 10667     3    81    82   433   88  98  75  10 115  10      4 0.250000 NONE
+ 2020  90   121  3368  3215 16803   175  3053  2880 14141   56  58  87  10  80   8      4 0.500000 NONE
+ 2030 100    32  2554  2480 14372     0     0     0     0   71  70  99   0   0   0      4 0.000000 NONE
 
 ********   FVS06 ERROR:  KEYWORD RECORD WAS INCORRECTLY READ. RECORDS READ=  76
 
