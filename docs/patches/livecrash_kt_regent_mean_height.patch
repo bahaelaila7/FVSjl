@@ -1,0 +1,28 @@
+--- a/kt/regent.f
++++ b/kt/regent.f
+@@ -383,7 +383,11 @@
+ C----------
+ C  COMPUTE ADJUSTMENT FOR BIAS, DENSITY, AND RELATIVE SIZE.
+ C----------
+-      RELH=(H1-4.5)/(AH-4.5)
++      IF (ABS(AH-4.5).LT. 0.01 ) THEN
++        RELH=0.0
++      ELSE
++        RELH=(H1-4.5)/(AH-4.5)
++      ENDIF
+       IF(RELH.GT.1.0) RELH=1.0
+       IF(RELH.LT.0.0) RELH=0.0
+       DADJ=DELMAX*RELH*RELH - 2.0*DELMAX*RELH + 0.65
+@@ -541,7 +545,11 @@
+ C----------
+ C  COMPUTE ADJUSTMENT FOR BIAS, DENSITY, AND RELATIVE SIZE.
+ C----------
+-      RELH=(H-4.5)/(AH-4.5)
++      IF (ABS(AH-4.5).LT. 0.01 ) THEN
++        RELH=0.0
++      ELSE
++        RELH=(H-4.5)/(AH-4.5)
++      ENDIF
+       IF(RELH.GT.1.0) RELH=1.0
+       IF(RELH.LT.0.0) RELH=0.0
+       DADJ=DELMAX*RELH*RELH - 2.0*DELMAX*RELH + 0.65

@@ -133,6 +133,9 @@ height, which is the height of the break for a broken tree, from one tree only. 
 - **OC: insect models in a run with the fire model.** The dead trees of a cycle with an active insect model become snags with their size before the growth of the cycle, and the torching index and the smoke of the potential fire use
   the trees before the growth too. FVSjl took the grown trees.
 - **Root disease, annual centers after a harvest:** the infection probabilities of the year after a harvest, and the shrinking of centers without infected trees, follow FVS. FVSjl skipped one step in such years.
+- **BC: young stands.** FVSjl stopped with an error when the mean height of the largest trees was exactly breast height, which is what seedlings without a measured height get. FVS runs these stands, and FVSjl now gives the same results.
+- **KT: young stands with a mean height of 4.5 feet** (seedlings measured at 4.5 feet). FVS stops there, or loses all trees within a cycle; FVSjl did too. The rule of EM, IE and BC now holds in KT as well.
+- **BC and ON, table `FVS_Cases`:** the row of a stand with an error message before `PROCESS` has the identifier of the stand and its sampling weight. FVS leaves the identifier empty and writes -1E25 as the weight.
 - **AK: tall seedlings.** In cycles of 20 years and more, a seedling on a good site can become taller than the limit of its height-diameter curve. FVS stops there, and in FVSjl its diameter and volume were no number (`NaN`). It now grows by the
   rule of thumb that FVS has for seedlings without a diameter from the curve.
 - **`SIMFIRE` with `PARMS( )`:** the limits of the card hold, 0 to 100 percent for the share of the stand that burns. With 150 percent, FVS and FVSjl removed more dead wood than there was.
