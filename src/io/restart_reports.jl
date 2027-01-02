@@ -91,7 +91,8 @@ end
 "What the stand has written to the scratch files."
 function _put_scratch(K::KeyRun, stem::AbstractString, first::Int)
     s = K.s::StandState; e = _mrep(s).e; text(b) = String(b.data[1:b.size])
-    haskey(e, :regt) && open(io -> write(io, text(e[:regt])), _scratch(stem, :regen), "a")
+    f = _scratch(stem, :regen)                                              # of all stands of the run: the next one that ends prints it ahead of its own text (`mr_esout!`)
+    haskey(e, :regt) && (open(io -> write(io, text(e[:regt])), f, "a"); push!(K.reader.kr.written, f))
     g = get(e, :gen, IOBuffer[]); isempty(g) && return
     fire = [(k, _gen_buf(s, k)) for k in keys(_FM_PAS) if gen_has(s, k)]
     rd = s.root_disease; root = Tuple{IOBuffer,Vector{String}}[]
@@ -114,17 +115,9 @@ function _read_gen(f::AbstractString, n::Int)
     end
     return g, later
 end
-"""
-A stand comes to its end in a run that has stored stands before it, with `n` reports: the scratch files are those of the run, so ESOUT and GENPRT
-print the text of the stored stands ahead of its own and delete the files.
-"""
+"A stand comes to its end in a run that has stored stands before it, with `n` reports: GENPRT prints these first."
 function _take_scratch!(K::KeyRun, n::Int)
-    s = K.s::StandState; m = _mrep(s); m === nothing && return
-    e = m.e; f = _scratch(K.base, :regen)
-    if s.control.es_iprint != 0 && isfile(f)
-        own = pop!(e, :regt, nothing); b = e[:regt] = IOBuffer(); write(b, read(f)); rm(f); own === nothing || write(b, take!(own))
-    end
-    n > 0 && (e[:gen] = vcat(_read_gen(_scratch(K.base, :gen), n)[1], get(e, :gen, IOBuffer[])))
+    m = _mrep(K.s::StandState); m === nothing || n == 0 || (m.e[:gen] = vcat(_read_gen(_scratch(K.base, :gen), n)[1], get(m.e, :gen, IOBuffer[])))
     return
 end
 "GETSTD opens the scratch files again: their text belongs to the stand of the record `c` (ESOUT prints all of the first, GENPRT the reports up to NRPTS)."
