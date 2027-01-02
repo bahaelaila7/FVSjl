@@ -4556,6 +4556,25 @@ down wood, a power of the volume, is no number.
 
 **Divergence from stock FVS:** in FVSjl the limits of the card also hold for `PARMS( )`. Correction for FVS: [fmburn_simfire_parms_limits.patch](patches/fmburn_simfire_parms_limits.patch). Upstream draft: fvs-267.
 
+## canada/bc/initre.f, metric/vbase/initre.f — a case row written early keeps an empty stand and a weight of -1E25 (BC, ON; 2027-01-02, repaired in 0.4.4)
+
+A message before `PROCESS` (and `DSNOUT`) writes the row of `FVS_Cases` at once, with the values of that moment. At `PROCESS` INITRE gives it the final stand identifier, sampling weight and groups: `CALL DBSCASE(2)` in vbase/initre.f:342, added in February 2025
+("Lance's updates for cases table handling", #88). The two metric copies of INITRE did not get the call, although they compile the same DBSCASE. `SamplingWt` stays at the start value -1E25 (canada/bc/grinit.f:233, canada/on/grinit.f:274) and `StandID`
+stays empty when the message came ahead of `STDIDENT`, so the tables of the stand cannot be found by its name.
+
+Shown by runs: bc_early, bc_early_plots and bc_late in test/fixtures/dbscase, and ON-1312-14.
+
+**Divergence from stock FVS:** in FVSjl the row gets the final values in BC and ON too. Correction for FVS: [bc_on_update_case_row.patch](patches/bc_on_update_case_row.patch). Upstream draft: fvs-269.
+
+## kt/regent.f:386, :544 — a young stand with a mean height of 4.5 feet stops the program or disappears (KT; 2027-01-02, repaired in 0.4.4)
+
+The diameter of a small tree depends on its height relative to the mean height of the largest trees, both above breast height: `RELH=(H-4.5)/(AH-4.5)`. In a stand of seedlings measured at 4.5 feet this is 0/0. The sister variants EM, IE and BC have a guard:
+`IF (ABS(AH-4.5).LT. 0.01 ) THEN RELH=0.0` (em/regent.f:457, :865 and the same lines in ie and canada/bc). KT has the old line without it, in both places.
+
+Shown by runs: 565 seedlings per acre of subalpine fir, 0.1 or 0.3 inch and 4.5 feet. FVSkt stops with SIGFPE; without the floating-point traps the stand has no trees after one cycle. IE and EM grow it normally. With the guard KT does too.
+
+**Divergence from stock FVS:** FVSjl has the guard in KT. Only these stands change. Correction for FVS: [livecrash_kt_regent_mean_height.patch](patches/livecrash_kt_regent_mean_height.patch). Upstream draft: fvs-270.
+
 ## Divisions by zero in organon/start2.f and base/cutqfa.f, and other numeric stops (2027-01-02)
 
 Official FVS is built with floating-point traps and stops at a division by zero or an invalid number. In the trial of 5,891 runs, 105 passed only when the traps were off. All were run again with the trap for underflow alone off:

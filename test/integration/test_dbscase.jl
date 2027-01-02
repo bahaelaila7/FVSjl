@@ -1,6 +1,6 @@
-# FVS_Cases / FVS_Error rows vs the strict FVS{ie,bc}_up oracles: a case row forced during the keyword read keeps the values
-# DBSCASE(1) INSERTed (dbscase.f:266-279), the US INITRE then rewrites StandID/SamplingWt/Groups (vbase/initre.f:342) unless
-# FVS38 stopped it, BC has no such update (nor the FVS38 check); each FVS_Error row carries NPLT when it was raised
+# FVS_Cases / FVS_Error rows vs FVS (BC: with docs/patches/bc_on_update_case_row.patch): a case row forced during the keyword read keeps the values
+# DBSCASE(1) INSERTed (dbscase.f:266-279), INITRE then rewrites StandID/SamplingWt/Groups (vbase/initre.f:342) unless
+# FVS38 stopped it (BC has no such check); each FVS_Error row carries NPLT when it was raised
 # (dbserror.f:31). Fixtures + generator: test/fixtures/dbscase/make_goldens.py.
 using Test, FVSjl, SQLite
 

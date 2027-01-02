@@ -58,9 +58,9 @@ function finalize_design!(s::StandState)
     finalize_plot_counts!(s)
     p.pi = Float32(p.points_inv)                      # PI := IPTINV (NOTRE divisor!)
     p.sample_weight < 0f0 && (p.sample_weight = Float32(p.points_inv))
-    # vbase/initre.f:342 DBSCASE(2): a case row already INSERTed gets the final StandID/SamplingWt/Groups — US builds only
-    # (the BC/ON INITRE has no such call), and not after a fatal ERRGRO above (FVS38: the run has stopped).
-    (!_metric_variant(s.variant) && !c.fatal && c.case_snap !== nothing) && (c.case_snap = merge(c.case_snap, (updated = true,)))
+    # vbase/initre.f:342 DBSCASE(2): a case row already INSERTed gets the final StandID/SamplingWt/Groups (in BC and ON FVS has lost the call:
+    # docs/patches/bc_on_update_case_row.patch), but not after a fatal ERRGRO above (FVS38: the run has stopped).
+    (!c.fatal && c.case_snap !== nothing) && (c.case_snap = merge(c.case_snap, (updated = true,)))
     p.gross_space = 1f0 / p.gross_space               # → reciprocal multiplier
     return s
 end

@@ -1,15 +1,15 @@
-"""Regenerate the FVS_Cases / FVS_Error row goldens (dbscase.f, dbserror.f, initre.f) from the strict FVS<v>_up oracles.
-    python3 make_goldens.py [/path/to/oracles]
+"""Regenerate the FVS_Cases / FVS_Error row goldens (dbscase.f, dbserror.f, initre.f) from the strict FVS<v>_up oracles, for BC from the corrected FVS.
+    FVS_REPAIRED=<folder of FVS<v>> python3 make_goldens.py [/path/to/oracles]
 A case row forced during the keyword read (here the FVS03 an out-of-range STDINFO forest raises before STDIDENT: errgro.f:9000
 -> dbserror.f:28 DBSCASE(1)) is INSERTed with NPLT/MGMID/ITITLE/SAMWT/SLSET as they are then (dbscase.f:266-279). The US INITRE
-then rewrites StandID/SamplingWt/Groups only (vbase/initre.f:342 DBSCASE(2)) -- unless the FVS38 fatal (:330) stopped it; BC and
-ON have neither the FVS38 check nor the DBSCASE(2) call (canada/bc/initre.f, metric/vbase/initre.f). Each FVS_Error row carries
+then rewrites StandID/SamplingWt/Groups only (vbase/initre.f:342 DBSCASE(2)) -- unless the FVS38 fatal (:330) stopped it. BC and
+ON have no FVS38 check, and FVS has lost the DBSCASE(2) call there (docs/patches/bc_on_update_case_row.patch). Each FVS_Error row carries
 NPLT when it was raised (dbserror.f:31). *_late: a valid forest, no early case: the row is written with the final values.
 Writes <case>.key and golden.txt: per case 'rc', the table list, then FVS_Cases (all but CaseID/Version/RV/RunDateTime) and
 FVS_Error (StandID, Message) rows in rowid order, '|'-joined, REAL as big-endian IEEE-754 double hex.
 Tree files: ../rdin_kw/big.tre (IE), ../rdin_kw/bcrd.tre (BC). test/integration/test_dbscase.jl compares FVSjl alike."""
 import os, sqlite3, struct, subprocess, sys, tempfile, shutil
-ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
+ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'; REF = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/refQ')
 here = os.path.dirname(os.path.abspath(__file__))
 TRE = {'ie': os.path.join(here, '..', 'rdin_kw', 'big.tre'), 'bc': os.path.join(here, '..', 'rdin_kw', 'bcrd.tre')}
 FMT = {'ie': '(I4,I6,F8.3,I1,A3,F6.1,F5.2,F6.1,F6.1,F5.1,I3,6I2,2I1,5I1,F4.0)',
@@ -25,8 +25,7 @@ DESIGN = {'plots': 'DESIGN                                       7.0       1.0',
 CASES = {'ie_early_plots': ('ie', 0, 'plots'), 'ie_early': ('ie', 0, 'ok'), 'ie_late': ('ie', 1, 'ok'),
          'bc_early_plots': ('bc', 0, 'plots'), 'bc_early': ('bc', 0, 'ok'), 'bc_late': ('bc', 1, 'ok'),
          'ie_first': ('ie', 2, 'ok'), 'bc_first': ('bc', 2, 'ok')}
-# bc_late: no early ERRGRO, but INITRE's FVS09 (canada/bc/initre.f:338) forces the case BEFORE SAMWT = IPTINV (:341) and BC never
-# updates it ⇒ SamplingWt stays -9.99999956E+24 (the US DBSCASE(2) at vbase/initre.f:342 rewrites it: ie_late)
+# bc_late: no early ERRGRO, but INITRE's FVS09 (canada/bc/initre.f:338) writes the row BEFORE SAMWT = IPTINV (:341)
 
 def key_text(v, late, loc, design):
     hab = '570' if v == 'ie' else ''
@@ -59,7 +58,8 @@ if __name__ == '__main__':
         with tempfile.TemporaryDirectory() as td:
             open(os.path.join(td, f'{case}.key'), 'w').write(txt)
             shutil.copy(TRE[v], os.path.join(td, f'{case}.tre'))
-            r = subprocess.run(f'ulimit -c 0; timeout 300 {ORA}/FVS{v}_up --keywordfile={case}.key', shell=True, cwd=td,
+            exe = f'{REF}/FVSbc' if v == 'bc' else f'{ORA}/FVS{v}_up'
+            r = subprocess.run(f'ulimit -c 0; timeout 300 {exe} --keywordfile={case}.key', shell=True, cwd=td,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             lines += dump(case, os.path.join(td, 'FVSOut.db'), r.returncode)
     open(os.path.join(here, 'golden.txt'), 'w').write('\n'.join(lines) + '\n')

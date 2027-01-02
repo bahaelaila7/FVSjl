@@ -151,6 +151,8 @@ A way counts for FVSjl only if the corrected FVS gives equal stands for it too (
 `SPCODES`, `REUSCORD` and the like) go along. On 886 random runs with 1,558 later stands, and 275 runs with insect models, this check found the values that FVS keeps from one stand to the next ([FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md)). With
 the corrections no table differs. About one case in seven of the sweep has several stands.
 
+`test/harness/sweep/metric.py` converts a US database of stands to the units that BC and ON read (cm, m, hectares). Read as they are, US stands have trees of 60 m with a diameter of 20 cm there.
+
 ## Coverage
 
 **Keywords.** The tables in FVS's readers hold 491 entries: those of FVS itself and of fire, regeneration, root disease, mistletoe, climate, economics, shrub cover, the database, the four insect models and blister rust. The generator writes 425 of them, among them every card for fire, mistletoe, climate and economics. The cases with an inventory file also have the cards that describe the stand and its tree records. The sweep leaves out:
@@ -217,11 +219,8 @@ At the end of the trials 16 cases were open, 12 of them only with a script of ca
 
 ## Known differences
 
-Found in the trials, traced, and not changed. None of the first three is a different projection of a stand.
+Found in the trials, traced, and not changed. Neither of the first two is a different projection of a stand.
 
-- **The sampling weight after a restart (BC, ON).** FVS starts these variants with a weight of -1E25 (canada/on/grinit.f:274, canada/bc/grinit.f:233). An error message before `PROCESS` writes the row of `FVS_Cases` at once
-  (dbsqlite/dbscase.f:275). The other variants correct the row with `CALL DBSCASE(2)` (vbase/initre.f:342); metric/vbase/initre.f and canada/bc/initre.f have no such call, so `SamplingWt` stays -1E25. FVSjl does the same, but after a stop and
-  a restart it writes the real weight (case ON-1312-14).
 - **`MPBECHO` without a file name.** FVS takes the next card as the name and leaves an empty file with that name; FVSjl makes no file (lpmpb/mpbin.f:376-400; BC-1312-17).
 - **A scorch height of 0 in a fire above 60 °C** is printed as -0.0 by FVS and as 0.0 by FVSjl (fire/vbase/fmburn.f:471; ON-1312-13).
 

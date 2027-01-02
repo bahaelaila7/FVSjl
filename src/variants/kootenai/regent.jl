@@ -422,7 +422,7 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
             tr && rptl(s, "HTGRL=", htgrl, " H2=", h2, " REGYR=", regyr, " XRHGRO=", xrhgro, " CON=", con)
             if j < nper && d < 3.0f0 && h2 > 4.5f0
                 pr = t.tpa[i]
-                relh = (h1 - 4.5f0) / (ah - 4.5f0); relh > 1.0f0 && (relh = 1.0f0); relh < 0.0f0 && (relh = 0.0f0)
+                relh = abs(ah - 4.5f0) < 0.01f0 ? 0f0 : clamp((h1 - 4.5f0) / (ah - 4.5f0), 0f0, 1f0)
                 dadj = delmax*relh*relh - 2.0f0*delmax*relh + 0.65f0
                 d1 = KT_RG_DIAM[sp] + dadj
                 local d2::Float32
@@ -486,7 +486,7 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
             end
             t.ht_growth[i] = htg
             if d < 3f0
-                relh = (h - 4.5f0) / (ah - 4.5f0); relh > 1f0 && (relh = 1f0); relh < 0f0 && (relh = 0f0)
+                relh = abs(ah - 4.5f0) < 0.01f0 ? 0f0 : clamp((h - 4.5f0) / (ah - 4.5f0), 0f0, 1f0)
                 dadj = delmax*relh*relh - 2f0*delmax*relh + 0.65f0
                 tr && rptl(s, "ISPC=", sp, " I=", i, " D1=", kt_rg_d1(sp, h, dadj))
                 hk = h + htg
@@ -521,8 +521,8 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
         large_htg = t.ht_growth[i]                          # large-tree htgf value for the blend
         xrdgro = active_multiplier(s.control, :regd, sp, current_cycle_year(s))
         bark = KT_BKRAT[sp]                                 # BRATIO(DBH(K)=D, HT(K)=H) = BKRAT(IS), kt/bratio.f
-        # deterministic dub base D1 (kt/regent.f:544-555)
-        relh = (h - 4.5f0) / (ah - 4.5f0); relh > 1.0f0 && (relh = 1.0f0); relh < 0.0f0 && (relh = 0.0f0)
+        # deterministic dub base D1 (kt/regent.f:544-555); the guard is that of EM, IE and BC: docs/patches/livecrash_kt_regent_mean_height.patch
+        relh = abs(ah - 4.5f0) < 0.01f0 ? 0f0 : clamp((h - 4.5f0) / (ah - 4.5f0), 0f0, 1f0)
         dadj = delmax*relh*relh - 2.0f0*delmax*relh + 0.65f0
         d1 = KT_RG_DIAM[sp] + dadj
         if h > 4.5f0

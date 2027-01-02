@@ -224,7 +224,7 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
             (h + htg > cap) && (htg = max(cap - h, 0.1f0))
             dg = 0f0; dbhk = -1f0
             if small_d                                            # DBH dub (regent.f:1571-1629)
-                relh = (h - 4.5f0)/(avh - 4.5f0); relh = clamp(relh, 0f0, 1f0)
+                relh = abs(avh - 4.5f0) < 0.01f0 ? 0f0 : clamp((h - 4.5f0)/(avh - 4.5f0), 0f0, 1f0)
                 dadj = delmax*relh*relh - 2f0*delmax*relh + 0.65f0
                 d1 = bc_st_dbh(sp, h, dadj)                        # D1 (regent.f:1588-1589)
                 hk = h + htg

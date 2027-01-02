@@ -1277,10 +1277,9 @@ _case_groups(c) = c.stand_labels === nothing ? "" : join(c.stand_labels, ", ")
     case_fields(s) -> (stand_id, mgmt_id, title, sampling_wt, groups)
 
 The FVS_Cases values FVS leaves in the row. Not forced during the keyword read ⇒ DBSCASE(1) inserts it after PROCESS with the
-final values. Forced earlier (an ERRGRO, DSNOUT, STANDSQL — `case_snap`) ⇒ the INSERT-time values, of which the US INITRE's
-DBSCASE(2) (vbase/initre.f:342, after the FVS38/FVS09 checks) rewrites StandID/SamplingWt/Groups only; BC and ON have no
-such call (canada/bc/initre.f, metric/vbase/initre.f) ⇒ the row keeps all of them (MEASURED FVSbc_up: FVS03 at STDINFO
-before STDIDENT ⇒ StandID '', SamplingWt -9.99999956E+24, MgmtID NONE; FVSie_up the same with the FVS38 fatal first).
+final values. Forced earlier (an ERRGRO, DSNOUT, STANDSQL — `case_snap`) ⇒ the INSERT-time values, of which INITRE's
+DBSCASE(2) (vbase/initre.f:342, after the FVS38/FVS09 checks) rewrites StandID/SamplingWt/Groups only. The run that stops
+before (FVS38) keeps all of them: StandID '', SamplingWt -9.99999956E+24, MgmtID NONE.
 """
 function case_fields(s::StandState)
     c = s.control; snap = c.case_snap

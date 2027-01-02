@@ -4,20 +4,25 @@
     python3 classes.py <folder with results.jsonl> ...      one line of numbers for each folder and for all, then the cases that need a look
 
   equal           FVSjl gives what live FVS or the corrected FVS gives
-  FVS cannot run  FVS stops, or its program does not contain the model of a card (error FVS11, which FVSjl does not have), or the case is in NAMED. FVSjl's result has to pass `inside`.
+  FVS cannot run  FVS stops, also without the floating-point traps, or its program does not contain the model of a card (error FVS11, which FVSjl does not have), or the case is in NAMED. FVSjl's result has to pass `inside`.
   both stop
   different       all others, also "FVSjl stops": FVSjl differs from the corrected FVS, with an input that has a meaning
 A case in which the stand was not read says nothing. It is counted as "not read", whatever the two programs gave, and has to be made again."""
 import collections, json, math, os, re, sqlite3, sys
 CLASSES = ("equal", "FVS cannot run", "both stop", "different", "not read")
-NAMED = {"SO-51-25": "root disease type 0 on the RRTYPE card: there is no such type, and live FVS stops in RDBOUT"}      # a card without a meaning, where the corrected FVS goes on
+NAMED = {"SO-51-25": "root disease type 0 on two RRINIT cards: there is no such type, and live FVS stops in RDBOUT; equal with types of the model",      # a card or a stand without a meaning, where the corrected FVS goes on
+         **dict.fromkeys(("CR-21-41", "SN-32-21"), "CRNMULT in a run that is stopped and restarted: FVS has lost the card after the restart; equal without the card"),
+         **dict.fromkeys(("CS-32-28", "CS-43-3"), "trees of 999 inches and more after 300 years: FVS leaves them out of the stand density index (base/fvs.f:450, base/grincr.f:244)"),
+         "ON-1312-2": "26 trace lines of the blister rust model, which only the FVS program with the insect models prints without a BRUST card; the official one does not have the model",
+         "ON-21-89": "a stand in US units read as metric, site index 66 m: sprouts above the limit of the height curve get a diameter of 290 m; equal with a site index of 18 m"}
 ROW = re.compile(r"^(\d{4})[ -]")
 
 
 def classify(r):
     if r.get("unread"): return "not read"
     if r["state"] in ("equal", "both stop"): return r["state"]
-    return "FVS cannot run" if r["state"] == "FVS stops" or r["state"] == "different" and r.get("lacks") or r["id"] in NAMED else "different"
+    if r["id"] in NAMED: return "FVS cannot run"
+    return "FVS cannot run" if r["state"] == "FVS stops" and (r.get("untrapped") or [["stops"]])[0][0] == "stops" or r["state"] == "different" and r.get("lacks") else "different"      # untrapped: what differs from the program that goes on
 
 
 def text(d, f): return open(f"{d}/{f}", encoding="latin-1").read() if os.path.exists(f"{d}/{f}") else ""

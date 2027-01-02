@@ -123,8 +123,8 @@ def tiered_ti10():
     for k in sorted(glob.glob(HERE + '/tiered_ti10/*/*.key')):
         s = k[:-4]; v = os.path.basename(os.path.dirname(k)); d = run(v, text(k), [os.path.dirname(k) + '/stands.db']); put(s + '.live.sum', '\n'.join(rows(text(d + '/s.sum'))) + '\n', key=rows)
         j = f'''include("{HERE}/../harness/tiered/tiered_common.jl"); for x in db_tables("{d}/out.db"); h, r = db_table_rows("{d}/out.db", x); write_csv("{d}/$x.csv", h, r); end'''
-        if v == 'oc': subprocess.run(['julia', '--startup-file=no', f'--project={PROJECT}', '-e', j], check=True)
-        for c in sorted(glob.glob(s + '.*.csv')): v == 'oc' and put(c, text(f"{d}/{c.split('.')[-2]}.csv"))
+        if v in ('oc', 'op'): subprocess.run(['julia', '--startup-file=no', f'--project={PROJECT}', '-e', j], check=True)
+        for c in sorted(glob.glob(s + '.*.csv')): v in ('oc', 'op') and put(c, text(f"{d}/{c.split('.')[-2]}.csv"))
 
 def rd_tables():
     """rd_kw, rd_regen_wk1, rd_stand_entry, rd_shrink and tt_rd_simfire: the root disease summary and the tree lists with all columns, as their tests read them."""
