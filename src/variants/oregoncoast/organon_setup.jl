@@ -142,6 +142,7 @@ end
 
 "organon/start2.f CALTST — calibration β with t-test toward 1.0 and [0.5,2.0] clamp."
 function oc_caltst(yxs::Float32, xss::Float32, yss::Float32, n::Int)
+    xss <= 0f0 && return 1f0                 # every predicted value is zero: no calibration (docs/patches/livecrash_organon_caltst_zero.patch)
     beta = yxs/xss
     idegf = n - 1
     degf = Float32(idegf)

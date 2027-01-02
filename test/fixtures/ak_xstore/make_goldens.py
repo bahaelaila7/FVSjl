@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""AK (ak/estab.f) cross-stand XSTORE goldens from the strict oracle (python3 make_goldens.py [/path/to/FVSak_up]).
+"""AK (ak/estab.f) cross-stand XSTORE goldens from the corrected FVS (python3 make_goldens.py <path of FVSak>).
 ak/estab.f:1121-1122: a TALLYONE (NTALLY 1) stores the STEP-5 TPP draw in XSTORE(NCOUNT) and a continuation tally reads it
 back -- but a STOCKADJ < 0.0001 tally skips STEP 5 (:1092-1112) and writes nothing, and XSTORE (ESCOMN) is never reset per
 stand. Stand S2 (STOCKADJ 1995 0.0 + TALLYONE 1995; STOCKADJ 2005 1.0 + TALLYTWO 2005) therefore reads whatever the previous
 stand left. alone = S2 by itself (zero slots), after = S1 (TALLYONE + STOCKADJ 1.0) then S2 in one run (stand.tre twice,
--999 between). MEASURED FVSak_up: S2 2010 TPA 142 alone vs 190 after S1. Golden <case>.sum.save = the oracle .sum year rows."""
+-999 between). Stock FVSak: S2 2010 TPA 142 alone vs 190 after S1; corrected (XSTORE starts at 0 for every stand), 142 in both. Golden <case>.sum.save = the oracle .sum year rows."""
 import os, re, subprocess, sys, shutil, tempfile
-ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles/FVSak_up'
+ORA = sys.argv[1]
 HERE = os.path.dirname(os.path.abspath(__file__))
 YR = re.compile(r'^\s*(19|20)\d\d ')
 TRE = open(os.path.join(HERE, 'stand.tre')).read().rstrip('\n') + '\n'

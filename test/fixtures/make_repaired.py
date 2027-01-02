@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Goldens of the older fixtures that have no make_goldens.py of their own, from the repaired reference (FVS with the corrections of docs/patches that FVSjl has; docs/testing/FINAL_SWEEP.md).
 Run from this directory:  FVS_REPAIRED=<folder of FVS<v>> python3 make_repaired.py [set ...]
-Every set runs its key files as the test does and rewrites a golden only if a row changed: timeint5, crnmult, besttree, metric_dbs, svs_engine, scenarios, kwgap, westside_volume,
+Every set runs its key files as the test does and rewrites a golden only if a row changed: timeint5, crnmult, besttree, metric_dbs, svs_engine, scenarios, kwgap, westside_volume, orgoff_fia, upstream_1220,
 escprs, tiered_ti10, rd_tables, mainout, fire_activity, thinrdsl, keyword_coverage, west_estab, eastcascades, point_ba;
 and cells:<folder>[:<cases>] for the folders of the tiered suite and of the keyword cases (see `cells`)."""
 import csv, glob, os, re, shutil, sqlite3, subprocess, sys, tempfile
@@ -199,7 +199,7 @@ def mainout():
                 shutil.copy(f'{d}/{n}.out', f'{w}/live/{v}_{m[1]}.' + ('out' if n == 's' else 'live')); open(f'{w}/k/{v}_{m[1]}.key', 'w', encoding='latin-1', newline='').write(m[2] + '\n')
                 if m[3]: open(f'{w}/k/{v}_{m[1]}.aux', 'w', encoding='latin-1', newline='').write(m[3] + '\n')
         subprocess.run([sys.executable, f'{HERE}/mainout/{part}/make_golden.py', w + '/k', w + '/live'], cwd=w, check=True)
-        kw = lambda t: {m[1]: m[2] for m in re.finditer(r'(?ms)^@@KEY (\S+)\n.*?^@@KW\n(.*?)(?=^@@|\Z)', t)}
+        kw = lambda t: {m[1]: m[2] for m in re.finditer(r'(?ms)^@@KEY (\S+)\n.*?^@@KW\n(.*?)(?=^@@KEY|\Z)', t)}     # with the options by default (@@DFLT)
         for g in sorted(glob.glob(f'{HERE}/mainout/{part}/*.golden')):
             if not os.path.exists(f'{w}/{os.path.basename(g)}'): continue
             old = text(g); new = kw(text(f'{w}/{os.path.basename(g)}')); o = kw(old)
@@ -207,6 +207,18 @@ def mainout():
                 if new[k].rstrip() == o[k].rstrip(): continue
                 i = re.search(rf'(?m)^@@KEY {re.escape(k)}$', old).start(); j = old.index('\n@@KW\n', i) + 6; assert old[j:j + len(o[k])] == o[k]; old = old[:j] + new[k] + old[j + len(o[k]):]; print(part, os.path.basename(g), k)
             open(g, 'w', encoding='latin-1', newline='').write(old)
+
+def orgoff_fia():
+    """The stands of OC and OP with ORGOFF (test_orgoff.jl, which has the key)."""
+    key = re.search(r'write\(key, """\n(.*?)"""', text(PROJECT + '/test/integration/test_orgoff.jl'), re.S)[1]
+    for g in sorted(glob.glob(HERE + '/orgoff_fia/*.sum.save')):
+        v, cn = os.path.basename(g)[:-9].split('_', 1)
+        put(g, text(run(v, key.replace('$cn', cn).replace('$(abspath(db))', 'stands.db'), [f'{HERE}/tiered/{v}/stands.db']) + '/s.sum'), key=rows)
+
+def upstream_1220():
+    """The keyword cases of test_upstream_1220.jl; its tiered cases are cells:upstream_1220/tiered/<v>."""
+    for k in sorted(glob.glob(HERE + '/upstream_1220/kw/*.key')):
+        s = os.path.basename(k)[:-4]; put(k[:-4] + '.live.sum', text(run(s[:2], text(k), [k[:-4] + '.tre'], s) + f'/{s}.sum'), key=rows)
 
 if __name__ == '__main__':
     for s in sys.argv[1:] or ['timeint5', 'crnmult', 'besttree', 'metric_dbs', 'svs_engine', 'scenarios', 'kwgap', 'westside_volume', 'escprs', 'tiered_ti10', 'mainout']: print('==', s); f, *a = s.split(':'); globals()[f](*a)

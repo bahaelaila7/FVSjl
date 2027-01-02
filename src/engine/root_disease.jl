@@ -4508,7 +4508,7 @@ RDSPRD then RDINF). Mutates `rd.driver`.
 # AREANU ≤ 0, rdinf.f:26). Shared by RDCNTL DO 300 and RDJUMP's post-entry jump (rdjump.f:93).
 function _rd_inf_apply!(rd::RootDiseaseState, d::RDDriver, t, idi::Int, areanu::Float32, order::Vector{Int},
                         istep::Int, fintf::Float32, pint::Float32)
-    (areanu > 0.0f0 && !isempty(order)) || return
+    areanu > 0.0f0 || return
     ksp_o   = Int[Int(t.species[i]) for i in order]
     fprob_o = Float32[d.fprob[i] for i in order]
     pin_o   = Float32[d.probi[i, istep, 2] for i in order]
@@ -4531,6 +4531,7 @@ function _rd_inf_apply!(rd::RootDiseaseState, d::RDDriver, t, idi::Int, areanu::
         end
         tr && d.fprob[i] > 0.0f0 && _rdp(rd, "(' IN RDINF PROBI PROBIU',2F10.2)", d.probi[i, istep, 2], d.probiu[i])
     end
+    rd_sum!(d.probit, d.probi, istep)                     # rdinf.f:142: RDSHRK's host density after a post-entry jump
     return
 end
 

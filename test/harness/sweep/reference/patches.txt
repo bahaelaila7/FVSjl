@@ -206,3 +206,9 @@ bc_restart_mortality_rates
 opcopy_running_number
 svsnad_negative_crown
 bc_restart_subzone_index
+cvclas_all_aged_diameter
+livecrash_ak_regent_height_limit
+fmburn_simfire_parms_limits
+livecrash_organon_caltst_zero
+livecrash_cutqfa_empty_classes
+livecrash_on_zakht_cube_root

@@ -1,11 +1,12 @@
-# AK cross-stand XSTORE (ak/estab.f:1121-1122): a no-stock TALLYONE writes no draw, so the stand's continuation tally reads
-# the previous stand's XSTORE (never reset per stand). Goldens: test/fixtures/ak_xstore/make_goldens.py (FVSak_up only).
+# AK XSTORE (ak/estab.f:1121-1122): a no-stock TALLYONE writes no draw, so the stand's continuation tally reads what XSTORE holds. Stock FVS never
+# clears it, and the second stand of a run read the draws of the first one. Corrected: every stand starts with zeros, and a stand gives the same
+# alone and later in a run. Goldens: test/fixtures/ak_xstore/make_goldens.py, from the corrected FVSak.
 using Test, FVSjl
 
 const _AKX_DIR = joinpath(@__DIR__, "..", "fixtures", "ak_xstore")
 _akx_rows(t) = [l for l in split(t, '\n') if occursin(r"^\s*(19|20)\d\d ", l)]
 
-@testset "AK XSTORE carries across stands vs FVSak_up" begin
+@testset "AK XSTORE starts afresh with every stand" begin
     tre = rstrip(read(joinpath(_AKX_DIR, "stand.tre"), String), '\n') * "\n"
     got = Dict{String,Vector{String}}()
     for (case, t) in (("alone", tre), ("after", tre * "-999\n" * tre))
@@ -21,6 +22,5 @@ _akx_rows(t) = [l for l in split(t, '\n') if occursin(r"^\s*(19|20)\d\d ", l)]
             @test jl == gold
         end
     end
-    # the carry is visible: stand S2 differs alone vs after S1 (2010 TPA 142 vs 190)
-    @test got["alone"] != got["after"][5:8]
+    @test got["alone"] == got["after"][5:8]
 end

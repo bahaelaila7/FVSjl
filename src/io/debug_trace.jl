@@ -323,17 +323,23 @@ function dbg_inventory!(s)
     d && rpt(s, "(' CALLING CVBROW, CYCLE=',I2)", 0)
     cover_habitat!(s)
     d || return
-    rpt(s, "(' CALLING CVCNOP, CYCLE =',I2)", 0)
-    s.cover !== nothing && s.cover.active || dbg_stats_head!(s)      # with COVER, CVCNOP's own lines come first (sum_begin)
+    s.cover !== nothing && s.cover.active && return                  # with COVER, the lines of CVBROW and CVCNOP come in between (sum_begin)
+    dbg_cvcnop_head!(s); dbg_stats_head!(s)
     return
 end
+dbg_cvcnop_head!(s) = (dbg_any(s) && dbg(s, "MAIN", 0) && rpt(s, "(' CALLING CVCNOP, CYCLE =',I2)", 0); nothing)      # fvs.f:309
 "With COVER traced, the text of STATS (`f`) waits for the lines of CVCNOP, which come before it (fvs.f:305-317): `put_stats!`."
 function hold_stats(f, s)
     (dbg_any(s) && s.cover !== nothing && s.cover.active) || return f()
-    m = _mrep(s); p = m.out.size; r = f(); b = take!(m.out); write(m.out, view(b, 1:p)); m.e[:stats_text] = b[p+1:end]
+    return hold_text(f, s, :stats_text)
+end
+"Runs `f` and keeps what it writes for `put_text!(s, k)`."
+function hold_text(f, s, k::Symbol)
+    m = _mrep(s); p = m.out.size; r = f(); b = take!(m.out); write(m.out, view(b, 1:p)); m.e[k] = b[p+1:end]
     return r
 end
-put_stats!(s) = (m = _mrep(s); m === nothing || write(m.out, pop!(m.e, :stats_text, UInt8[])); nothing)
+put_text!(s, k::Symbol) = (m = _mrep(s); m === nothing || write(m.out, pop!(m.e, k, UInt8[])); nothing)
+put_stats!(s) = put_text!(s, :stats_text)
 dbg_stats_head!(s) = (dbg_any(s) && dbg(s, "MAIN", 0) && rpt(s, "(' CALLING STATS, CYCLE = ',I2)", 0); nothing)      # fvs.f:315
 # DEBUG in GRINCR and GRADD
 dbg_head(s)::Bool = s !== nothing && (m = _mrep(s); m !== nothing && m.sec !== nothing && (m.sec::DbgSections).head)

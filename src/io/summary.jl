@@ -536,7 +536,7 @@ function sum_part1!(run::SumRun)
     if c == 0 && s.cover !== nothing && s.cover.active
         _density_report!(s)
         cover_cvbrow!(s.cover, s, s.plot.basal_area, s.plot.relative_density; lstart = true)
-        cover_cvcnop!(s.cover, s, inventory_fint(s)); dbg_stats_head!(s); put_stats!(s)
+        dbg_cvcnop_head!(s); cover_cvcnop!(s.cover, s, inventory_fint(s)); dbg_stats_head!(s); put_stats!(s)
     end
     c == 0 && mr_inventory!(s, Int(r.year), inventory_ifint(s))
     # DISPLY after the previous cycle's TREGRO (fvs.f:400): DBSSUMRY2's row of that cycle — before this cycle's EVMON.

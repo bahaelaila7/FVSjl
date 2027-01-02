@@ -1,0 +1,16 @@
+--- a/base/cutqfa.f
++++ b/base/cutqfa.f
+@@ -190,7 +190,12 @@
+       ENDDO
+ C
+ C  CALCULATE THE THEORETICAL NUMBER OF TREES IN DIAMETER CLASS 1
+-C
++C  (WITHOUT TREES IN ANY CLASS THERE IS NOTHING TO CUT)
++C
++      IF(DINOM.LE.0.)THEN
++        TPA1=0.
++        GOTO 500
++      ENDIF
+         TPA1=CTAR/DINOM
+ C
+   200 CONTINUE

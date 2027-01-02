@@ -1512,7 +1512,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
         if d.ptbal_stale_n >= 0
             copyto!(d.point_bal, 1, d.ptbal_stale, 1, d.ptbal_stale_n); d.ptbal_stale_n = -1
             # ... and its PCT, summed over the uncompacted list (another order among equal diameters ⇒ 1 ULP)
-            ((s.control.cycle > 0 || s.control.ev_x.api_dense !== nothing) && length(d.pct_stale) == s.trees.n) && copyto!(s.trees.crown_ratio, 1, d.pct_stale, 1, s.trees.n)
+            length(d.pct_stale) == s.trees.n && copyto!(s.trees.crown_ratio, 1, d.pct_stale, 1, s.trees.n)
         end
         if !isempty(d.dense_stale)
             p = s.plot; x = d.dense_stale; np = length(d.point_ba)

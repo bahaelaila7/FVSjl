@@ -102,20 +102,37 @@ function _put_scratch(K::KeyRun, stem::AbstractString, first::Int)
     end
     return
 end
-"GETSTD opens the scratch files again: their text belongs to the stand of the record `c` (ESOUT prints all of the first, GENPRT the reports up to NRPTS)."
-function _get_scratch!(K::KeyRun, c::FvsCommon, stem::AbstractString)
-    e = _mrep(K.s::StandState).e; f = _scratch(stem, :regen); delete!(e, :regt); delete!(e, :gen); delete!(e, :genid); delete!(e, :rd_unit)
-    K.s.control.es_iprint != 0 && isfile(f) && (b = IOBuffer(); write(b, read(f)); e[:regt] = b)
-    n = Int(val(c, :NRPTS)); n > 0 || return
-    g = e[:gen] = [IOBuffer() for _ in 1:n]; d = _genids(K.s); raw = false; id = 0; later = Dict{Int,IOBuffer}()
+"The text of the reports 1 to `n` in GENRPT's file `f`, and that of reports with a higher number."
+function _read_gen(f::AbstractString, n::Int)
+    g = [IOBuffer() for _ in 1:n]; raw = false; id = 0; later = Dict{Int,IOBuffer}()
     to(i) = i <= n ? g[i] : get!(IOBuffer, later, i)
-    f = _scratch(stem, :gen)
     isfile(f) && for l in eachline(f)
         mark = rstrip(l) == "\$#*%"
         if raw; mark ? (raw = false) : id >= 1 && println(to(id), l); continue; end          # genrpt.f: a block of lines without their number
         id = something(tryparse(Int, SubString(rpad(l, 6), 2, 6)), 0); t = SubString(l, min(8, ncodeunits(l) + 1))
         rstrip(t) == "\$#*%" ? (raw = true) : id >= 1 && println(to(id), t)
     end
+    return g, later
+end
+"""
+A stand comes to its end in a run that has stored stands before it, with `n` reports: the scratch files are those of the run, so ESOUT and GENPRT
+print the text of the stored stands ahead of its own and delete the files.
+"""
+function _take_scratch!(K::KeyRun, n::Int)
+    s = K.s::StandState; m = _mrep(s); m === nothing && return
+    e = m.e; f = _scratch(K.base, :regen)
+    if s.control.es_iprint != 0 && isfile(f)
+        own = pop!(e, :regt, nothing); b = e[:regt] = IOBuffer(); write(b, read(f)); rm(f); own === nothing || write(b, take!(own))
+    end
+    n > 0 && (e[:gen] = vcat(_read_gen(_scratch(K.base, :gen), n)[1], get(e, :gen, IOBuffer[])))
+    return
+end
+"GETSTD opens the scratch files again: their text belongs to the stand of the record `c` (ESOUT prints all of the first, GENPRT the reports up to NRPTS)."
+function _get_scratch!(K::KeyRun, c::FvsCommon, stem::AbstractString)
+    e = _mrep(K.s::StandState).e; f = _scratch(stem, :regen); delete!(e, :regt); delete!(e, :gen); delete!(e, :genid); delete!(e, :rd_unit)
+    K.s.control.es_iprint != 0 && isfile(f) && (b = IOBuffer(); write(b, read(f)); e[:regt] = b)
+    n = Int(val(c, :NRPTS)); n > 0 || return
+    g, later = _read_gen(_scratch(stem, :gen), n); e[:gen] = g; d = _genids(K.s)
     isempty(later) || (e[:gen_later] = [(i, String(take!(b))) for (i, b) in later])
     for (k, (f, j)) in _GEN_ID; haskey(c, f) && 1 <= c[f][j] <= n && (d[k] = g[c[f][j]]); end
     for k in get(e, :fm_headed, ()); haskey(d, k) && (get!(() -> Dict{Symbol,IOBuffer}(), e, :fm_old)[k] = d[k]; d[k] = IOBuffer()); end
