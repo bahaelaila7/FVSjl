@@ -151,7 +151,7 @@ A way counts for FVSjl only if the corrected FVS gives equal stands for it too (
 `SPCODES`, `REUSCORD` and the like) go along. On 886 random runs with 1,558 later stands, and 275 runs with insect models, this check found the values that FVS keeps from one stand to the next ([FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md)). With
 the corrections no table differs. About one case in seven of the sweep has several stands.
 
-`test/harness/sweep/metric.py` converts a US database of stands to the units that BC and ON read (cm, m, hectares). Read as they are, US stands have trees of 60 m with a diameter of 20 cm there.
+BC and ON get the stands of the US database in the units that they read (`to_metric` in `cases.py`), with 0.1 cm and 0.1 m. Read as they are, US stands have trees of 60 m with a diameter of 20 cm there.
 
 ## Coverage
 

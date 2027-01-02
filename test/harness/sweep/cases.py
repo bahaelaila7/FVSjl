@@ -222,14 +222,17 @@ METRIC = dict(FVS_STANDINIT_COND=dict(SITE_INDEX=.3048, INV_PLOT_SIZE=2.4710538,
 
 
 def to_metric(db):
-    """The stands and trees of the inventory in metric units. A break diameter of 999 is no diameter; a negative basal area factor is a number of plots per acre; ELEVFT is in feet in every variant."""
+    """The stands and trees of the inventory in metric units. A break diameter of 999 is no diameter; a negative basal area factor is a number of plots per acre; ELEVFT is in feet in every variant.
+    Trees have 0.1 cm and 0.1 m, as in an inventory: with the exact values a seedling of 0.1 inch never met the limit of 4.5 feet of a height curve (BC, January 2027)."""
     for t, f in METRIC.items():
-        have = {r[1].upper() for r in db.execute(f"PRAGMA table_info({t})")}
-        if t == "FVS_STANDINIT_COND": f = {**f, **{c: 2.2417 for c in have if c.startswith("FUEL_") and c != "FUEL_MODEL"}}
+        have = {r[1].upper() for r in db.execute(f"PRAGMA table_info({t})")}; digits = 1 if t == "FVS_TREEINIT_COND" else 4
+        if digits == 4: f = {**f, **{c: 2.2417 for c in have if c.startswith("FUEL_") and c != "FUEL_MODEL"}}
         for c, x in f.items():
             if c not in have: continue
             v = f"CASE WHEN {c} < 0 THEN {c} * 2.4710538 ELSE {c} * {x} END" if c == "BASAL_AREA_FACTOR" else f"{c} * {x}"
-            db.execute(f"UPDATE {t} SET {c} = round({v}, 4) WHERE {c} IS NOT NULL" + (" AND CAST(BRK_DBH AS REAL) != 999" if c == "BRK_DBH" else ""))
+            db.execute(f"UPDATE {t} SET {c} = round({v}, {digits}) WHERE {c} IS NOT NULL" + (" AND CAST(BRK_DBH AS REAL) != 999" if c == "BRK_DBH" else ""))
+        import edges
+        for c in have & set(edges.METRIC): db.execute(f"ALTER TABLE {t} RENAME COLUMN {c} TO {edges.METRIC[c]}")      # the fuel classes
 
 
 def make(variant, n, folder, seed, must=False, edge=False):
