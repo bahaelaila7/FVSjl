@@ -1,0 +1,38 @@
+diff --git a/canada/bc/regent.f b/canada/bc/regent.f
+--- a/canada/bc/regent.f
++++ b/canada/bc/regent.f
+@@ -893,3 +893,3 @@
+      >       0.5829,                ! CCFS/CCFL  !SBS only
+-     >       16.33                  ! SE=16.33, n=55
++     >       0.536                  ! FEET (SE=16.33 CM, n=55)
+      >  ) /
+@@ -925,3 +925,3 @@
+      >       1.1924,                ! CCFS/CCFL  !SBS only
+-     >       38.93                  ! SE=38.93, n=168
++     >       1.277                  ! FEET (SE=38.93 CM, n=168)
+      >  ) /
+@@ -957,3 +957,3 @@
+      >      -4.0851,                ! CCFS/CCFL  !SBS only
+-     >       25.59                  ! SE=25.59, n=77
++     >       0.840                  ! FEET (SE=25.59 CM, n=77)
+      >  ) /
+@@ -989,3 +989,3 @@
+      >      -9.4900,                ! CCFS/CCFL  !SBS only
+-     >       36.81                  ! SE=36.81, n=168
++     >       1.208                  ! FEET (SE=36.81 CM, n=168)
+      >  ) /
+@@ -1021,3 +1021,3 @@
+      >       0.0,                   ! CCFS/CCFL  !SBS only
+-     >       69.87                  ! SE=69.87, n=69
++     >       2.292                  ! FEET (SE=69.87 CM, n=69)
+      >  ) /
+@@ -1053,3 +1053,3 @@
+      >      -2.9184,               ! CCFS/CCFL  !SBS only
+-     >       29.41                 ! SE=29.41, n=89
++     >       0.965                 ! FEET (SE=29.41 CM, n=89)
+      >  ) /
+@@ -1085,3 +1085,3 @@
+      >      -2034.2,               ! CCFS/CCFL  !SBS only
+-     >       78.89                 ! SE=78.89, n=21
++     >       2.588                 ! FEET (SE=78.89 CM, n=21)
+      >  ) /

@@ -85,7 +85,7 @@ been traced: the faults of FVSjl are repaired, and the remaining differences are
 (`test/integration/test_pilot_cases.jl`). All 2,400 have not yet been repeated on the final code.
 
 **Trial of the final sweep (2026-12-30, extended and repeated 2027-01-02).** @@N@@ runs with new random combinations of stands, keywords, reports and extensions, in all variants, compared in every output file. All of them were run on the final code of 0.4.4.
-4,291 are the first trial. The others put more into one run: several stands one after the other, two and more extensions in one stand, the insect models, all zones of British Columbia, and blister rust together with root disease.
+4,291 are the first trial. The others put more into one run: several stands one after the other, two and more extensions in one stand, the insect models, all zones of British Columbia, blister rust together with root disease, and the stands of BC and ON in metric units.
 
 | Result | Runs |
 |---|---:|

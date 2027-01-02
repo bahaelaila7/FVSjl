@@ -31,6 +31,8 @@ special keyword. The numbers are from FVS with and without the correction.
 - **CS, LS, PN and WC: small differences in a minority of the stands.** The basal area changed in 10 of 175 stands in CS, 6 of 178 in LS, 17 of 162 in PN and 16 of 151 in WC, mostly by less than 5 percent; the
   largest changes are 4, 14, 13 and 10 percent. In OP no basal area or volume changed.
 
+- **BC: height growth of small trees.** In the zones SBS and SBPS, FVS had two coefficients with the wrong sign, random errors in centimetres that were used as feet, and the wrong formula for pine and hardwoods. Pines planted at 0.3 m were up to 23 m tall after 5 years in one subzone, and still 0.3 m
+  after 25 years in another. With the corrections their mean height is 1.7 and 0.7 m after 5 years. In the zones IDF and ICH the mean heights hardly change, but the trees of a stand differ more, because the random error is now relative to the growth. Trees up to 4 inches are affected; the zones ESSF, MS and PP are not.
 - **BC: paper birch and other hardwood outside the zones IDF and ICH.** FVS has no diameter growth for them in the zones SBS and SBPS: each of these trees grows by the amount of the tree that was computed before it, whatever its
   species. They now have the general equation, as the other species without coefficients in these zones.
 
@@ -280,6 +282,8 @@ height, which is the height of the break for a broken tree, from one tree only. 
 - **Reports:** order and content of several `DEBUG` lines, `CALIBRATION STATISTICS`, `COVER` and `FVS_Compute` columns.
 - **Guide:** the card that protects a species from cuts is [`SPLEAVE`](docs/guide/keywords/thinning.md#spleave). The guide also named `LEAVESP`, which is not a keyword: FVS and FVSjl refuse it, and the species was not
   protected. New is a section on [`PARMS( )`](docs/guide/keywords/events.md#expressions-as-field-values-parms-).
+- **Tree files:** text in a number column of a tree record ends the run with an error that names the record and the columns. It was read as 0. FVS stops there, too. Numbers such as `1.5D2` are read as FVS reads them.
+- **Runs that end before `PROCESS`** leave the files that their cards have opened, as in FVS.
 
 ### Known limitations
 

@@ -4,7 +4,7 @@
 First block 1 of every variant, so that each has been seen early, then the other blocks of one variant after another: a Julia process that stays with its variant compiles once. <folder>/<V>/<block> is made by compose.py when
 its turn comes, and sweep.py runs it. The environment says which programs are compared (FVS_REPAIRED, FVS_INSECTS, FVSJL_ROOT; sweep.py).
  - A different case holds its variant after the block: <folder>/<V>/HOLD gets the block. The other variants go on. When the cause is settled, remove the file and start the program again: cases with a result are not repeated.
- - Every 30 minutes <folder>/state.txt gets the four classes of each variant and the extensions that acted. --state prints it now.
+ - Every 30 minutes <folder>/state.txt gets the five classes of each variant and the extensions that acted. --state prints it now.
  - The file <folder>/STOP ends the run after the blocks that are running. --first N takes the first N cases of block 1 only (rehearsal)."""
 import argparse, collections, json, os, subprocess, sys, threading, time
 sys.dont_write_bytecode = True; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); import classes

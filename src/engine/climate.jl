@@ -389,9 +389,11 @@ DE* attributes + LDMORT gate — chunk-M2; the viability path drives the warming
 # terms are set on a bare stand too (live FVS_Climate: PP ViabMort 0.245 on a bare 1994 stand). The zero-tree return
 # of each mortality! routes through here.
 function _clim_mort_empty!(s::StandState, fint::Real)
+    bc = dbg_any(s) && s.variant isa BritishColumbia && dbg(s, "MORTS"); bc && rptl(s, "IN MORTS: CALLING CLMORTS")
     dbg_any(s) && _tr_clmorts_off(s)
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, Float32[], Float32(current_cycle_year(s)) + Float32(fint) / 2f0, fint)
+    bc && rptl(s, "IN MORTS: RETURNED CLMORTS")
     apply_fixmort!(s, Float32[], 0, Float32(fint))            # nothing to kill, but a FIXMORT due in this cycle is done
     return s
 end

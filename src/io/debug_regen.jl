@@ -1475,7 +1475,7 @@ _bc_dadj(h, ah, dm) = (r = abs(ah - 4.5f0) < 0.01f0 ? 0f0 : clamp((h - 4.5f0) / 
 function bc_rg_h2!(s, i, sp, j, kp, d, h1, h2, htgrl, v2::Bool, xrh, ah, dm)
     v2 && (rptl(s, "CALLING CCFCAL V2"); rptl(s, "BACK FROM CCFCAL V2"))
     rptl(s, "REGENT: CALLING SEISTHG, LV2ATV", v2)
-    v2 || bc_sthg_logistic(bc_stand_zone(s)[1]) || (rptl(s, "REGENT: PRE-HTGRL"); rptl(s, "REGENT: POST-HTGRL"))
+    v2 || bc_logistic(bc_resolve_stcoef(sp, reverse(bc_stand_zone(s))...)) || (rptl(s, "REGENT: PRE-HTGRL"); rptl(s, "REGENT: POST-HTGRL"))
     rptl(s, "REGENT: LV2ATV", v2); rptl(s, "REGENT: LSPPOK", false); rptl(s, "REGENT: HTGRL", htgrl); rptl(s, "REGENT: KPER(J)", kp)
     rptl(s, "REGENT: REGYR", 5f0); rptl(s, "REGENT: XRHGRO", xrh); rptl(s, "REGENT: H1", h1); rptl(s, "REGENT: H2", h2); rptl(s, "REGENT: POST-H2")
     rptl(s, "REGENT PRE-D2: D2,J,H2,BB,AA,DADJ", d, j, h2, BC_RG_HHT2[sp], BC_RG_HHT1[sp], _bc_dadj(h1, ah, dm))

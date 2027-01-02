@@ -1821,7 +1821,7 @@ PREPARE (dbsexecsql.f: IRC stays 1, no OPDONE) because the table it reads was no
 function ev_fmmain_pass!(s::StandState, year::Integer)
     fvscyc = Int(s.control.cycle) + 1
     ctx = EventCtx(fvscyc, Int(year), s)
-    dbg_any(s) && dbg_evtstv_open!(s, Int(year), 2)
+    dbg_any(s) && (dbg_evtstv_open!(s, Int(year), 2); year == 0 && dbg_evtstv_g2!(s))      # a stand without an inventory year: IUSERV 0 is a normal call
     _ev_computes!(s, ctx, fvscyc, Int(year); only_year = Int(year))
     return
 end

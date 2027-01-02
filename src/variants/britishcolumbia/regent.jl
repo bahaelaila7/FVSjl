@@ -4,18 +4,16 @@
 # CHUNK 6. `small_tree_growth!(s, stash, ::BritishColumbia; fint)` overrides DG/HTG for small trees,
 # mirroring KT (src/variants/kootenai/regent.jl:289-411) with BC swaps:
 #   • height increment = bc_v3_sthg (VALIDATED regression) accumulated over subcycles;
-#   • ZZRAN (V3): HTGR = max(0, HTGR1 + ZZRAN·ST_COEF%SD)  [cornered class, seed 55329];
+#   • ZZRAN (V3): `bc_v3_error`;
 #   • DBH-from-height = bc_st_dbh (POWER form HHT1·(H-4.5)^HHT2 + DADJ);
 #   • per-subcycle density via bc_tree_ccf (chunk-5 CCF spine).
-# V2 (LV2ATV) zones take the exp-form RHCON model; SBS zones the logistic bc_v3_sthg_sbs (regent.f:1386-1393) over the
+# V2 (LV2ATV) zones take the exp-form RHCON model; the logistic sets of SBS and SBPS bc_v3_sthg_sbs (regent.f:1386-1393) over the
 # bc_sbs_ccf partition. Bounds XMINV3/XMAXV3 = 2/4 for every species (regent.f:211-212).
 # =============================================================================
 
-# The zones whose small-tree HTG is the Zumrawi logistic model over the SBSCC CCF partition. Stock regent.f tests only
-# INDEX(BEC%Zone,'SBS') (:1252, :1343, :1386, :1755, :1831), so an SBPS stand — whose ST_COEF sets 21-27 are logistic sets
-# naming SBPSmc/mk/dc/xc — fed logistic constants to the log-linear EXP(CON+…) and trapped (:1401 overflow). FVSjl follows
-# the private patched oracle FVSbc_sthgzone (docs/patches/livecrash_bc_sthgzone.patch: SBS .OR. SBPS, as becset.f:856-859
-# and morts already test), byte-identical to stock wherever stock completes.
+# The zones with logistic sets (Zumrawi), which need the partition of the CCF. Stock regent.f tests only INDEX(BEC%Zone,'SBS'), and takes that
+# test for the form of the model too: SBPS stands fed logistic constants to EXP(CON+…), and the sets that SBS borrowed from IDF went through the
+# logistic formula. Here the set decides on the form (`bc_logistic`), as in docs/patches/livecrash_bc_sthgzone.patch.
 bc_sthg_logistic(zone::AbstractString) = occursin("SBS", zone) || occursin("SBPS", zone)
 
 """Small-tree site setup (regent MORCON-analog): resolve ST_COEF ip + RHCON per species (V3)."""
@@ -31,9 +29,6 @@ function bc_regcons!(s::StandState)
     end
     return ip, rhcon
 end
-
-# STG%SD(ISPC) as REGENT reads it (regent.f:1547); 0 for a species without a small-tree fit (docs/patches/bc_site_unit_coefficients.patch)
-_bc_stg_sd(ip::AbstractVector{Int}, sp::Int) = ip[sp] > 0 ? BC_STCOEF[ip[sp]].SD : 0f0
 
 """
     bc_regcal_density(s, temba, temccf) -> (banext, rdnext)
@@ -130,7 +125,7 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
     tr && rpt(s, _BC_8995, relden, avh, delmax)
     # regent.f:1252-1268: an SBS zone (V3) partitions the records' CCF once, before the subcycles.
     sbs = !v2 && bc_sthg_logistic(zone)
-    sbscc1, sbscc2, sbsccf = sbs ? bc_sbs_ccf(s, n) : (Float32[], Float32[], 0f0)
+    part = sbs ? bc_sbs_ccf(s, n) : (Float32[], Float32[], 0f0)
     wk3 = Float32[t.height[i] for i in 1:n]
     # subcycle height accumulation (regent.f:1273-1458). Each subcycle ALSO adds the SMALL trees' own CCF/BA
     # contribution to the NEXT subcycle's density (regent.f:1450-1458) — omitting it collapsed RDNEXT (e.g.
@@ -154,9 +149,7 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
             bal = (1f0 - pct/100f0) * baj
             incr = v2 ? fexp(max(-40f0, con_v2[sp] + BC_RG_V2_RHLH[sp]*flog(h1) +
                                 BC_RG_V2_RHCCF[sp]*rdj + BC_RG_V2_RHBAL[sp]*bal)) :
-                   sbs ? bc_v3_sthg_sbs(ip[sp], h1, (sbscc2[i]*rdj)/sbsccf, ((sbsccf - sbscc1[i])*rdj)/sbsccf,   # regent.f:1344-1345
-                                        rhcon[sp], aspect, slope) :
-                        bc_v3_sthg(sp, ip[sp], h1, bal, rdj, rhcon[sp], aspect, slope)
+                   bc_v3_growth(sp, ip[sp], i, h1, bal, rdj, part, rhcon[sp], aspect, slope)
             xrhgro = active_multiplier(s.control, :regh, sp, current_cycle_year(s))
             h2 = h1 + incr * (kpj/regyr) * xrhgro
             wk3[i] = h2
@@ -216,9 +209,7 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
                     (zzran <= 1f0 && zzran >= -1.5f0) && break
                 end
             end
-            # V2: MULTIPLICATIVE error HTGR=HTGR1·exp(ZZRAN·HSIGMA) (regent.f:1544); V3: additive + ST_COEF.SD
-            htgr = v2 ? htgr1 * fexp(zzran * BC_RG_V2_HSIGMA) :
-                        max(0f0, htgr1 + zzran * _bc_stg_sd(ip, sp))
+            htgr = v2 ? htgr1 * fexp(zzran * BC_RG_V2_HSIGMA) : bc_v3_error(htgr1, zzran, ip[sp])      # regent.f:1544
             tr && rptl(s, "WEIGHTING K,HTGR,HTG,XWT= ", kk, htgr, htg_large, xwt)
             htg = htgr*(1f0 - xwt) + xwt*htg_large
             (h + htg > cap) && (htg = max(cap - h, 0.1f0))
@@ -404,7 +395,7 @@ function bc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atba::Fl
     delmax = (temaht / 36f0) * (0.01232f0 * temccf - 1.75f0); delmax > 0f0 && (delmax = 0f0)
     tr && rpt(s, _BC_8995, temccf, temaht, delmax)
     sbs = !v2 && bc_sthg_logistic(zone)                                  # regent.f:1252-1268 over all ITRN records
-    sbscc1, sbscc2, sbsccf = sbs ? bc_sbs_ccf(s, t.n) : (Float32[], Float32[], 0f0)
+    part = sbs ? bc_sbs_ccf(s, t.n) : (Float32[], Float32[], 0f0)
     order = sort(collect((nstart + 1):t.n); by = i -> (Int(t.species[i]), i))   # esgent.f SPESRT → IND1 (new records)
     ky = 0
     @inbounds for j in 1:nper
@@ -425,9 +416,7 @@ function bc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atba::Fl
             bal = baj
             incr = v2 ? fexp(max(-40f0, con_v2[sp] + BC_RG_V2_RHLH[sp]*flog(h1) +
                                 BC_RG_V2_RHCCF[sp]*rdj + BC_RG_V2_RHBAL[sp]*bal)) :
-                   sbs ? bc_v3_sthg_sbs(ip[sp], h1, (sbscc2[i]*rdj)/sbsccf, ((sbsccf - sbscc1[i])*rdj)/sbsccf,
-                                        rhcon[sp], s.plot.aspect, s.plot.slope) :
-                        bc_v3_sthg(sp, ip[sp], h1, bal, rdj, rhcon[sp], s.plot.aspect, s.plot.slope)
+                   bc_v3_growth(sp, ip[sp], i, h1, bal, rdj, part, rhcon[sp], s.plot.aspect, s.plot.slope)
             xrhgro = active_multiplier(s.control, :regh, sp, yr_now)
             h2 = h1 + incr * (kpj / regyr) * xrhgro
             wk3[i] = h2
@@ -463,7 +452,7 @@ function bc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atba::Fl
             if dgsd >= 1f0
                 while true; zzran = bachlo(s.rng, 0f0, 1f0); (zzran <= 1f0 && zzran >= -1.5f0) && break; end
             end
-            htg = v2 ? htgr1 * fexp(zzran * BC_RG_V2_HSIGMA) : max(0f0, htgr1 + zzran * _bc_stg_sd(ip, sp))
+            htg = v2 ? htgr1 * fexp(zzran * BC_RG_V2_HSIGMA) : bc_v3_error(htgr1, zzran, ip[sp])
             tr && rptl(s, "WEIGHTING K,HTGR,HTG,XWT= ", i, htg, 0f0, 0f0)
             cap = s.control.sp_size_cap[sp, 4]
             (h + htg > cap) && (htg = max(cap - h, 0.1f0))

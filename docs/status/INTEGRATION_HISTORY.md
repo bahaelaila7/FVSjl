@@ -62,10 +62,20 @@ from before the correction of the snag height, and one that compared two switche
   in OC, where ORGANON grows the trees earlier in the cycle; planted heights in cycles of less than 5 years (WC, PN, OP). Corrected in both: the mortality and the growth limits of BC after a restart, the values of a second tree list request, the double
   calibration of shrubs, the running number of activities that models schedule, and pictures of a fire with top-killed trees, which do not end in FVS.
 - 41 runs with blister rust and root disease in one stand, of which 21 were wrong before.
+- The runs that only pass with the floating-point traps of FVS switched off were taken apart one by one. Corrected in FVSjl: the first-cycle densities of stands with empty records, tall seedlings in AK, the calibration of ORGANON in extremely dense
+  stands, and the sprouting reports after a restart with several stands. Corrected in both: the share of a stand that `SIMFIRE` burns with `PARMS( )`, and one successional stage of the cover model.
+- A seed-tree cut with root disease, in which a step of the infection was missing in FVSjl (the largest fault of this round).
+- 447 runs of BC and ON with the stands converted to metric units and rounded as in an inventory. 7 stopped in FVSjl, because a guard was missing for young stands without measured heights; KT has the same fault in FVS. The row of `FVS_Cases` was incomplete in BC and ON in both programs.
+- The height growth of small trees in the zones SBS, SBPS, IDF and ICH of BC: five faults of FVS that FVSjl had copied, so that no comparison showed them. One of these runs stopped with an overflow in FVS; planted stands of one species in each zone then showed the size of the error.
+  All 778 runs of BC were repeated with the corrections: 769 are equal, 8 cannot be completed by FVS, and one reads no stand.
+- Because of that fault, growth was looked at without a comparison of the two programs: every species planted alone on three sites of each variant, 2,835 stands over 55 years. Only two more things were out of line, five species in ON that hardly grow as seedlings and the thin red firs of WC.
+  Both are equations as FVS means them; they are among the questions to its developers.
+- The permanent test of the trial cases (`test_sweep_trial.jl`): 49 of its 313 cases had run without their stand since they were added, because its number was stored in a form that the query does not find. All of them had been compared with their stands in the trials.
+  With the stands in place they are equal to the corrected FVS. Three trace lines of stands without trees came to light this way and were corrected.
 - Ten output and trace texts.
 
 Full suite and tiered suite on the final code (`@@G@@`): @@K@@ checks in @@F@@ test files, all passed. All @@N@@ runs of the trials on the same code: [table](CERTIFICATION_STATUS.md). Web app: @@W@@ checks passed.
-95 reports for the FVS developers were drafted, one for each group of corrections that had none; all patches apply to unchanged upstream FVS (`5fa2d247`).
+102 reports for the FVS developers were drafted, one for each group of corrections that had none; all patches apply to unchanged upstream FVS (`5fa2d247`).
 
 ## Review of the web app, 2026-12-30 (`release-publish`)
 
