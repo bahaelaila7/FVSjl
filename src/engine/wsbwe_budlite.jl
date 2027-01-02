@@ -15,8 +15,7 @@ _bwe_npl(s) = rpad(first(strip(s.plot.stand_id), 26), 26)
 
 "BWENOR (bwewea.f): a normal deviate from the weather seed, two at a time."
 function _bwe_nor!(c::BweCom, ave::Float32, sd::Float32)
-    r = c.run
-    if !r.iset
+    if !c.iset
         local v1, v2, rsq
         while true
             (c.wsd, x) = _bwe_ran(c.wsd); v1 = 2f0 * x - 1f0
@@ -25,11 +24,11 @@ function _bwe_nor!(c::BweCom, ave::Float32, sd::Float32)
             (rsq >= 1f0 || rsq == 0f0) || break
         end
         fac = sqrt(-2f0 * wsbwe_log(rsq) / rsq)
-        r.gset = v1 * fac; r.iset = true
+        c.gset = v1 * fac; c.iset = true
         return ave + ((v2 * fac) * sd)
     end
-    r.iset = false
-    return ave + (r.gset * sd)
+    c.iset = false
+    return ave + (c.gset * sd)
 end
 
 "BWEMUL (bwewea.f), AMIN = 0.8."
@@ -507,13 +506,13 @@ _bwe_p3!(w::WsbweState, yr::Int) = (c = w.com; c.idefpr && ffmt(c.p[3], "(I4,4X,
 
 "BWEP1 (bwep1.f, BWOUTPUT 1): the larvae within the year."
 function _bwe_p1!(w::WsbweState, stage::Int, yr::Int)
-    c = w.com; r = c.run; o = c.out1; io = c.p[1]
-    if r.head1
+    c = w.com; o = c.out1; io = c.p[1]
+    head = !c.run.head[1]; c.run.head[1] = true
+    if head
         ffmt(io, "(A4,' -- ',A72/)", rpad(w.mgmidb, 4), rpad(c.title, 72))
         ffmt(io, "(45X,'PERCENT MORTALITY CAUSED BY:',17X,'FOLIAGE',' (G)',11X,'  OLDER LARV FEED.'/45X,5('-----'),'---  TOTAL',2X,6('-----'),2X,3('-----'),/,5X,'TREE  TREE CROWN  BW   '," *
                  "'INITIAL    NET ',34X,'%      AMT.   AMT.      % DEFOL.',6X,'%    %    %',/'YEAR SPEC. SIZE THIRD STAGE  NUMBER ','  DISP.  DISP STAR ANTS BIRD PARA OTH. MORT.    NEW'," *
                  "'    OLD    NEW  OLD TOTAL','  NEW  OLD EARLY'/'---- ----- ---- ----- -----  ------',' -------  ---- ---- ---- ---- ---- ---- -----  ------',' ------  ---- ---- ----- ---- ---- ----')")
-        r.lyrcur = yr; r.lsize = 0; r.lspec = 0
     end
     rule() = ffmt(io, "(10X,11('----------'))")
     for ic in 1:9, ih in 1:6
@@ -523,16 +522,16 @@ function _bwe_p1!(w::WsbweState, stage::Int, yr::Int)
         o[ic, ih, 9] = t
         tmp = ntuple(j -> 100f0 * o[ic, ih, j+2] / (o[ic, ih, 1] + o[ic, ih, 2]), 7)
         deftot = stage == 3 ? 0f0 : ((o[ic, ih, 10] * o[ic, ih, 12]) + (o[ic, ih, 11] * o[ic, ih, 13])) / (o[ic, ih, 10] + o[ic, ih, 11])
-        if r.head1
-            r.head1 = false; r.lyrcur = yr; r.lstage = stage; r.lspec = ih; r.lsize = sz; ffmt(io, "(1X)")
-        elseif r.lyrcur != yr
-            rule(); ffmt(io, "(15X,11('*********'))"); rule(); r.lyrcur = yr; r.lstage = stage; r.lspec = ih; r.lsize = sz
-        elseif r.lstage != stage
-            rule(); r.lstage = stage; r.lspec = ih; r.lsize = sz
-        elseif r.lspec != ih
-            ffmt(io, "(1X)"); r.lspec = ih; r.lsize = sz
-        elseif r.lsize != sz
-            ffmt(io, "(1X)"); r.lsize = sz
+        if head
+            head = false; c.lyrcur = yr; c.lstage = stage; c.lspec = ih; c.lsize = sz; ffmt(io, "(1X)")
+        elseif c.lyrcur != yr
+            rule(); ffmt(io, "(15X,11('*********'))"); rule(); c.lyrcur = yr; c.lstage = stage; c.lspec = ih; c.lsize = sz
+        elseif c.lstage != stage
+            rule(); c.lstage = stage; c.lspec = ih; c.lsize = sz
+        elseif c.lspec != ih
+            ffmt(io, "(1X)"); c.lspec = ih; c.lsize = sz
+        elseif c.lsize != sz
+            ffmt(io, "(1X)"); c.lsize = sz
         end
         a = (yr, WSBWE_TRESP[ih], ("SMALL", "MED. ", "LARGE")[sz], ("TOP", "MID", "BOT")[cr], ("L2-L4", "L4-L6", "PUPAE")[stage], o[ic, ih, 1], o[ic, ih, 2])
         f = "(I4,2X,A3,2X,A5,1X,A3,2X,A5,1X,F8.0,F8.0,7F5.0,"
@@ -550,9 +549,10 @@ end
 
 "BWEP3 (bwep3.f, BWOUTPUT 2, 5, 6, 7): the yearly tables."
 function _bwe_p3tab!(s::StandState, w::WsbweState, yr::Int)
-    c = w.com; r = c.run; o = c.out3; lp = w.kw.lp; npl = _bwe_npl(s); y1 = cycle_year_at(s.control, 0)
+    c = w.com; h = c.run.head; o = c.out3; lp = w.kw.lp; npl = _bwe_npl(s); y1 = cycle_year_at(s.control, 0)
     egm = 41.7f0
-    if r.head3 && lp[5]
+    title(k) = lp[k] && !h[k] && (h[k] = true)
+    if title(5)
         ffmt(c.p[5], "(A4,' -- ',A72/)", rpad(w.mgmidb, 4), rpad(c.title, 72))
         ffmt(c.p[5], "(51X,'% of total mortality',/,40X,41('-'),'  total'/,40X,'eggs   L2 to L4      L4 to L6',7X,'pupae  gener. ',' init     % defol.   rate    no.of ',/,40X," *
              "' to   ----------  ----------------  -----    %  ','   egg     ----------   of     init',/,'STAND ID,',19X,'year, tree, ',' L2,  strv,  NE,  strv,  NE,  spry,  NE,    mort, '," *
@@ -560,23 +560,21 @@ function _bwe_p3tab!(s::StandState, w::WsbweState, yr::Int)
     elseif lp[5]
         ffmt(c.p[5], "(1X)")
     end
-    r.head3 && lp[6] && ffmt(c.p[6], "('STAND ID,',19X,' YEAR,  %_DEFO,  EGG_DN,  V_POOR,  V_GOOD, ',' OTHER,   YEAR,   EM_L2,   STARV,   PREDS,   PARAS,','   SPRAY,   TOTAL,',/," *
-        "A26,', ',I5,',',7X,'0,',7X,'0,',3(5X,'   ,'),1X,I5,',',6(7X,'0,'))", npl, yr - 1, yr - 1)
-    if r.head3 && lp[7]
-        ffmt(c.p[7], "('STAND ID,',18X,' YEAR,   A_MALE,   P_PARA,   P_PRED,   L_PARA,','   L_PRED,   L_STRV,   L_SPRA,   S_PRED,   S_STRV,   SPRING,','   OVWINT, INIT_EGG,   R_INCR,   EGGS/F,',/," *
-             "A26,',',I5,',',14('          '))", npl, yr - 1)
-        r.lastyr = yr - 1
-    end
+    title(6) && ffmt(c.p[6], "('STAND ID,',19X,' YEAR,  %_DEFO,  EGG_DN,  V_POOR,  V_GOOD, ',' OTHER,   YEAR,   EM_L2,   STARV,   PREDS,   PARAS,','   SPRAY,   TOTAL,')")
+    c.first3 && lp[6] && ffmt(c.p[6], "(A26,', ',I5,',',7X,'0,',7X,'0,',3(5X,'   ,'),1X,I5,',',6(7X,'0,'))", npl, yr - 1, yr - 1)
+    title(7) &&
+        ffmt(c.p[7], "('STAND ID,',18X,' YEAR,   A_MALE,   P_PARA,   P_PRED,   L_PARA,','   L_PRED,   L_STRV,   L_SPRA,   S_PRED,   S_STRV,   SPRING,','   OVWINT, INIT_EGG,   R_INCR,   EGGS/F,')")
+    c.first3 && lp[7] && (ffmt(c.p[7], "(A26,',',I5,',',14('          '))", npl, yr - 1); c.lastyr = yr - 1)
     gap(y) = ffmt(c.p[2], "(A26,',',6(1X,I4,',',3('    0,')))", npl, y, y, y, y, y, y)
-    if r.head3 && lp[2]
-        ffmt(c.p[2], "(26X,',',2(A3,',  SMALL,',3(5X,','),'MEDIUM,    ,',2(5X,','),'LARGE,',2(5X,',')),/,'Stand ID,',18X,6(' Year,  Top,  Mid,  Bot,'))", " DF", " GF")
-        r.iyr = y1 - 1
-        while r.iyr < yr - 1; r.iyr += 1; gap(r.iyr); end
+    title(2) && ffmt(c.p[2], "(26X,',',2(A3,',  SMALL,',3(5X,','),'MEDIUM,    ,',2(5X,','),'LARGE,',2(5X,',')),/,'Stand ID,',18X,6(' Year,  Top,  Mid,  Bot,'))", " DF", " GF")
+    if c.first3 && lp[2]
+        c.iyr = y1 - 1
+        while c.iyr < yr - 1; c.iyr += 1; gap(c.iyr); end
     end
-    r.head3 = false
+    c.first3 = false
     if lp[2]
-        r.iyr += 1
-        while r.iyr < yr; gap(r.iyr); r.iyr += 1; end
+        c.iyr += 1
+        while c.iyr < yr; gap(c.iyr); c.iyr += 1; end
     end
     kcr = zeros(Int, 18); t = zeros(Float32, 20)
     act = pot = fol = egg = el2 = stv = pre = par = spr = neg = adt = prs = prl = prp = pal = pap = sts = stl = fem = 0f0
@@ -621,8 +619,8 @@ function _bwe_p3tab!(s::StandState, w::WsbweState, yr::Int)
              _s2nint(el2), _s2nint(pc6(stv)), _s2nint(pc6(pre)), _s2nint(pc6(par)), _s2nint(spr), egg > 0f0 ? 10f0 * neg / egg : -0f0)
     end
     if lp[7]
-        for y in r.lastyr+1:yr-1; ffmt(c.p[7], "(A26,',',I5,',',14('          '))", npl, y); end
-        r.lastyr = yr
+        for y in c.lastyr+1:yr-1; ffmt(c.p[7], "(A26,',',I5,',',14('          '))", npl, y); end
+        c.lastyr = yr
         ow = egg * (1f0 - (WSBWE_FWSURV * 1f0))
         ffmt(c.p[7], "(A26,',',I5,',',14(F9.1,','))", npl, yr, adt - fem, pap, prp, pal, prl, stl, spr, prs, sts, el2 - ow, ow, egg,
              egg > 0f0 ? neg / egg : 0f0, fem > 0f0 ? neg / fem : 0f0)

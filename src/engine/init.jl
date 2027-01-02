@@ -408,7 +408,6 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
     kr = r.kr; prev = r.last
     s = StandState(r.variant; faithful = r.faithful)
     if prev !== nothing
-        s.control.ak_forfound = prev.control.ak_forfound   # ak/forkod.f SAVEd FORFOUND (forkod_errgro.jl)
         s.control.dbs_out_file = prev.control.dbs_out_file # DSNOUT stays open across stands (DBSINIT does not reset it)
         for f in (:dg_cor2, :htg_cor2, :regh_cor2)         # COR2, HCOR2, RCOR2 (base/keywds' BLOCK DATA only): GRINIT sets just their switches, so
             copyto!(getfield(s.control, f), getfield(prev.control, f))   # REUSCORD, REUSCORH and REUSCORR find what READCOR* of an earlier stand read

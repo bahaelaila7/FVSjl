@@ -576,9 +576,9 @@ function fmkill_stumps!(s::StandState, ishag::Int32)
     fs = s.fire; t = s.trees; log = s.control.cut_log; is_sprout = coef_col(s.coef, :is_sprouting)
     cyc = Int32(s.control.cycle)
     fs.stump_cyc == cyc && resize!(log, max(0, length(log) - Int(fs.fire_stumps)))
-    n0 = length(log)
+    n0 = length(log); prob = length(fs.prob_pile) == t.n ? fs.prob_pile : fs.prob_prefire      # PROB: piles and fire together can round over it (fmkill.f:75)
     @inbounds for i in 1:min(t.n, length(fs.firkil))
-        fk = fs.firkil[i]; sp = Int(t.species[i])
+        fk = fs.firkil[i] = min(fs.firkil[i], prob[i]); sp = Int(t.species[i])
         fk > 0.00001f0 || continue
         if !s.control.lsprut
             itrnrm_add!(s, sp)
@@ -613,7 +613,7 @@ function ffe_pile_kill!(s::StandState, cyclen::Float32; fmcba::Bool = true)::Boo
     t = s.trees; coef = s.coef; yr = Int(current_cycle_year(s))
     resize!(fs.firkil, t.n); fill!(fs.firkil, 0f0)
     pend = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]; idx = Int[]
-    s.svs isa SVSState && (s.svs.prob_pile = t.tpa[1:t.n])
+    resize!(fs.prob_pile, t.n); copyto!(fs.prob_pile, 1, t.tpa, 1, t.n)
     @inbounds for i in 1:t.n
         trkil = t.tpa[i] * trmort
         if trkil >= t.tpa[i]

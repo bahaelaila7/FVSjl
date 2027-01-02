@@ -24,22 +24,16 @@ function bc_regcons!(s::StandState)
     zone, series = bc_stand_zone(s)
     nsp = nspecies(BritishColumbia())
     ip = zeros(Int, nsp); rhcon = zeros(Float32, nsp)
-    v3 = !bc_lv2atv(zone)
     @inbounds for sp in 1:nsp
         ip[sp] = bc_resolve_stcoef(sp, series, zone)
-        (v3 && ip[sp] > 0) && (s.calib.bc_stg_ip[sp] = Int32(ip[sp]))   # regent.f:2093-2106 STG%… loaded for a fit species
         # V3 RHCON (regent.f:2112): 0 base, ln(RCOR2) when small-tree HT calibrated (default RCOR2=1 ⇒ 0)
         rhcon[sp] = (ctl.regh_cor2_on && ctl.regh_cor2[sp] > 0f0) ? flog(ctl.regh_cor2[sp]) : 0f0
     end
     return ip, rhcon
 end
 
-# STG%SD(ISPC) as REGENT reads it (regent.f:1547): the species' own ST_COEF row when fit, else the row an earlier stand
-# of the run loaded (COMMON /BCPLT2/ STG, never reset), else the zero static init.
-@inline function _bc_stg_sd(s::StandState, ip::AbstractVector{Int}, sp::Int)
-    k = ip[sp] > 0 ? ip[sp] : Int(s.calib.bc_stg_ip[sp])
-    return k > 0 ? BC_STCOEF[k].SD : 0f0
-end
+# STG%SD(ISPC) as REGENT reads it (regent.f:1547); 0 for a species without a small-tree fit (docs/patches/bc_site_unit_coefficients.patch)
+_bc_stg_sd(ip::AbstractVector{Int}, sp::Int) = ip[sp] > 0 ? BC_STCOEF[ip[sp]].SD : 0f0
 
 """
     bc_regcal_density(s, temba, temccf) -> (banext, rdnext)
@@ -199,8 +193,7 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
         xmn = v2 ? BC_RG_V2_XMIN[sp] : BC_RG_XMIN[sp]; xmx = v2 ? BC_RG_V2_XMAX[sp] : BC_RG_XMAX[sp]
         # DO 30 has no STG%FIT test (regent.f:1493-1512): a species without a small-tree fit (most of SBS/SBPS: PW, LW,
         # BG, HW, CW, PY, EP) still draws its ZZRAN, blends XWT·HTG and gets the DBH dub — with HTGR1 = 0 (the subcycles
-        # skipped it at :1292) and STG%SD = what the last stand of the run that fit it loaded (:2095-2106, never reset;
-        # c.bc_stg_ip carried by run_keyfile), 0 in a fresh process — so HTGR = MAX(0, ZZRAN·SD).
+        # skipped it at :1292) and STG%SD = 0, so HTGR = 0.
         (d >= xmx || t.tpa[i] <= 0f0) && continue
         h = t.height[i]
         htgr1 = wk3[i] - h; htgr1 < 0f0 && (htgr1 = 0f0)
@@ -225,7 +218,7 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
             end
             # V2: MULTIPLICATIVE error HTGR=HTGR1·exp(ZZRAN·HSIGMA) (regent.f:1544); V3: additive + ST_COEF.SD
             htgr = v2 ? htgr1 * fexp(zzran * BC_RG_V2_HSIGMA) :
-                        max(0f0, htgr1 + zzran * _bc_stg_sd(s, ip, sp))
+                        max(0f0, htgr1 + zzran * _bc_stg_sd(ip, sp))
             tr && rptl(s, "WEIGHTING K,HTGR,HTG,XWT= ", kk, htgr, htg_large, xwt)
             htg = htgr*(1f0 - xwt) + xwt*htg_large
             (h + htg > cap) && (htg = max(cap - h, 0.1f0))
@@ -470,7 +463,7 @@ function bc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atba::Fl
             if dgsd >= 1f0
                 while true; zzran = bachlo(s.rng, 0f0, 1f0); (zzran <= 1f0 && zzran >= -1.5f0) && break; end
             end
-            htg = v2 ? htgr1 * fexp(zzran * BC_RG_V2_HSIGMA) : max(0f0, htgr1 + zzran * _bc_stg_sd(s, ip, sp))
+            htg = v2 ? htgr1 * fexp(zzran * BC_RG_V2_HSIGMA) : max(0f0, htgr1 + zzran * _bc_stg_sd(ip, sp))
             tr && rptl(s, "WEIGHTING K,HTGR,HTG,XWT= ", i, htg, 0f0, 0f0)
             cap = s.control.sp_size_cap[sp, 4]
             (h + htg > cap) && (htg = max(cap - h, 0.1f0))

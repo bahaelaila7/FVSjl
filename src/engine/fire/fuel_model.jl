@@ -44,7 +44,7 @@ the dead moisture of extinction.
     haskey(_SB_FUEL_MODELS, Int(model)) && !known && return _sb_fuel_model(model)
     # a model no table defines (FUELMODL accepts 1-30 / 101-109 / 121-124 / … fmusrfm.f:84-104 — e.g. 15): fminit.f:166-181
     # leaves SURFVL(I,1,2)=109, (I,1,3)=30, (I,2,·)=1500, every FMLOAD, FMDEP and MOISEX zero ⇒ FMGFMV's fatal check.
-    known || return _undefined_fuel_model(get(s.control.ev_x.fm_sav11, Int32(model), 0f0))
+    known || return _undefined_fuel_model()
     return standard_fuel_model(s.coef, model)
 end
 
@@ -85,16 +85,8 @@ function fmgfmv(s::StandState, model::Integer, mois::AbstractMatrix{Float32}; ye
     return (load, sav, depth, mext)
 end
 
-"FMINIT sets every value of a fuel model that no table defines but SURFVL(I,1,1), which stays what an earlier stand's DEFULMOD or FIRECALC gave it."
-function fm_sav11_carry!(s::StandState, prev::StandState)
-    d = merge!(s.control.ev_x.fm_sav11, prev.control.ev_x.fm_sav11)
-    prev.fire === nothing || for (m, x) in prev.fire.defulmod; d[m] = x[2][1, 1]; end
-    s.control.ev_x.rfinal = prev.control.ev_x.rfinal     # RFINAL (FMFCOM): FMCFIR sets it only where there is a canopy
-    return
-end
-
-function _undefined_fuel_model(sav11::Float32 = 0f0)
-    load = zeros(Float32, 2, 4); sav = zeros(Float32, 2, 4); sav[1, 1] = sav11
+function _undefined_fuel_model()
+    load = zeros(Float32, 2, 4); sav = zeros(Float32, 2, 4)
     sav[1, 2] = 109f0; sav[1, 3] = 30f0; sav[2, 1] = 1500f0; sav[2, 2] = 1500f0
     return (load, sav, 0f0, 0f0)
 end
@@ -1215,7 +1207,8 @@ representative habitat code of the stand's ITYPE group, NOT the input code (jl k
 function ie_dry_class(s::StandState)::Int32
     it = Int(s.plot.habitat_input)
     fmkod = s.variant isa Kootenai && 1 <= it <= length(KT_MTYPE) ? Int(KT_MTYPE[it]) :
-            s.variant isa InlandEmpire && 1 <= it <= length(IE_MTYPE) ? Int(IE_MTYPE[it]) : Int(s.plot.habitat_code)
+            s.variant isa InlandEmpire && 1 <= it <= length(IE_MTYPE) ? Int(IE_MTYPE[it]) :
+            s.variant isa BritishColumbia ? Int(s.control.ev_x.hab_kodtyp) : Int(s.plot.habitat_code)
     return Int32(get(_IE_MAPDRY, fmkod, 0))
 end
 

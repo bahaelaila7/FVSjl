@@ -1227,7 +1227,7 @@ function _seed_cycle1_wk1!(s::StandState)::Bool
 end
 
 # dgdriv.f DO 5 (every variant): WK1(I)=DG(I) for 1:ITRN at the top of DGDRIV — cycle 1's is the DO-220 calibration DG.
-# Kept with its record (TRIPLE, TREMOV) and in its slot (stale_wk1); records booked later carry 0 (estab.f:1255, esuckr.f:326).
+# Kept with its record (TRIPLE, TREMOV); records booked later carry 0 (estab.f:1255, esuckr.f:326).
 function load_wk1!(s::StandState)
     t = s.trees; first = Int(s.control.cycle) == 0
     @inbounds for i in 1:t.n
@@ -1489,8 +1489,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
                      wwpb_barrier::Union{Nothing,PPEWwpbSeam} = nothing,
                      fmmain_hook::Union{Nothing,Function} = nothing)
     dbg_icyc(s) == s.control.cycle + 1 || dbg_cycle!(s, Int(s.control.cycle) + 1)           # ICYC=ICYC+1; the .sum driver does it before SETSITE
-    s.svs isa SVSState && empty!(s.svs.prob_pile)
-    s.fire === nothing || empty!(s.fire.prob_prefire)                                       # the densities before a burn hold for its cycle only (FMPROB=PROB, fmmain.f:109)
+    s.fire === nothing || (empty!(s.fire.prob_pile); empty!(s.fire.prob_prefire))                                       # the densities before a burn hold for its cycle only (FMPROB=PROB, fmmain.f:109)
     s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))   # rd/rdmn1.f RDMN1(2) (fvs.f:356): RD's >IRRTRE compression + RDSETP
     # BM: the first grow cycle's DGDRIV reads the PCT that CRATET's DENSE (cratet.f:692) built over CRATET's IND
     # (IND1-seeded RDPSRT, see bm_cratet_ind!), not a fresh gradd.f:186-style sort; a thin re-sorts (cuts.f:302).
@@ -2715,9 +2714,7 @@ mutable struct KeyRun
     csv_stands::Union{Nothing,Vector{Tuple}}       # (stand_id, mgmt_id, SummaryRows) per stand
     case::Int
     svs_nimage::Int; svs_index_open::Bool          # SVS NIMAGE / the open _index.svs persist across stands (svout.f)
-    cover_mem::Dict{Int,CoverRow}        # /CVCOM/ CVSUM arrays, kept from stand to stand (cover_run_rows!)
-    cover_ind::CoverInd                  # and SHOWSHRB's
-    prev::Union{Nothing,StandState}      # the stand projected before, for what COMMON carries over
+    prev::Union{Nothing,StandState}      # the stand projected before
     icc::Int32                           # ICCODE (errgro.f / rcdset.f): one value for the whole run, never reset — the max over the stands' raises
     s::Union{Nothing,StandState}         # the stand that is running
     col::Any                             # its `stand_collect!`
@@ -2735,7 +2732,7 @@ end
 KeyRun(reader::StandReader, lists, keypath::AbstractString, base::AbstractString, kwfile::AbstractString, outfmt::Symbol; period::Integer = 5,
        date::AbstractString = "", time::AbstractString = "") =
     KeyRun(keypath, base, kwfile, outfmt, Int(period), date, time, reader, lists, IOBuffer(), IOBuffer(), outfmt === :csv ? Tuple[] : nothing, 0, 0, false,
-           Dict{Int,CoverRow}(), CoverInd(0, Dict{Tuple{Int,Int},ShrubInd}()), nothing, Int32(0), nothing, nothing, IOBuffer(), nothing, nothing)
+           nothing, Int32(0), nothing, nothing, IOBuffer(), nothing, nothing)
 
 "The number of SVS pictures so far; `K.s.svs` still has those of a stand that was left at a stop point."
 svs_pictures(K::KeyRun) = max(K.svs_nimage, K.s !== nothing && K.s.svs isa SVSState ? K.s.svs.nimage : 0)
@@ -2784,38 +2781,13 @@ function run_next!(K::KeyRun)::Symbol
     return :stand
 end
 
-"The stand up to stop point 7: what COMMON carries over from the stand before it, NOTRE and the schedule."
+"""
+The stand up to stop point 7: NOTRE and the schedule. A stand starts as it would alone; FVS lets many values of the stand before through
+(docs/patches/fvs_tree_values_of_earlier_stand.patch, extension_values_of_earlier_stand.patch). Only the text of DEBUG shows them still.
+"""
 function run_schedule!(K::KeyRun)
     s = K.s::StandState; prev = K.prev
-    prev === nothing || dbg_statics_carry!(s, prev)
-    if prev !== nothing                       # COMMON carried from the previous stand of the run
-        pc = prev.control
-        ev_carry!(s, prev)    # OPCOM XREG (algevl.f)
-        copyto!(s.control.fm_tcwd, pc.fm_tcwd)        # FMCOM TCWD (fmcons.f:268)
-        s.control.fm_mois[1] < 0f0 && copyto!(s.control.fm_mois, fm_mois_left(prev))
-        fm_sav11_carry!(s, prev)
-        cfim_carry!(s.control.cfim, pc.cfim, s.variant)   # /CFIMCOM/ (ON) and the plume path length of cfim.cpp
-        copyto!(s.control.svs_shplot, pc.svs_shplot); copyto!(s.control.svs_shdbh, pc.svs_shdbh)   # ITRE/DBH > ITRN
-        carry_tree_slots!(s.trees, prev.trees; own_tail = s.control.intree_tail)
-        op_carry_iseq!(s, prev)
-        carry_intree_commons!(s, prev)
-        # /ORGANON/ DGRO/HGRO/CR2/MORTEXP: no per-stand reset ({oc,op}/grinit.f zeroes only STOR, :420-427), so an
-        # EDIT_RUN-error cycle of this stand copies back what the previous stand's last EXECUTE left (organon_common_growth).
-        s.calib.organon_com = [copy(v) for v in prev.calib.organon_com]
-        # ESCOMN XSTORE(NCOUNT) (estb/estab.f:676-677, ak/estab.f:1121-1122): no esinit resets it, so a continuation tally
-        # that reads a slot this stand never wrote (a STOADJ=0 fresh tally skips :676) gets the previous stand's draw.
-        append!(empty!(s.estab.es_xstore), prev.estab.es_xstore)
-        pak = prev.estab.ak_state
-        pak === nothing || copyto!(_ak_es_state(s).xstore, pak.xstore)
-        if s.variant isa BritishColumbia
-            # BC COMMON no per-stand init resets: ATTEN and /DGCOEFFS/ (dgf.f:2191 DGCONS GOTO 11 leaves a skipped species'
-            # values), STG%SD (regent.f:2093-2106 loads only fit species), and DGF's local DDS (dgf.f:1950-1964 EP/OH
-            # outside IDF/ICH). MEASURED FVSbc_up: KAM-SBSmm/03 after NEL-ICHmw2/01 in one keyfile 2070 TPH 907 vs 2200 alone.
-            pcb = prev.calib
-            copyto!(s.calib.atten, pcb.atten); copyto!(s.calib.bc_dg_ip, pcb.bc_dg_ip)
-            copyto!(s.calib.bc_stg_ip, pcb.bc_stg_ip); s.calib.bc_dgf_dds = pcb.bc_dgf_dds
-        end
-    end
+    prev === nothing || (dbg_statics_carry!(s, prev); s.control.cfim.listed = prev.control.cfim.listed)
     K.prev = s
     K.case += 1
     notre!(s)
@@ -2866,7 +2838,6 @@ function run_finish!(K::KeyRun)::Bool
         s.control.ev_x.api === nothing && (s.svs = nothing)
     end
     rpton = rpt_on(s); rpton && write(K.rep, mr_take!(s))
-    svs_shadow_end_stand!(s)                  # this stand's final ITRE/DBH, as the next stand finds them
     # FMCRBOUT's Stand Carbon Report (fmcrbout.f FORMATs 700-800) and COVER's CVOUT "CANOPY COVER STATISTICS" go to
     # JOSTND, the .out — FVS's .sum holds only the -999 header + summary rows (MEASURED every FVS*_g16 tiered .live.sum:
     # no report lines). They are rendered into `rep`, returned by output = :out.
@@ -2882,7 +2853,7 @@ function run_finish!(K::KeyRun)::Bool
     end
     if !fatal && s.cover !== nothing && s.cover.active     # CVOUT: CVNOHD's records, then the report on JOSHRB
         cv = s.cover::CoverState; cio = isempty(cv.rep_path) ? K.rep : IOBuffer()
-        cover_run_rows!(K.cover_mem, cv, s.control.cycle_year[1:Int(s.control.ncycle_eff)+1]); cover_run_ind!(K.cover_ind, cv)
+        cover_blank_rows!(cv, s.control.cycle_year[1:Int(s.control.ncycle_eff)+1])
         cover_report(cv, cio, String(sid), mid, rstrip(s.control.title); s = s)
         nh = join(l * "\n" for l in cover_nohead_lines(cv, String(sid), mid))
         for (path, txt) in ((cv.nohead_path, nh), (cv.rep_path, cio === K.rep ? "" : String(take!(cio))))

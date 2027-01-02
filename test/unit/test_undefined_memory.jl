@@ -62,17 +62,3 @@ end
     @test findall(==(1), p.hspec[1, :]) == [3, 4, 7, 10, p.maxsp] && p.ibadbb == 0
     @test p.pbspec == 1 && p.iscmin[1] == 2 && p.usera[1] == 2f0 && p.selfa[1] == 0.1f0
 end
-
-# INTREE has used slot ITRN+1 for a last record that is not kept: what it left there stays, the rest of the slots come from the stand before
-# (carry_tree_slots!). No stand of the other tests has a reader that shows the difference.
-@testset "the slot after a rejected last tree record" begin
-    for own in (false, true)
-        p = FVSjl.TreeList(20); t = FVSjl.TreeList(20); p.n = 6; t.n = 3
-        p.height[1:6] .= 50f0; p.dbh[1:6] .= 9f0; p.crown_pct[1:6] .= 40; p.cut_code[1:6] .= 1
-        t.stale_ht[4] = 31f0; t.stale_dbh[4] = 4f0; t.stale_icr[4] = 25; t.stale_cut[4] = 0
-        FVSjl.carry_tree_slots!(t, p; own_tail = own)
-        slot(k) = (t.stale_ht[k], t.stale_dbh[k], Int(t.stale_icr[k]), Int(t.stale_cut[k]))
-        @test slot(4) == (own ? (31f0, 4f0, 25, 0) : (50f0, 9f0, 40, 1))
-        @test slot(5) == (50f0, 9f0, 40, 1)
-    end
-end

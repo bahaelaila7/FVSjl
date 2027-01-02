@@ -140,9 +140,6 @@ mutable struct TreeList
     # Same per-SLOT shadow for HT: the DEBUG lines of REGENT print HT(K) of a tripled copy's FUTURE slot, i.e. the height
     # TREDEL left there (0 if never used).
     stale_ht::Vector{Float32}
-    # ... and for WK1: rd/rdpr.f:215 (fvs.f:357, the inventory RDPR) reads it before the stand's first DGDRIV, so it is what
-    # the previous stand of the run left (carry_tree_slots!).
-    stale_wk1::Vector{Float32}
     # ... and for HT2TD(·,1/2) (merch_top_bf/cf): ak/estab.f's excess (:2122) and DO 24 (:2220) record blocks never write
     # HT2TD, so a reused slot reports its old occupant's FVS_TreeList Ht2TDBF/Ht2TDCF until the next VOLS.
     # Per-SLOT scratch: the UNCAPPED HTGF increment (htgf.f TEMHTG) of central record I, which htgf.f hands to both
@@ -201,7 +198,6 @@ function TreeList(maxtre::Int = MAXTRE)
         zeros(Float32, 5, maxtre),              # ffe_oldcrw
         zeros(Int32, maxtre),                   # stale_icr
         zeros(Float32, maxtre),                 # stale_ht
-        zeros(Float32, maxtre),                 # stale_wk1
         fill(-1f0, maxtre),                     # temhtg (−1 = not set by an HTGF cap pass this cycle)
         ones(Int32, maxtre),                    # ffe_grow (fminit.f:972 GROW=1)
         zeros(Float32, 6, maxtre),              # ffe_crownw
@@ -335,41 +331,9 @@ extensions that keep their own per-record arrays follow TREDEL (tredel.f:95 RDTD
     @inbounds begin
         t.stale_icr[k] = t.crown_pct[src]; t.stale_ht[k] = t.height[src]
         t.stale_dbh[k] = t.dbh[src]
-        t.stale_wk1[k] = t.wk1[src]; t.stale_cut[k] = t.cut_code[src]
+        t.stale_cut[k] = t.cut_code[src]
         t.stale_dg[k] = t.diam_growth[src]
     end
-    return t
-end
-
-"""
-    carry_tree_slots!(t, prev; own_tail = false)
-
-/ARRAYS/ between the stands of one run: nothing zeroes HT, ICR, WK1, DBH or HT2TD when a new
-stand starts (initre.f:479 clears DEFECT, docs/patches/fvs_tree_values_of_earlier_stand.patch PCT and the volumes), so every slot this stand has not written yet still holds what the previous
-stand left there: its record's value for a slot ≤ its final ITRN, else its own leftover. The per-slot shadows (`stale_*`)
-start with that. `own_tail`: INTREE used slot ITRN+1 for a last record that did not stay live, and left there (`ingest_tree_records!`)
-0 for a dead one (intree.f:591-610), a rejected one's own HT, ICR and DBH (GO TO 30).
-Readers: rd/rdpr.f:215 (WK1), {ci,kt,tt,ut}/regent.f's DEBUG lines (ICR), htgf.f's SIZCAP
-test (HT); fmcba's DBH(14).
-"""
-function carry_tree_slots!(t::TreeList, prev::TreeList; own_tail::Bool = false)
-    n = prev.n; lo = t.n + 1
-    keep = own_tail && lo <= length(t.stale_ht) ? (t.stale_ht[lo], t.stale_dbh[lo], t.stale_icr[lo], t.stale_cut[lo]) : nothing
-    for (d, live, old) in ((t.stale_ht, prev.height, prev.stale_ht),
-                           (t.stale_wk1, prev.wk1, prev.stale_wk1),
-                           (t.stale_dbh, prev.dbh, prev.stale_dbh),
-                           (t.stale_dg, prev.diam_growth, prev.stale_dg))
-        m = min(length(d), length(old))
-        copyto!(d, 1, old, 1, m); copyto!(d, 1, live, 1, min(n, m))
-    end
-    copyto!(t.stale_icr, 1, prev.stale_icr, 1, min(length(t.stale_icr), length(prev.stale_icr)))
-    copyto!(t.stale_icr, 1, prev.crown_pct, 1, min(n, length(t.stale_icr)))
-    copyto!(t.stale_cut, 1, prev.stale_cut, 1, min(length(t.stale_cut), length(prev.stale_cut)))
-    copyto!(t.stale_cut, 1, prev.cut_code, 1, min(n, length(t.stale_cut)))
-    # WK1 belongs to the record in that slot until DGDRIV loads it: COMPRS merges it and TREMOV moves it before the
-    # inventory RDPR reads it (rd/rdmn1.f:155 squeezes the stand to IRCOMP records at RD initialization).
-    copyto!(t.wk1, 1, t.stale_wk1, 1, min(t.n, length(t.stale_wk1)))
-    keep === nothing || ((t.stale_ht[lo], t.stale_dbh[lo], t.stale_icr[lo], t.stale_cut[lo]) = keep)
     return t
 end
 

@@ -123,35 +123,16 @@ esplt2_icl5(s::StandState)::Int32 =
     s.variant isa Union{InlandEmpire,EasternMontana,Kootenai,CentralIdaho} ? Int32(estb_habitat_code(s)) : Int32(ev_icl5(s))
 
 """
-    carry_eshap!(s, prev)
-
-Give the /ESHAP/ plot slots stand `s` did not write the values the previous stand of the run left there (its projection
-included): esinit.f does not reset them. `prev === nothing`: the first stand, zero.
-"""
-function carry_eshap!(s::StandState, prev::Union{Nothing,StandState})
-    e = s.estab.eshap; p = prev === nothing ? nothing : prev.estab.eshap
-    @inbounds for k in 1:MAXPLT
-        isnan(e.pslo[k]) && (e.pslo[k] = p === nothing ? 0f0 : p.pslo[k])
-        isnan(e.pasp[k]) && (e.pasp[k] = p === nothing ? 0f0 : p.pasp[k])
-        e.iphab[k] == ESHAP_UNSET && (e.iphab[k] = p === nothing ? Int32(0) : p.iphab[k])
-        e.iphys[k] == ESHAP_UNSET && (e.iphys[k] = p === nothing ? Int32(0) : p.iphys[k])
-        e.ipprep[k] == ESHAP_UNSET && (e.ipprep[k] = p === nothing ? Int32(0) : p.ipprep[k])
-    end
-    return s
-end
-
-"""
     esplt2!(s)
 
 estb/esplt2.f, INITRE's last step (vbase/initre.f:553): from what ESPLT1 / PLOTINFO stored to the establishment point list
 IPTIDS(1:NPTIDS) (inventory point indices) and the decoded PSLO (fraction), PASP (radians), IPHAB (group), IPHYS, IPPREP at those
-indices. Runs once per stand, at the head of `setup_growth!` (after `carry_eshap!`).
+indices. Runs once per stand, at the head of `setup_growth!`.
 """
 function esplt2!(s::StandState)
     e = s.estab.eshap
     e.decoded && return s
     e.decoded = true
-    carry_eshap!(s, nothing)
     p = s.plot; c = s.control
     icl5 = esplt2_icl5(s)
     ihtype = estab_habitat_group(icl5)

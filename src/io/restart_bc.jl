@@ -35,8 +35,8 @@ function _w_bc!(c::FvsCommon, s::StandState)
     for i in CartesianIndices(q); q[i] = BC_FMRT[bec, i] / 100f0; end
     (_, rh) = bc_regcons!(s)
     for sp in 1:n
-        ip = Int(k.bc_dg_ip[sp])
-        if ip > 0
+        (ip, jp) = bc_resolve_ipjp(sp, pretty, zone)
+        if ip > 0 && jp > 0
             z = BC_ZNKONST[ip]
             for (f, y) in ((:DGCCF1, z.CCFA), (:DGLD1, z.LD), (:DGBAL1, z.BAL), (:DGCR1, z.CR), (:DGDSQ1, z.DSQ), (:DGDBAL1, z.DBAL1), (:DGDBAL2, z.DBAL2)); put(f, sp, y); end
         end
@@ -46,7 +46,7 @@ function _w_bc!(c::FvsCommon, s::StandState)
             l = BC_LTHG[j]; for (a, f) in enumerate(("A1", "B1", "B2")); put(Symbol("LTH%", f), sp, BC_LTSP[sp, a]); end
             for f in (:SI, :B3, :C, :CN, :CNSI, :DG, :DG2, :DBH1, :DBH2, :HT2); put(Symbol("LTH%", f), sp, getfield(l, f)); end
         end
-        j = Int(bc_resolve_stcoef(sp, pretty, zone)); put(Symbol("STG%FIT"), sp, j > 0); j > 0 || (j = Int(k.bc_stg_ip[sp]))
+        j = Int(bc_resolve_stcoef(sp, pretty, zone)); put(Symbol("STG%FIT"), sp, j > 0)
         if j > 0
             l = BC_STCOEF[j]; put(Symbol("STG%CON"), sp, bc_stcon(j, p.aspect, p.slope))
             for f in (:LNHT, :HT, :CCF, :BAL, :EXPMLT, :HCCFL, :CCFSL, :SD); put(Symbol("STG%", f), sp, getfield(l, f)); end

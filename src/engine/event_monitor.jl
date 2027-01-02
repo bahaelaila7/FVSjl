@@ -62,7 +62,7 @@ tests: an expression without a logical result leaves there what an earlier evalu
 
 XREG is COMMON (OPCOM.F77): its values persist from one evaluation to the next, and an undefined operand leaves its
 register's old value in place (EVLDX GOTO 1001 does not store). The stand's
-register file is `ev_x.xreg`, which run_keyfile copies on to the next stand; LREG (`ev_x.lreg`, `ev_x.xureg`) likewise.
+register file is `ev_x.xreg`; LREG (`ev_x.lreg`, `ev_x.xureg`) likewise.
 """
 function eval_event_rc(n::EvNode, ctx::EventCtx; compute::Bool = false, event::Bool = false, tr = nothing)::Tuple{Float32,Int}
     m = ctx.state === nothing ? _EvMach(Float32[], Bool[], Bool[], 0, 0, tr) : _EvMach(ctx.state, tr)
@@ -2296,14 +2296,6 @@ const _EVC_NONE = typemin(Int32)
 EvCode() = EvCode(fill(_EVC_NONE, _OP_MAXCOD), fill(NaN32, _OP_MAXPRM), 1, _OP_MAXPRM)
 _ev_code!(s) = (x = s.control.ev_x; x.code === nothing && (x.code = EvCode()); x.code::EvCode)
 
-"What the stand `s` finds of `prev`, the stand before it, in COMMON /OPCOM/: the registers of ALGEVL."
-function ev_carry!(s, prev)
-    x = s.control.ev_x; p = prev.control.ev_x
-    x.xreg = copy(p.xreg); x.lreg = copy(p.lreg); x.xureg = copy(p.xureg)
-    grown = prev.density.sdi_cycle >= 0; x.sumprb_set = p.sumprb_set
-    x.atsdix0 = grown ? prev.density.atsdix : p.atsdix0; x.fmkod0 = grown && prev.fire !== nothing && prev.fire.active ? p.hab_kodtyp : p.fmkod0
-    return
-end
 "IEVNTS(·,2) of an event whose expression did not compile, as in docs/patches/evif_failed_condition.patch: a year that EVAGE does not reach. (FVS
 runs whatever code stands at its place.)"
 const _EV_NEVER = Int32(99999)

@@ -1,0 +1,13 @@
+--- a/fire/cfim/cfim.cpp
++++ b/fire/cfim/cfim.cpp
+@@ -202,6 +202,10 @@
+ 	in.length = CFIM_Input[22];
+ 	in.rho_can = CFIM_Input[23];
+ 	surfuel = CFIM_Input[24];
++
++	//nothing is left from the call before: each plume starts with a path of 4 m, and a particle that is not heated has the temperature of the air
++	x2 = 4.0;
++	Tp = in.Ta;
+ 
+ 	//set the FM input variables into the CFIM variable FuelModel
+ 	for(i=0;i<=12;i++)        

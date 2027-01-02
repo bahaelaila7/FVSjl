@@ -289,8 +289,8 @@ ev_hab_zero!(s::StandState) = _ev_hab_store!(s, 0, 0)
 """
     ev_hab_process!(s)
 
-PROCESS: initre.f:384-388 `IF(KODTYP.EQ.0)` HABTYP(blank, 0.) (canada/bc/initre.f:390-394 skips it for BC), then
-ca/sitset.f:103-108 / oc/sitset.f:105-110 (initre.f:469 SITSET): IFOR ≥ 6 with ICL5 = 0 ⇒ ICL5 = KODTYP = 452.
+PROCESS: initre.f:384-388 `IF(KODTYP.EQ.0)` HABTYP(blank, 0.) (canada/bc/initre.f:390-394 skips it for BC, whose SITSET gives the stand the
+habitat code of its site unit when the zone is ESSF, MS or PP), then ca/sitset.f:103-108 / oc/sitset.f:105-110 (initre.f:469 SITSET): IFOR ≥ 6 with ICL5 = 0 ⇒ ICL5 = KODTYP = 452.
 """
 function ev_hab_process!(s::StandState)
     x = s.control.ev_x
@@ -299,6 +299,7 @@ function ev_hab_process!(s::StandState)
         icl5, kod = _ev_habtyp_rpt(s, "", String(strip(s.plot.pv_ref)), 0f0, _ev_cur_icl5(s), 0)   # CPVREF may stand from the database: ICL5 = 0
         _ev_hab_store!(s, icl5, kod)
     end
+    s.variant isa BritishColumbia && bc_lv2atv(bc_becset(s)[1]) && (x.hab_kodtyp = Int32(_bc_region_site(s)[2]))      # SITSET: BECSET (becset.f:1100)
     if (s.variant isa CentralCalifornia || s.variant isa OregonCoast) && _ev_cur_icl5(s) == 0
         q = deepcopy(s.plot); ca_forkod!(q)
         q.forest_idx >= 6 && _ev_hab_store!(s, 452, 452)

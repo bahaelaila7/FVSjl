@@ -1316,7 +1316,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             @inbounds for sp in 1:MAXSP
                 _rgt && t.n > 0 && sp <= 15 && rptl(s, "REGENT: BEFORE GOTO 90 TEST")      # regent.f:1705 (no trees)
                 i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
-                _rgt && rptl(s, "REGENT: LHTCAL(ISPC), STG%FIT(ISPC)", true, s.calib.bc_stg_ip[sp] > 0)
+                _rgt && rptl(s, "REGENT: LHTCAL(ISPC), STG%FIT(ISPC)", true, false)
                 i2 = isct[sp, 2]
                 rhcon_sp = bc_v2_rhcon_sei(s, sp, regch)
                 snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
