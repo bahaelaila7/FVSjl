@@ -72,6 +72,8 @@ from before the correction of the snag height, and one that compared two switche
   Both are equations as FVS means them; they are among the questions to its developers.
 - The permanent test of the trial cases (`test_sweep_trial.jl`): 49 of its 313 cases had run without their stand since they were added, because its number was stored in a form that the query does not find. All of them had been compared with their stands in the trials.
   With the stands in place they are equal to the corrected FVS. Three trace lines of stands without trees came to light this way and were corrected.
+- The runs that the tool had put aside because their stand has no living trees or no projection: all but eight were equal. In seven FVS stops at text in a number field. FVSjl went on and read a 0, without a word; with a tree file it now stops, too,
+  and names the record and the columns. In the eighth FVSjl had not made an output file that a card opens.
 - Ten output and trace texts.
 
 Full suite and tiered suite on the final code (`@@G@@`): @@K@@ checks in @@F@@ test files, all passed. All @@N@@ runs of the trials on the same code: [table](CERTIFICATION_STATUS.md). Web app: @@W@@ checks passed.

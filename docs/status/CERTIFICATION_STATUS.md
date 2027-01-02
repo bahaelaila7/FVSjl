@@ -96,6 +96,8 @@ been traced: the faults of FVSjl are repaired, and the remaining differences are
 | No program of FVS can run the input as it is meant | @@C@@ |
 | Different | @@D@@ |
 
+In @@U@@ of the equal runs the stand has no living trees or is not projected, so that they say little about growth.
+
 Of the 1,516 combined runs that were added last, 1,447 were equal at once. The others led to corrections, most of them in FVSjl, and are equal now. The largest was the order of two models: in a stand with blister rust and root disease FVSjl let the root disease act
 first, which changed 21 of 41 test runs.
 
