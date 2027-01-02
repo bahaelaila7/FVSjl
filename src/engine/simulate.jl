@@ -2214,6 +2214,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # (A fire tripling cycle runs it inside mortality_and_fire!, ahead of the burn — `mis_fire`.)
     dbg_sec!(s, :htgstp)
     ev_opeval!(s, :gradd)                  # PARMS HTGSTOP/TOPKILL/CRNMULT/FIXCW: their OPGETs in GRADD (after FMMAIN)
+    op_done_all!(s, Int(current_cycle_year(s)), 110, 111)
     apply_defect_changes!(s)               # MCDEFECT/BFDEFECT: VOLKEY, in UPDATE's VOLS
     htgstp!(s; fint = fint)                # HTGSTOP/TOPKILL top damage (gradd.f:158, before UPDATE)
     # SVMORT(0,WK2,IY(ICYC)) (gradd.f:164, after HTGSTP, before UPDATE): this cycle's mortality → SVS snags, on the

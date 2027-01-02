@@ -9,7 +9,7 @@ an uncorrected species: hashed as 1.0 here.
 Writes <case>.sum.save and tables.sha256: one line per case x output table with the SHA-256 over the rows ordered by every column
 (CaseID excluded); REAL as big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'.
 Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
-so_smhtgf_percentile, ws_htgf_mahogany_copies, oc_morts_organon_limit, htgf_lower_copy_minimum (ie), and the tree lists of UT."""
+so_smhtgf_percentile, ws_htgf_mahogany_copies, oc_morts_organon_limit, htgf_lower_copy_minimum (ie), growth_integer_periods (the period length, PrdLen, of the inventory rows in the tree lists of UT)."""
 import hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile, shutil
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 NOTRAP = os.environ.get('NOTRAP', '/workspace/.fvsup/tmp/notrap/notrap.so')     # a program that stops at an invalid number (IE, UT: the logarithm of a growth of 0) goes on with it

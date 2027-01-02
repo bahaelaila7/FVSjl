@@ -313,6 +313,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_dvee.jl")    # R9 DVEE VOLUME/BFVOLUME METHC/METHB 5|9 (tables A-F, R9_EQN map, BFPFLG, HT2TD) + forkod geo / sitset ≤0 vs FVS{cs,ls,ne}_up
     include("integration/test_east_ulp.jl")   # eastern 1-ULP: essprt.f CS 52 / NE 81 left-to-right PREM*1./(…), cs/ne regent.f (D*BARK)**2.0 powf vs FVS{cs,ne}_up
     include("integration/test_westvol.jl") # western VOLUME/BFVOLUME per-species merch standards (NATCRS CF/BF calls, BFMIND/BFTOPD gates + clamp, CFTOPK/BFTOPK, BC CFVOL) vs FVS{v}_up
+    include("integration/test_event_fire.jl")   # SIMFIRE and PILEBURN by a card, by an event before the cuts and by one behind them: one result; a list that cannot be computed: no fire
     include("integration/test_act_dates.jl")   # dates on keyword cards: 1-40 is a cycle number, any other a year (opexpn.f:40-44), vs live
     include("integration/test_addfile.jl")  # ADDFILE with a unit number vs FVSsn_up
     include("integration/test_kw_numeric.jl")  # ADDFILE with a unit number vs FVSsn_up
@@ -320,6 +321,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_stagnation.jl")  # CR/TT/UT SDIMAX field 7 ISTAGF + DGF DSTAG (QMD/SDICAL RELSDI; LSTART IMC-7 dead) on DG/HTG vs FVS{ut,tt,cr}_up
     include("integration/test_dbssql.jl")  # DBS user SQL SQLIN/SQLOUT (dbsin.f 16/3, DBSIN_GETCMD, DBSEXECSQL, DBSPRSSQL, acts 101/102) vs FVSsn_up
     include("integration/test_dbs_timing.jl")  # DBS per-table write timing: dated SQLOUT snapshots of every table (phase 1/2, FMMAIN EVTSTV(IYR), stand 2) vs FVSsn_up/FVSie_up
+    include("integration/test_database_cards_per_stand.jl")   # the table cards of DATABASE are valid for their own stand: the second stand of a run = alone
     include("unit/test_dbs_unusable.jl")       # a text file or a read-only folder as output database: the run goes on without tables
     include("integration/test_table_columns.jl")   # names, order and types of the columns of every FVS_* table vs FVS{v}_up; the FVS_BM_* tables vs their CREATE statements
     include("integration/test_dbsql.jl")   # StandSQL/TreeSQL: %token% substitution, empty queries, %Stand_CN%, GRINIT slope/aspect without a stand row vs FVS<v>_up

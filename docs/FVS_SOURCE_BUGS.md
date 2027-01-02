@@ -1940,13 +1940,13 @@ Patch: `docs/patches/livecrash_estab_exp_overflow.patch` (argument not below -80
 
 **Divergence from stock FVS:** FVSjl completes these stands; stock stops. No run that stock completes changes.
 
-## vcovr/cvbrow.f:510 — RESETAGE with a COVER SHRUBS block reads an unset age (2026-12-25, not patched)
+## vcovr/cvbrow.f:510 — RESETAGE with a COVER SHRUBS block reads an unset age (2026-12-25, repaired in 0.4.4)
 
 `CALL OPGET (I,0,KDT,IACT,NP,A)` asks for no parameters, so `A(1)` is never set, and `SAGE = A(1)` takes whatever is in that memory.
-`FVSie_up` stops with a SIGFPE at :516 in every run tried (RESETAGE in 2027 and 2040, with and without a thin). The fix would be
+`FVSie_up` stops with a SIGFPE at :516 in every run tried (RESETAGE in 2027 and 2040, with and without a thin). The correction is
 `OPGET (I,1,…)`.
 
-**Divergence from stock FVS:** FVSjl uses the age on the RESETAGE card, as the comment in the code intends.
+**Divergence from stock FVS:** FVSjl uses the age on the RESETAGE card, as the comment in the code intends. Correction for FVS: [cvbrow_resetage.patch](patches/cvbrow_resetage.patch).
 
 ## Four stops found by the sweeps: balmod.f, nc/morts.f, vwc|ak|op/morts.f, sn/fmcfmd.f (FIXED: private oracles, 2026-12-25)
 
@@ -2671,6 +2671,15 @@ calibration statistics there (docs/patches/unapplied_grinit_jocalb.patch; privat
 
 Two more traits of these files, kept as they are: a stand with dead trees only calls DGDRIV twice (cratet.f), so its CALBSTAT heading appears
 twice, and a stand without trees has the heading alone, without `CALBSTAT END`.
+
+## dbsqlite/dbsinit.f:55-113 — CALBSTDB and ECONRPTS stay on for the later stands of the run (all variants; 2027-01-01, repaired in 0.4.4)
+
+DBSINIT switches the output tables off for each new stand. Its heading lists every table with its switch, but of these switches `ICALIB` (`FVS_CalibStats`) and `IDBSECON` (`FVS_EconSummary`, `FVS_EconHarvestValue`) are not among
+those that it sets to 0. A stand with calibration statistics or economics that comes after a stand with the card `CALBSTDB` or `ECONRPTS` therefore writes these tables too, without having the card. Seen in SN, two stands with `ECON`, the card `ECONRPTS` in the
+first one only: three rows in `FVS_EconSummary` and two in `FVS_EconHarvestValue` for the second. Alone, the second stand writes none.
+
+**Divergence from stock FVS:** in FVSjl the two cards are valid for their own stand, like the cards of all other tables. Correction for FVS: [dbsinit_calibration_economics.patch](patches/dbsinit_calibration_economics.patch).
+Test: test_database_cards_per_stand.jl.
 
 ## The Parallel Processing Extension of 2014: faults found while porting it (2026-12-27)
 
@@ -4328,6 +4337,24 @@ How much the two corrections of ordinary growth change was measured with FVS its
 PN 4 of 141, OP 2 of 146, AK 0 of 147). The final volume changes by 0 to 0.2 percent in the median (PN 0.9, OP 1.9) and by at most 8.0 percent.
 
 **Divergence from stock FVS:** FVSjl has the corrected results since 0.4.4; the third column says where. Tests: test_whole_runs.jl, test_tt_pp_height.jl, test_bc_dmtune.jl, test_insects_repaired.jl, test_tiered.jl.
+
+## base/opfind.f:83-86 and its callers — a card whose PARMS( ) list cannot be computed is carried out with values that nothing has set (all variants; 2027-01-01, repaired in 0.4.4)
+
+OPGET hands the values of an activity to the routine that carries it out. If they are a `PARMS( )` list, it computes them first (OPEVAL). When that fails, for example because a variable has no value yet, it returns at once with the
+activity number -1 and without values: the message FVS21 says "ANSWER IS IGNORED". Many callers look at the number and go on with the next card (mults.f, resage.f, htgstp.f, ffert.f, esnutr.f, cuts.f, `FIXMORT` in morts.f). 68 calls in 56 files do not. They take the
+values from their array, which is not set or still has those of the card before, and report the activity as done.
+
+- crown.f of 23 variants (`CRNMULT`) and morts.f of BM, CA, CR, EC, NC, OC, ON, SN, SO, UT, WS and vls (`MORTMULT`)
+- fmburn.f, fmmain.f, fmtret.f, fmusrfm.f, fmcfmd2.f: `MOISTURE`, `SIMFIRE`, `FLAMEADJ`, `DROUGHT`, `DEFULMOD`, `PILEBURN`, `FUELMOVE`, `FUELMODL`, `FUELTRET`, `FIRECALC`, `FMODLIST`, `FMORTMLT`; fmsalv.f: `SALVAGE`, `SALVSP`
+- estab.f, esuckr.f, esaddt.f: `PLANT`, `NATURAL`, `SPROUT`, `ADDTREES`; sstage.f: `STRCLASS`; dmcycl.f (BC): `DMBCA`
+
+The rule is that of OPGET's own description ("IACTK = -1 IF …") and of the routines that follow it. Seen in runs: with `CRNMULT 2 PARMS(0,XZ,0,999)` in SN, where XZ gets its value in cycle 5, FVS stops with an invalid number (the array holds
+the bits of something else); a build that runs on reports the card as done in 2 cycles and has another basal area than the same run without the card.
+
+Correction: `IF (IACTK .LT. 0) CYCLE` after these calls. The fuel cards (fmcba.f) and the models of insects, mistletoe and root disease take no `PARMS( )` and stay as they are.
+
+**Divergence from stock FVS:** in FVSjl a card whose list cannot be computed does nothing and is not listed as done, for every keyword that takes a list. Correction for FVS: [opget_failed_list.patch](patches/opget_failed_list.patch). Test:
+test_short_parms_lists.jl (each keyword, with the list and without the card).
 
 ## base/fvs.f:207 and :369 — MXDENMLT and CRNMULT with PARMS( ) take the variables of the stand as 0 in the first cycle (all variants; 2027-01-01, not patched, kept right in FVSjl)
 

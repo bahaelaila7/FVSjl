@@ -261,8 +261,9 @@ def frame(st, cycles, r, kind):
 def reports(v, level, cards, r):
     if level == "sum": return []
     f = [x for x in C.REPORTS if (v not in P.METRIC or not x.startswith("ECON")) and not any(y.split()[0] == x.split()[0] for y in cards if y.split() and x.split()[0] == "SVS")] + ([] if v in P.NODM else ["MISTOE\nMISTPRT\nEND"])
-    f = [x for x in f if r.random() < (.4 if level == "out" else .85)]
-    return f + ["\n".join(["DATABASE"] + C.TABLES + (C.BIOMASS if "FIAVBC" in cards else []) + ["END"])] if level == "all" else f
+    def some(L, share): return [r.choice(L)] if L and r.random() < .3 else [x for x in L if r.random() < share]      # often a single one: a report may need what only another one prepares
+    f = some(f, .4 if level == "out" else .85); f = ["\n".join([L[0], *some(L[1:-1], .7), L[-1]]) if len(L := x.split("\n")) > 3 else x for x in f]
+    return f + ["\n".join(["DATABASE"] + (C.TABLES if r.random() < .5 else some(C.TABLES, .5)) + (C.BIOMASS if "FIAVBC" in cards else []) + ["END"])] if level == "all" else f
 
 
 def weather(cards):
@@ -291,7 +292,9 @@ def compose(v, folder, positions, seq, design, each=False, export=True):
         cn, use = seq[p]; r = random.Random(f"{VERSION}-{v}-{cn}-{use}"); st, kind, names, cards, wants, ins = one(cn, use, r); form = "database" if ins else r.choices(list(FORMS), FORMS.values())[0]
         level = r.choices(("sum", "out", "all"), LEVELS.get(kind, (25, 25, 50)))[0]; cycles = r.choice([5, 8, 10, 10, 12, 15, 20]); more = {}; f = frame(st, cycles, r, kind); body = cards + reports(v, level, cards, r)
         if r.random() < .1 and st.live and form != "several": columns[cn] = given(v, r)
-        more.update(weather(body))
+        more.update(weather(body)); text = "\n".join(body)
+        if form == "stopped" and re.search(r"(?m)^CRNMULT", text): form = "database"      # FVS forgets this card when it starts again (docs/FVS_SOURCE_BUGS.md)
+        if level != "sum" and "PARMS(" in text and r.random() < .3: body = [f"{'DEBUG':<10}{'1':>20}", "OPEVAL"] + body      # the trace shows the values of each list
         if form == "added": more["added.kcp"] = "\n".join(body) + "\n"; body = [C.card("OPEN", 31), "added.kcp", C.card("ADDFILE", 31), C.card("CLOSE", 31)] if body else []
         if form == "files" and not st.live: form = "database"
         x = dict(id=f"{v}-{p:05d}" + (f"-{use}" if use > 1 else ""), variant=v, stand=cn, form=form, trees=st.live, year=st.year, level=level, block=block(p), kind=kind, what=names, wants=wants, keywords=[])

@@ -64,10 +64,10 @@ const _RCW_NC = Dict(1 => (644.03, 666.00), 2 => (685.84, 666.00), 3 => (742.19,
         txt = FVSjl.run_keyfile("regcal.key"; variant = FVSjl.BlueMountains(), output = :sum)
         [split(strip(l)) for l in split(txt, '\n') if occursin(r"^\d{4}\s", strip(l))]
     end
-    # RE-BLESSED 2026-12-20 from /workspace/.fvsup/oracles/FVSbm_up (upstream FVS 5fa2d247 + NVEL 3d9780d); FVSbm_ctl reproduces the previous rows.
+    # From the corrected FVS (test/harness/sweep/reference, 2027-01-01). Stock FVS has 70, 1782 and 8910 in 2010.
     gold = ["1990  60  6918 134  474 385  63  1.9  1821   953     0  4918     0     0     0     0     0 134  474 385  63  1.9      10   70    34    15.9 267 23",
             "2000  70  5666 140  473 357  71  2.1  2185  1397     0  7174     0     0     0     0     0 140  473 357  71  2.1      10   79    39    20.0 267 12",
-            "2010  80  4644 148  475 331  70  2.4  2590  1782     0  8910     0     0     0     0     0 148  475 331  70  2.4      10   89    43    22.3 267 12",
+            "2010  80  4644 148  475 331  71  2.4  2590  1783     0  8905     0     0     0     0     0 148  475 331  71  2.4      10   89    43    22.3 267 12",
             "2020  90  3816 157  479 311  78  2.7  3053  2253     0 11291     0     0     0     0     0 157  479 311  78  2.7       0    0     0    25.0 267 12"]
     @test length(rows) >= 4
     for (k, g) in enumerate(gold)

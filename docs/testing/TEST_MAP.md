@@ -112,6 +112,7 @@ What the last column says:
 | A file that cannot be opened is reported, the run goes on | engine/keyword_dispatch.jl `_dbs_openable` | test_report.jl: dbfail~\* | compares with live |
 | REAL cells of integer columns are cut off | io/fia_database.jl `_fia_int` | test_kwmethods.jl: ie_dbreal | compares with live; fails when the line is broken |
 | FVS_Cases while the keywords are read | io/dbs_output.jl `write_dbs_cases!` | test_dbscase.jl; test_dbsql.jl; test_kwmethods.jl: ie_cas\* | compares with live |
+| Table cards are valid for their own stand | io/dbs_output.jl | test_database_cards_per_stand.jl | own check: the second stand of a run = alone; stock FVS differs for two cards |
 | SQLIN, SQLOUT, order of writing | io/dbs_sql.jl | test_dbsql.jl; test_dbs_timing.jl | compares with live |
 | FVSJL_DB_NOSYNC=1 | io/dbs_output.jl | none (it changes no output) | see the end |
 
@@ -195,6 +196,7 @@ What the last column says:
 | FUEL_MODEL of a database is a dated FUELMODL | engine/fire/ffe_acts.jl `ffe_schedule_db_fuels!` | test_report.jl: ec~1143391214290487_simfire, exitstatus~bm_plant100 | compares with live; fails when the line is broken |
 | Decay rates of 1 or more | engine/fire/fuel_decay.jl | unit/test_fuel_decay.jl | own check: live stops here |
 | A fire that does not carry: type, EXPOSR, crown fuels | engine/fire/fmburn.jl | test_fires.jl: \*_nocarry, \*_three, ie_pbscor; test_cfim.jl: \*_wet\* | compares with live; fails when the line is broken |
+| A fire ordered by an event, also one behind the cuts of the cycle; a fire whose list cannot be computed | io/summary.jl `sum_part5!`; engine/event_monitor.jl `ev_undefined_fires!` | test_event_fire.jl; test_short_parms_lists.jl | own check: the same as with a card, or as without; FVS agrees |
 | PILEBURN and SIMFIRE in one year | engine/fire/consumption.jl | test_fires.jl: sn_pile, wc_pile, wc_pile_nocarry | compares with live; fails when the line is broken |
 | FUELMODL and DEFULMOD: unreadable records, metric units | engine/keyword_dispatch.jl | test_fires.jl: ie_fuelmodl_\*, ie_defulmod_\*, on_defulmod | compares with live; fails when the line is broken |
 | SO: first fuel load and activity fuels | engine/fire/fmcba.jl; engine/fire/fuel_additions.jl | test_fires.jl: so_yardloss, so_activity, so_nocarry; test_kwfields.jl | compares with live; fails when the line is broken |

@@ -2418,14 +2418,11 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
             rep || deleteat!(pa, findfirst(x -> x === a, pa))
             vals, bad = dbg_parms_keep(() -> _parms_or_21(s, a.args, ctx), s, a.kw)
             if bad                                        # opeval.f:72-77 FVS21, the activity deleted
-                op_parms!(s, a.args, nothing)
-                if a.kw == "SIMFIRE" && (k2 = _simfire_slot(s.fire, a.seq)) !== nothing
-                    deleteat!(s.fire.fire_schedule, k2); _fire_sync!(s.fire)
-                end
+                op_parms!(s, a.args, nothing); a.kw == "SIMFIRE" && _simfire_drop!(s.fire, a.seq)
                 continue
             end
             _metric_variant(s.variant) && parms_to_us!(vals, a.kw)
-            a.kw == "FMODLIST" || op_parms!(s, a.args, vals)          # fmcfmd2.f reads it only with FIRECALC 1
+            op_parms!(s, a.args, vals)
             # the activity keeps its own year (OPGET's IDT)
             _parms_store!(s, a.kw, sp[2], a.idt <= 0 ? run_dated(current_cycle_year(s)) : a.idt, vals; pos = a.pos, seq = a.seq, at = a.at)
         end
@@ -2435,9 +2432,22 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
     return
 end
 
+"A SIMFIRE of this cycle whose list cannot be computed is no fire. The reports of the cycle must know it ahead of FMMAIN, where the list is evaluated (and FVS21 printed)."
+function ev_undefined_fires!(s::StandState)
+    (s.fire === nothing || !s.fire.active) && return
+    for a in s.control.ev_x.parms_acts
+        a.kw == "SIMFIRE" && act_due(s, a.idt) || continue
+        r = deepcopy(s.rng)
+        _ev_parms(s, a.args, EventCtx(Int(s.control.cycle) + 1, Int(current_cycle_year(s)), s); trace = false)[2] && _simfire_drop!(s.fire, a.seq)
+        s.rng = r
+    end
+    return
+end
+_simfire_drop!(fs, seq) = (k = _simfire_slot(fs, seq); k === nothing || (deleteat!(fs.fire_schedule, k); _fire_sync!(fs)); nothing)
+
 # ALGEVL on PARMS(…): its arguments one after the other on one set of registers. An undefined one does not end the evaluation.
-function _ev_parms(s::StandState, args::Vector{EvNode}, ctx::EventCtx)::Tuple{Vector{Float32},Bool}
-    tr = dbg_any(s) ? dbg_opeval_open!(s, args) : nothing
+function _ev_parms(s::StandState, args::Vector{EvNode}, ctx::EventCtx; trace::Bool = true)::Tuple{Vector{Float32},Bool}
+    tr = trace && dbg_any(s) ? dbg_opeval_open!(s, args) : nothing
     m = _EvMach(s, tr); irc = 0; n = length(args); vals = Float32[]
     try
         for a in args; _ev_push!(m, a, ctx); end

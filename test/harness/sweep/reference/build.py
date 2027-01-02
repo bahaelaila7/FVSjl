@@ -9,6 +9,7 @@ The patched files go to <folder>/f, the programs to <folder>/FVS<v>, the names o
 the clean reference, clean.sh). insects.sh builds the same programs with the insect and blister rust models, and applies the patches of the list for these models, which are
 passed over here. Only variants that compile a touched file are built (with 'all'); with 'none' only the files are written."""
 import sys,os,re,subprocess,hashlib
+from concurrent.futures import ThreadPoolExecutor
 R=os.environ.get('BASE','/workspace/.fvsup/tmp/repaired1229'); T='/workspace/.fvsup/tmp/strict'; P=os.path.abspath(os.path.dirname(os.path.abspath(__file__))+'/../../../../docs/patches')+'/'
 H,vs,ps=sys.argv[1],sys.argv[2],sys.argv[3:]
 LIST={('on','fire/base/fmsvol.f'):'canada/on/fmsvol.f'}      # changes of bin/FVS<v>_sourceList.txt (livecrash_on_nvel_call_args.patch)
@@ -30,7 +31,7 @@ for p in ps:
         r=subprocess.run(['patch','-N','-s','--no-backup-if-mismatch','-r','-',d],input=part,capture_output=True,text=True,encoding='latin-1')
         if r.returncode: print('??',p,f,(r.stdout+r.stderr).strip().replace('\n',' | ')[:300])
 if vs=='none': sys.exit()
-for v in (V if vs=='all' else vs.split(',')):
+def program(v):
     src=open(f'{T}/fvs/bin/FVS{v}_sourceList.txt').read().split(); a=[]
     for r in src:
         p=os.path.normpath('bin/'+r)
@@ -38,7 +39,9 @@ for v in (V if vs=='all' else vs.split(',')):
         if q in touched: a+=[p,f'{H}/f/{q}']
         elif q!=p: a+=[p,f'{R}/src/{q}']
     if not a:
-        print(v,'not touched'); continue
+        return v+' not touched'
     r=subprocess.run(['bash',os.path.dirname(os.path.abspath(__file__))+'/dbg.sh',v]+a,capture_output=True,text=True)
-    if r.returncode: print(v,'FAILED',' '.join(l for l in (r.stdout+r.stderr).split('\n') if 'rror' in l or '.f:' in l)[:300]); continue
-    subprocess.run(['cp',f'{R}/dbg/FVS{v}',f'{H}/FVS{v}'],check=True); print(v,len(a)//2,'files',flush=True)
+    if r.returncode: return f'{v} FAILED '+' '.join(l for l in (r.stdout+r.stderr).split('\n') if 'rror' in l or '.f:' in l)[:300]
+    subprocess.run(['cp',f'{R}/dbg/FVS{v}',f'{H}/FVS{v}'],check=True); return f'{v} {len(a)//2} files'
+with ThreadPoolExecutor(int(os.environ.get('JOBS','1'))) as e:                # JOBS: variants at a time
+    for l in e.map(program,V if vs=='all' else vs.split(',')): print(l,flush=True)

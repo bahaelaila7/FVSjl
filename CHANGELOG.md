@@ -35,7 +35,7 @@ special keyword. The numbers are from FVS with and without the correction.
 
 - **SO: fuel consumption.** Six slips in the equations of fire/so/fmcons.f are corrected: in our test fires the smoke, the consumption of wood of 1 inch and more, the duff and the bare mineral soil change.
 - **Fires with several fuel models (all variants):** there is a fire if one of the models can burn. FVS lets the last model decide, however small its weight.
-- **Crown weights of small trees** (CS, LS, NE, SN, ON and hardwoods of the western variants), and with them fuels, canopy, flame length and carbon.
+- **Crown weights of small trees** (CS, LS, NE, SN, ON), and with them fuels, canopy, flame length and carbon.
 - **BC and ON: `USECFIM`** gives the intensity in the right unit and the flame length in place of the flame height. The torching index uses 100 trees per hectare for the top height.
 - **Crowns of top-killed trees:** after the tussock moth, the budworm or blister rust, the fire model took the crown of a top-killed tree for 1 percent of its height.
 - **NE: a stand without trees** and with a forest type from `MODTYPE` starts with the fuels of non-stocked land.
@@ -113,6 +113,8 @@ height, which is the height of the break for a broken tree, from one tree only. 
 
 ### Changes that can affect results
 
+- **Fires ordered by an event after a thinning:** `SIMFIRE` and `PILEBURN` inside an `IF` that looks at the stand left by the cuts of the same cycle, for example `IF ATPA GT 0`, now give the same fuels, snags, carbon and
+  summary as the cards alone, as in FVS. FVSjl decided too early that the cycle had no fire, and burned with the wrong fuels.
 - **Runs with several stands:** a stand without trees no longer takes its fuel model from the stand before it. Its fuels and potential fire are those of the stand alone. The same holds for the point number (`ActPt`) and the age (`TreeAge`) in the tree lists.
 - **`TreeAge` after a thinning:** trees of the inventory keep their age.
 - **Root disease report:** `Live_Merch_CuFt` is the merchantable volume. It was a sum of diameter growth in the US variants.
@@ -123,6 +125,8 @@ height, which is the height of the break for a broken tree, from one tree only. 
 - **`PARMS( )` with fewer values than the card has fields:** the missing values are those of blank fields, and the report names them ("FIELDS  5 TO  7 HAVE NO VALUE AND ARE TAKEN AS BLANK."). FVSjl took 0 until 0.4.3; FVS takes 0 or what an earlier activity has left in memory. `THINBBA 2026 PARMS(70)` cut nothing (an
   efficiency of 0), the trees of `PLANT 2026 PARMS(13, 300)` were not there (a survival of 0 percent), and the fire of `SIMFIRE 2026 PARMS(10, 1, 25)` killed no trees. All now act like the card with the same values and blank fields. A list without a value that the card needs is refused, and the report says so.
   Please check runs with such lists; complete lists do not change.
+- **`PARMS( )` that cannot be computed**, for example because a variable has no value yet: the card does nothing, and the report says so once, after the text that `DEBUG` prints for it. `RESETAGE` was listed as done in this case, a `SIMFIRE` with such a list changed the fuels of its cycle,
+  and `FMODLIST` was computed also where nothing reads it. FVS carries out some of these cards (`CRNMULT`, `MORTMULT`, the fire and the regeneration cards) with values that nothing has set.
 - **Thinning (TT, UT):** a `THINAUTO` without its two stocking limits uses 20 and 35 percent, as in FVS. FVSjl used 45 and 60 percent, the values of the other variants, and left more trees: 3,913 per acre where FVS leaves 1,754 in a test stand of TT.
 - **Thinning:** `THINRDSL` with `PARMS( )` is ignored with a message in all variants but NE, as the plain card is, and as in FVS. FVSjl cut trees.
 - **Expressions:** a `CRNMULT` with `PARMS( )` in the first cycle also applies to the crown ratios that are missing in the tree data, as in FVS and as with the plain card.
@@ -308,6 +312,7 @@ intention is not clear is still the same as in FVS.
   own stand; the year of spore infections in the root disease model.
 - **Cover:** foliage biomass and crown shapes of the species of AK and NC, and of redwood in CA and OC, which took the coefficients of other species; codes of `SHRUBS` outside their range; the canopy cover rows of a cycle that was stopped at stop point 6, which were 0.
 - **Mistletoe (BC):** the diameter classes of the report; the spread model no longer stops the run on a value that was never set.
+- **Output tables:** the cards `CALBSTDB` and `ECONRPTS` are valid for their own stand only, like all other table cards. FVS leaves these two on for the later stands of the run.
 - **Tables and reports:** `FVS_Climate` and `FVS_DM_Stnd_Sum_Metric` contain all cycles; `STANDIN`, `%FVSCASE%`, Event Monitor names and long commands in user SQL; status of point thinnings; several echo lines; two `TREELIST` units on one `.trl` file (BC, ON); names of output
   files, and of the tree data file that is read, when the keyword file is given without its extension.
 - **Library interface:** the attributes `agmd`, `plotsize` and `bapctile`, and plot size and cutting code of added trees; trees added to a stand without trees, which grew by 990 inches in ten years or not at all (ten variants: the logarithm of a basal area of 0);

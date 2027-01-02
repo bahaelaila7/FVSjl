@@ -718,8 +718,7 @@ function sum_part3!(run::SumRun, wwpb_barrier)
     (; cutlist_collect, atrtlist_collect, strclass_collect, dbs_out, met, ffe_on, g, s2_on) = run.kw
     (; cc_prev, prev_increment, s2b, s2a) = run
     di(x) = trunc(Int, x + 0.5)
-    run.fire_now = fire_this_cycle = !last && _ffe_kill_due(s)   # OPCYCL: cycle range contains fire_year
-    last && _sum_ffe_reports(run, fire_this_cycle)[1]()
+    last && _sum_ffe_reports(run, false)[1]()
     if !last
         (ffe_on && _sum_hvproj(s)) && (s.fire.fmcrow_on = true)      # so CUTS sees the CROWNW of the last cycle (none in the first): no slash of the trees cut there
         # apply this cycle's scheduled thin (CUTS) BEFORE growth; report the removed
@@ -816,17 +815,18 @@ end
 
 "The rest of GRINCR, and GRADD as far as stop point 5."
 function sum_part5!(run::SumRun, wwpb_barrier)
-    s = run.s; c = run.c; r = run.row; per = run.per; rem = run.rem; fire_this_cycle = run.fire_now
+    s = run.s; c = run.c; r = run.row; per = run.per; rem = run.rem
     (; carbon_collect, potfire_collect, hrvcarbon_collect, canprof_collect, dbs_out, ev_ffe, carbon_on, ffe_on, tmoth) = run.kw
-    snaginit_pending = run.snaginit_pending; fire_cycle = carbon_on && fire_this_cycle
+    snaginit_pending = run.snaginit_pending
     if c != run.kw.ncyc
         if tmoth                                                    # DFTMGO (grincr.f:415)
             dbg_sec!(s, :dftmgo)
             dftm_go!(s)
-            ncyc = Int(s.control.ncycle_eff); run.kw = merge(run.kw, (ncyc = ncyc,)); per = cycle_period_at(s.control, c); r.period = per
-            fire_this_cycle = _ffe_kill_due(s); fire_cycle = carbon_on && fire_this_cycle
-            run.per = per; run.fire_now = fire_this_cycle
+            ncyc = Int(s.control.ncycle_eff); run.kw = merge(run.kw, (ncyc = ncyc,)); per = cycle_period_at(s.control, c); r.period = run.per = per
         end
+        ev_undefined_fires!(s)
+        run.fire_now = fire_this_cycle = _ffe_kill_due(s)           # a fire of this cycle (OPCYCL), also one that an event of EVMON(2) has ordered
+        fire_cycle = carbon_on && fire_this_cycle
         (_ffe_reports!, _ev_snap) = _sum_ffe_reports(run, fire_this_cycle)
         _carb_push(st; vtrip::Bool = false) = _carb_row!(st, r, carbon_collect; vtrip = vtrip)
         s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, rem.tpa > 0f0, false)   # disply.f:428 DBSCARBBIOSUMRY

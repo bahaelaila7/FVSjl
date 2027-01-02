@@ -394,7 +394,7 @@ function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
     crn_lstart_species!(s)
     # PARMS( ) of an activity FVS takes later in the cycle (opget.f): FVSjl has their values earlier.
     code >= 2 && (x.acts.grincr_cycle = ic - 1; ev_opeval!(s, :grincr); x.acts.grincr_cycle = ic; ev_opeval!(s, :cut))
-    code >= 4 && ev_opeval!(s, :mult); code >= 5 && (ev_opeval!(s, :fmmain); ev_opeval!(s, :gradd))
+    code >= 4 && ev_opeval!(s, :mult); code >= 5 && (ev_opeval!(s, :fmmain); s.fire !== nothing && _fmodlist_read(s.fire) && ev_opeval!(s, :fmcfmd2); ev_opeval!(s, :gradd))
     run.fire_now = code >= 3 && _ffe_kill_due(s) && per > 1
     clear = rem !== nothing && rem.tpa > 0f0 && m.after[3] == 0f0 && m.after[5] == 0f0 && (s.control.zeide_sdi ? val(c, :SDIAC2) : val(c, :SDIAC)) == 0f0
     for (k, f) in enumerate(_RST_TR); run.s2tr[k] = val(c, f); end

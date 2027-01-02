@@ -166,6 +166,7 @@ def exported(variant, folder, cns):
     p = subprocess.run(["julia", "--startup-file=no", f"--project={ROOT}", ROOT + "/bin/fvsjl-fia-export.jl", folder + "/stands.db", "@" + d + "/cns.txt", d, "--variant", variant], capture_output=True, text=True)
     out = {cn: tuple(open(f"{d}/{cn}.{e}").read() for e in ("key", "tre")) for cn in cns if os.path.exists(f"{d}/{cn}.key") and os.path.exists(f"{d}/{cn}.tre")}
     if len(out) < len(cns): print(variant, "not exported:", len(cns) - len(out), p.stderr[-300:])
+    if not out: raise SystemExit(f"{variant}: no stand could be exported")                 # Julia does not run here: these cases must not quietly read the database instead
     shutil.rmtree(d); return out
 
 

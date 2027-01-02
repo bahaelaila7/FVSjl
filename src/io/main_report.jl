@@ -768,7 +768,6 @@ function mr_op_growth!(s)
     yr = Int(current_cycle_year(s))
     for c in (82, 91, 92, 93, 96, 98, 99, 94, 97); op_done_all!(s, yr, c); end
     n = op_find!(s, 260); n > 0 && (op_done!(s, n, yr); for i in 1:n-1; op_del!(s, i); end)
-    op_done_all!(s, yr, 110, 111)
     return
 end
 # CROWN (each activity in its own year) and CWIDTH at the end of GRADD

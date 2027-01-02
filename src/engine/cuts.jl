@@ -267,7 +267,8 @@ const _CUT_METHOD_FLAGS = (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int
 
 # `shorten`: the records without trees go here (cuts.f:255-302), in every cycle: the values after the cut (ASDI, ADBHWTBA, ...) are sums in the order of the shorter list.
 function cuts!(s::StandState; fint::Float32 = 5f0, shorten::Bool = false)
-    mr_op_cuts_entry!(s)
+    over = Int32(current_cycle_year(s)) in s.control.years_cut           # CUTS of this cycle has been: what an event of EVMON(2) orders now stays NOT DONE
+    over || mr_op_cuts_entry!(s)
     cheapo_vols!(s, :start)
     dbg_any(s) && dbg_wk4_cuts!(s)
     dbg_cuts_open!(s)
@@ -275,7 +276,7 @@ function cuts!(s::StandState; fint::Float32 = 5f0, shorten::Bool = false)
     dbg_any(s) && _tr_fmsalv(s)                             # cuts.f:386, called in every run
     rem = _cuts!(s; fint = fint)
     dbg_any(s) && (dbg_cuts_salv!(s, 0f0); _tr_miscpf(s))   # cuts.f:390, :423, for a CUTS without a due activity
-    mr_op_autos!(s)
+    over || mr_op_autos!(s)
     dbg_any(s) && Int(s.control.acts.prune_cycle) != Int(s.control.cycle) + 1 && dbg_cuts_test!(s)      # once per cycle, as _cuts_prune!
     # cuts.f:2000-2010: an FFE salvage (SALVTPA > 0) in a CUTS that removed no live tree (TCUT ≤ 0) gets its own SVS picture.
     sv = s.svs
