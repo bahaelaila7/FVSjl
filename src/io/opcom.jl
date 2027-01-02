@@ -249,7 +249,7 @@ function op_copy!(s, iactk::Integer, y1::Integer, y2::Integer)
         i = Int(o.iopsrt[ii])
         (Int(o.iact[i, 1]) == iactk && Int(o.idate[i]) == y1 && o.iact[i, 4] >= 0) || continue
         k = o.imgl
-        o.iopsrt[k] = k; o.idate[k] = y2; o.iseq[k] = k; o.phase[k] = (Int32(0), Int32(0))
+        o.iseqdn += 1; o.iopsrt[k] = k; o.idate[k] = y2; o.iseq[k] = o.iseqdn; o.phase[k] = (Int32(0), Int32(0))      # docs/patches/opcopy_running_number.patch
         for c in 1:5; o.iact[k, c] = o.iact[i, c]; end
         o.iact[k, 4] = 0; o.imgl += 1
     end

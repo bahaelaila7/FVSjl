@@ -163,7 +163,7 @@ function _ss_strata(s::StandState; thresh = s.control.strclass_thresh, after_cut
     data = (; n, ht, dbh, tpa, crarea32, species, icr, cccoef)
     n == 0 && return (data..., ord = Int[], strata = NTuple{4,Int}[], oks = Bool[],
                       covers = Float64[], nstr = 0, tprob = 0.0, cover = 0.0)
-    tprob = isnan(tprobac) ? sum(tpa) : Float64(tprobac)    # sstage.f:476: DENSE's TPROB, which a fire does not change (`tprobac`)
+    tprob = Float64(isnan(tprobac) ? stand_oldtpa(s) : tprobac)    # sstage.f:476: DENSE's TPROB, which a fire does not change (`tprobac`)
     # INDEX: trees by height descending — RDPSRT(NTREES,HT,INDEX,.FALSE.) (sstage.f:269), the Quickersort tie
     # order (not a stable sort): equal-height records' order feeds the SSTGHP 95%-cover cutoff / PCTILE window.
     ord = collect(1:n); rdpsrt!(n, ht, ord, false)

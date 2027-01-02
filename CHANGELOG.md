@@ -31,8 +31,17 @@ special keyword. The numbers are from FVS with and without the correction.
 - **CS, LS, PN and WC: small differences in a minority of the stands.** The basal area changed in 10 of 175 stands in CS, 6 of 178 in LS, 17 of 162 in PN and 16 of 151 in WC, mostly by less than 5 percent; the
   largest changes are 4, 14, 13 and 10 percent. In OP no basal area or volume changed.
 
+- **BC: paper birch and other hardwood outside the zones IDF and ICH.** FVS has no diameter growth for them in the zones SBS and SBPS: each of these trees grows by the amount of the tree that was computed before it, whatever its
+  species. They now have the general equation, as the other species without coefficients in these zones.
+
 ### Fire, regeneration, root disease and insects differ from official FVS
 
+- **Runs with several stands (all variants):** every stand starts afresh and gives the results that it gives in a run of its own. FVS keeps some values of the stand before, and FVSjl did the same: fuel models, moistures and
+  down wood of its last fire, habitat code and canopy cover for the first stand picture, growth coefficients of another zone (BC), sample plots, cover tables, switches of the root disease outputs, ORGANON growth (OC, OP), the path of
+  the plume in `USECFIM` (BC, ON), and the year of the budworm tables. Of 1,558 later stands in 886 random runs, 13 changed. Settings for the whole run (`RANNSEED`, `TREEFMT`, `SPCODES`, `REUSCORD` and the like) stay, as documented.
+- **SN and CS: `POTSRATE(3)` and `POTSRATE(4)`,** the total spread rate of the potential fire, have the rate of the surface fire. They were always 0.
+- **Flame length with a given share of crowns burned (`FLAMEADJ`) in a stand without a canopy** comes from the spread rate of the surface fire. It was 0, or came from an earlier fire.
+- **`FIAVBC` with a tree file:** dead trees have the decay code 3, as dead trees without a code in a database. They had 0, or the code of a tree of the stand before.
 - **SO: fuel consumption.** Six slips in the equations of fire/so/fmcons.f are corrected: in our test fires the smoke, the consumption of wood of 1 inch and more, the duff and the bare mineral soil change.
 - **Fires with several fuel models (all variants):** there is a fire if one of the models can burn. FVS lets the last model decide, however small its weight.
 - **Crown weights of small trees** (CS, LS, NE, SN, ON), and with them fuels, canopy, flame length and carbon.
@@ -117,7 +126,8 @@ height, which is the height of the break for a broken tree, from one tree only. 
 
 - **Fires ordered by an event after a thinning:** `SIMFIRE` and `PILEBURN` inside an `IF` that looks at the stand left by the cuts of the same cycle, for example `IF ATPA GT 0`, now give the same fuels, snags, carbon and
   summary as the cards alone, as in FVS. FVSjl decided too early that the cycle had no fire, and burned with the wrong fuels.
-- **Runs with several stands:** a stand without trees no longer takes its fuel model from the stand before it. Its fuels and potential fire are those of the stand alone. The same holds for the point number (`ActPt`) and the age (`TreeAge`) in the tree lists.
+- **Shrubs after a year in which only piles were burned (CA, NC, WS, OC):** the fuel model follows the age of the shrubs as in FVS. FVSjl took the fire for one of the whole stand and could choose another fuel model in the next years.
+- **Stumps after burned piles and a fire in the same year:** no more stumps than trees, as in FVS.
 - **`TreeAge` after a thinning:** trees of the inventory keep their age.
 - **Root disease report:** `Live_Merch_CuFt` is the merchantable volume. It was a sum of diameter growth in the US variants.
 - **Dead trees:** no tree record loses more trees than it has. After a `FIXMORT` with a rate above 1 and an option above 3 there were too many snags and too much carbon; in ON the last digits of `MortPH` can change, and in very dense stands fewer trees stay alive, as the density limit asks for.
@@ -229,7 +239,6 @@ height, which is the height of the break for a broken tree, from one tree only. 
   model, which the FVS code truncates to whole numbers.
 - **Landscape runs:** `MSPOLICY` with a value in field 5 writes the trace of the harvest policy, as in FVS.
 - **Root disease:** very large areas of infection no longer take minutes.
-- **Several stands in one run:** values that FVS keeps from one stand to the next (structure class settings, species codes, fuels, snags of the stand pictures) are kept in the same way.
 - **Stop and restart:** the mean annual increment in SO, undated activities, tree labels, ORGANON increments, root disease and mistletoe values and the snags of the stand pictures are the same after a restart as in FVS.
 - **Stand pictures:** numbers and positions of dead trees in stands with more deaths than trees in a record, and after a stand with too many objects; the crown width of the dead trees of the inventory with `FIXCW`.
 - **Library interface:** `fvsStandID` returns the control number of the stand.
@@ -308,7 +317,7 @@ intention is not clear is still the same as in FVS.
   they can be large: in one stand in NC 901 trees per acre in place of 382.
 - **CR, runs with several stands and the fire model; this changes ordinary runs:** ponderosa pine has the crowns of the Black Hills only in the forests 203 and 207. In FVS every stand that comes after such a stand has them too, and with them other
   fires and mortality. Of 24 stands of ponderosa pine with a fire behind a Black Hills stand the summary changes in 20, in one from 3 trees per acre after the fire to 46.
-- **Tree lists:** in a run with several stands, a stand whose inventory has only dead trees no longer shows percentiles of the stand before. FVS prints there the percentile of an unrelated tree; it is 0 now, as when the stand is run alone.
+- **Tree lists:** in a run with several stands, a stand whose inventory has only dead trees no longer shows percentiles, point numbers (`ActPt`) and ages (`TreeAge`) of trees of the stand before.
 - **Root disease:** the infections of cycle 40 no longer pass to the next stand of 40 cycles.
 - **Cards:** a `PARMS( )` list with fewer values than the card has fields takes the defaults of the card (see above); an `IF` with an error is no longer evaluated; an activity of an event takes precedence over one without a date; `THINPRSC` with cut code -1 no longer affects the next thinning, and in a keyword file, where only a calling program could give the shares, it selects no tree; `CRNMULT` and `CALBSTAT` act only on their
   own stand; the year of spore infections in the root disease model.

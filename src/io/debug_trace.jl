@@ -221,8 +221,9 @@ _dbg_step(d::DbgSections, k::Symbol) = findfirst(x -> x[1] === k, d.steps)
 "The start of TREGRO in cycle `icyc`: from here on the text is kept per step."
 function dbg_cycle!(s, icyc::Int)
     dbg_icyc!(s, icyc)
-    dbg_any(s) || return
-    m = _mrep(s); m.sec === nothing || dbg_flush!(s)
+    # without DEBUG only for the warnings of the fertilizer model (FFERT), which come ahead of the messages of FMMAIN
+    m = _mrep(s); (m === nothing || !(dbg_any(s) || s.control.ifert_date >= 0 || !isempty(s.control.fertilize_events))) && return
+    m.sec === nothing || dbg_flush!(s)
     dbg(s, "MAIN", 0) && rpt(s, "(/,' CALLING TREGRO, CYCLE = ',I4)", icyc)                  # fvs.f:384; DEBUG of fvs.f:105: cycle 0
     p = pop!(dbg_saved(s), :stop7, false) ? 7 : 0                         # ISTOPRES in the first cycle after stop point 7
     h = dbg(s, "TREGRO"); h && _dbg_tregro_head(s, icyc, p)

@@ -200,3 +200,7 @@ fmpofl_spread_rate_sn_cs
 intree_decay_code_of_record
 metric_estab_tally_probability
 svstart_fuels_of_first_picture
+prtrls_values_of_request
+cvin_one_calibration_method
+bc_restart_mortality_rates
+opcopy_running_number

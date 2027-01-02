@@ -145,6 +145,12 @@ The tolerances cover the rounding of the printed values. Each rule was tried on 
 
 A way counts for FVSjl only if the corrected FVS gives equal stands for it too (`--with fvs`); where FVS treats the two differently, FVSjl does the same.
 
+### Each stand as in a run of its own
+
+`test/harness/sweep/alone.py` takes the runs with several stands, runs each later stand alone and compares every table. The order of the stands must not matter; only settings that are meant for the whole run (`RANNSEED`, `TREEFMT`,
+`SPCODES`, `REUSCORD` and the like) go along. On 886 random runs with 1,558 later stands, and 275 runs with insect models, this check found the values that FVS keeps from one stand to the next ([FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md)). With
+the corrections no table differs. About one case in seven of the sweep has several stands.
+
 ## Coverage
 
 **Keywords.** The tables in FVS's readers hold 491 entries: those of FVS itself and of fire, regeneration, root disease, mistletoe, climate, economics, shrub cover, the database, the four insect models and blister rust. The generator writes 425 of them, among them every card for fire, mistletoe, climate and economics. The cases with an inventory file also have the cards that describe the stand and its tree records. The sweep leaves out:

@@ -1860,8 +1860,11 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # deferred to just after it (rd_fire_post). jl ran RDCNTL here on the un-tripled list, then skipped RDEND, RDGROW and
     # the RD report and never RDTRIPped the driver (the report-time resize booked the tripled parts as RDESTB regen).
     rd_fire_post = rd_stand && (stash !== nothing) && _ffe_kill_due(s)
+    # The budworm and the tussock moth shorten trees (HT) ahead of RDTREG (gradd.f:103, :111, :131), and RDROOT takes the root radius of a small tree
+    # from HT: in a cycle that does not triple RDTREG waits for them too.
+    rd_ins_post = rd_stand && ins && stash === nothing
     dbg_sec!(s, :rdtreg)
-    if !(rd_post_triple || rd_fire_post)                             # WRD gradd.f RDTREG seam — inert unless an RDIN block is active
+    if !(rd_post_triple || rd_fire_post || rd_ins_post)                             # WRD gradd.f RDTREG seam — inert unless an RDIN block is active
         rpt_on(s) && (_mrep(s).e[:gen_rdtreg] = (Int(s.control.cycle), length(get(_mrep(s).e, :gen, ()))))     # FMMAIN comes before RDTREG (gradd.f:118/131): see `gen_id_fmmain!`
         root_disease_treg!(s, fint)
     end
@@ -1927,7 +1930,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     if br_on
         fire_cyc ? (rd_fk = Float32[]) : (post_book = true)
     end
-    rd_fp = rd_fire_post ? Float32[] : nothing
+    rd_fp = rd_fire_post || (rd_ins_post && fire_cyc) ? Float32[] : nothing
     rd_prob = old_tpa               # PROB at RDTREG, by record: TRIPLE's split of it in a cycle that triples
     rd_ba0 = s.plot.basal_area      # PLOT BA as DENSE left it at the cycle start; mortality_and_fire! re-DENSEs post-fire
     dbg_sec!(s, :morts)
@@ -1956,6 +1959,11 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
                 t.mort_pa[c] = m
             end
         end
+    elseif rd_ins_post && fire_cyc               # RDTREG on the full PROB; its RDEND follows below
+        surv = t.tpa[1:t.n]; copyto!(t.tpa, 1, rd_fp, 1, t.n)
+        ba_post = s.plot.basal_area; s.plot.basal_area = rd_ba0
+        root_disease_treg!(s, fint)
+        s.plot.basal_area = ba_post; copyto!(t.tpa, 1, surv, 1, t.n)
     end
     s.control.dm_mrt_defer = false
     if ins && !fire_cyc && stash === nothing     # untripled cycle: the insect kill goes into MORTS' WK2 (mort_killed) before RDEND
@@ -1967,6 +1975,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
         pofl_late && pofl_hook(s, nothing)
         s.control.fatal && return nothing
         fuel_late && ffe_fuel_update!(s, fuel_period; burnt = pf_fire_cyc)
+        rd_ins_post && (dbg_sec!(s, :rdtreg); root_disease_treg!(s, fint))      # gradd.f:131, on the full PROB
         kb = s.scratch.mort_killed
         length(kb) < nlive && resize!(kb, nlive)
         @inbounds for i in 1:nlive; kb[i] = wk2i[i]; t.tpa[i] = max(0f0, old_tpa[i] - wk2i[i]); end

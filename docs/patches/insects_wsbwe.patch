@@ -93,6 +93,15 @@
                 LBWEGO=.TRUE.
                 LREGO=.TRUE.
                 LCALBW=.TRUE.
+@@ -254,6 +254,8 @@
+          IACTC = 2150
+          CALL OPNEW (KODE,IYRCUR,IACTC,0,PRMS)
+          IACT(I,4)=IYRCUR
++         ISEQDN=ISEQDN+1
++         ISEQ(I)=ISEQDN
+       ELSEIF (KRECVR.NE.0) THEN
+          IF (DEBUG) WRITE (JOSTND,*) 'IN BWEDR: OPNEW 2154 YR=',IYRCUR
+          I=IMGL
 --- a/wsbwe/bweest.f
 +++ b/wsbwe/bweest.f
 @@ -37,6 +37,9 @@
