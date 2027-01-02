@@ -282,6 +282,8 @@ height, which is the height of the break for a broken tree, from one tree only. 
 - **Reports:** order and content of several `DEBUG` lines, `CALIBRATION STATISTICS`, `COVER` and `FVS_Compute` columns.
 - **Guide:** the card that protects a species from cuts is [`SPLEAVE`](docs/guide/keywords/thinning.md#spleave). The guide also named `LEAVESP`, which is not a keyword: FVS and FVSjl refuse it, and the species was not
   protected. New is a section on [`PARMS( )`](docs/guide/keywords/events.md#expressions-as-field-values-parms-).
+- **Tree files:** text in a number column of a tree record ends the run with an error that names the record and the columns. It was read as 0. FVS stops there, too. Numbers such as `1.5D2` are read as FVS reads them.
+- **Runs that end before `PROCESS`** leave the files that their cards have opened, as in FVS.
 
 ### Known limitations
 
