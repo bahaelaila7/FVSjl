@@ -52,9 +52,8 @@ end
     @test length(ins) == length(outs) == 57     # 54-57: the particle inside the plume, whose profile points are more than 2 cm apart
     for (n, (a, b)) in enumerate(zip(ins, outs))
         v = parse.(Float64, split(a)); w = split(b); e = parse.(Float64, w[2:6])
-        r = FVSjl.cfim_driver(Float32[v[1:25]; 0], Float32(v[26]), v[27])
-        tp = r.flag == 1 || isnan(r.tp) ? 0.0 : r.tp
-        @test (n, r.flag, r.ibyram, r.ros, r.flameheight, tp, r.x2) == (n, parse(Int, w[1]), e...)
+        r = FVSjl.cfim_driver(Float32[v[1:25]; 0], Float32(v[26]))
+        @test (n, r.flag, r.ibyram, r.ros, r.flameheight, isnan(r.tp) ? 0.0 : r.tp, r.x2) == (n, parse(Int, w[1]), e...)
     end
 end
 
@@ -80,7 +79,7 @@ end
     mois = zeros(Float32, 2, 5); mois[1, 1:3] .= (0.06f0, 0.06f0, 0.07f0); mois[2, 1:2] .= 1f0
     s.fire.user.folmc = 80f0
     for (models, flag) in (([(4, 1f0)], 1), ([(8, 1f0)], 0), ([(4, 0.5f0), (8, 0.5f0)], 1), ([(8, 0.5f0), (4, 0.5f0)], 1))
-        s.control.cfim.input[25] = 1f0; s.control.cfim.input[8] = 60f0; s.control.cfim.x2 = 0.0
+        s.control.cfim.input[25] = 1f0; s.control.cfim.input[8] = 60f0
         @test FVSjl.fmcfim!(s, models, mois, 15f0, 4, 50f0, 77f0).canburn == flag
     end
     @test s.control.cfim.input[22] == 0.8f0
@@ -101,21 +100,6 @@ end
     @test c.input[7:9] == Float32[1, 150, 8]
     FVSjl.cfim_usecfim!(c, (; present = [true, false, true, false, false, false, true], values = [-5.0, 0, 410, 0, 0, 0, -1]))
     @test (c.on, c.bd, c.dc) == (true, 0f0, 300f0) && c.input[[17, 16, 19, 21, 23]] == Float32[410, 3092, 5401, 0.00074, 0]
-end
-
-# What the next stand of the run starts from: the C++ static x2, and in ON all of /CFIMCOM/ that its own keywords do not set.
-@testset "CFIM carry between stands" begin
-    for vc in ("BC", "ON")
-        v = FVSjl.variant_from_code(vc)
-        p = FVSjl.CfimState(); p.on = true; p.bd = 60f0; p.dc = 200f0; p.input .= 1:26; p.x2 = 18.0; p.tp = 431.5; p.listed = true
-        c = FVSjl.CfimState(); FVSjl.cfim_init!(c, v); FVSjl.cfim_carry!(c, p, v)
-        @test c.x2 == 18.0 && (c.tp, c.listed) == (431.5, true)
-        @test (c.on, c.bd, c.dc) == (vc == "ON" ? (true, 60f0, 200f0) : (false, 80f0, 300f0))
-        @test c.input[7:9] == (vc == "ON" ? Float32[7, 8, 9] : Float32[1, 150, 8])
-        c = FVSjl.CfimState(); FVSjl.cfim_init!(c, v); c.set_use = c.set_calc = true; c.bd = 70f0; c.input[7] = 3f0
-        FVSjl.cfim_carry!(c, p, v)
-        @test (c.on, c.bd, c.input[7], c.x2) == (false, 70f0, 3f0, 18.0)
-    end
 end
 
 @testset "USECFIM / CFIMCALC, all tables vs FVS{bc,on}_cfim" begin

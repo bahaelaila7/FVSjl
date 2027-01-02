@@ -2,7 +2,7 @@
 """Goldens of the older fixtures that have no make_goldens.py of their own, from the repaired reference (FVS with the corrections of docs/patches that FVSjl has; docs/testing/FINAL_SWEEP.md).
 Run from this directory:  FVS_REPAIRED=<folder of FVS<v>> python3 make_repaired.py [set ...]
 Every set runs its key files as the test does and rewrites a golden only if a row changed: timeint5, crnmult, besttree, metric_dbs, svs_engine, scenarios, kwgap, westside_volume,
-escprs, tiered_ti10, rd_tables, mainout, fire_activity, thinrdsl, keyword_coverage, west_estab, eastcascades;
+escprs, tiered_ti10, rd_tables, mainout, fire_activity, thinrdsl, keyword_coverage, west_estab, eastcascades, point_ba;
 and cells:<folder>[:<cases>] for the folders of the tiered suite and of the keyword cases (see `cells`)."""
 import csv, glob, os, re, shutil, sqlite3, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); REF = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/ref4'); PROJECT = os.path.abspath(HERE + '/../..')
@@ -136,6 +136,10 @@ def rd_tables():
 
 def eastcascades():
     b = HERE + '/eastcascades/ecvol'; put(b + '_oracle.rows', rows(text(run('ec', text(b + '.key'), [b + '.tre'], 'ecvol') + '/ecvol.sum'))[0] + '\n', key=rows)
+
+def point_ba():
+    for k in sorted(glob.glob(HERE + '/point_ba/*.key')):
+        v = os.path.basename(k)[:2]; put(k[:-4] + '.live.rows', '\n'.join(rows(text(run(v, text(k), [(HERE + '/point_ba/stand.tre', 's.tre')]) + '/s.sum'))) + '\n', key=rows)
 
 def west_estab():
     """west_estab: FVS_TreeList of the planted trees (all records from the first new one on), and the rows of the summary for KT."""

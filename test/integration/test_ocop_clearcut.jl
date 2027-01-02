@@ -21,14 +21,11 @@
 #           the clearcut DGDRIV flips it even-aged (INDS(4)=1), so the cycle-2 EXECUTE sees STAGE=5, BHAGE=STAGE−5=0 and EDIT_RUN
 #           stops it (SERROR(6), execute2.f:529). Nothing is written: the cycle copies back /ORGANON/ DGRO/HGRO/CR2/MORTEXP as
 #           they stood (all 0 — ORGANON never ran) ⇒ DDS floor, HTG floor, ICR 1, FVS-native mortality. The stock oracles SIGFPE on
-#           that DGRO=0 at {op,oc}/dgdriv.f ALOG(0); goldens from the private FVS{op,oc}_dgdfix (docs/FVS_SOURCE_BUGS.md).
-#   opcc2s  two stands in one run: opcca0's stand uncut (ORGANON every cycle), then the ageless clearcut stand (STAND_CN+'Z');
-#           /ORGANON/ DGRO/HGRO/CR2/MORTEXP have no per-stand reset ({oc,op}/grinit.f:390-405 clears IORG &c, :422-427 STOR, not
-#           those), so stand B's EDIT_RUN-error cycles copy back stand A's last EXECUTE and CROWN reads stand A's CR2 for the slots
-#           stand B's ESTAB fills (stale IORG=1) — FVSjl carries StandState.calib.organon_com across stands (organon_cr2_slot).
-#   occc2s  occca0 likewise (live stand B differs from occca0 through the other run-level carries; MEASURED: dropping the
-#           /ORGANON/ carry or the COMMON-CR2 crown read fails opcc2s only, so the copy-back itself is pinned by opcc2s).
-# Goldens (test/fixtures/ocop_clearcut/make_goldens.py, FVSop_up/FVSoc_up [+ _dgdfix] 2026-12-23): <case>.sum.save + SHA-256 over
+#           that DGRO=0 at {op,oc}/dgdriv.f ALOG(0); goldens from the corrected FVS.
+#   opcc2s  two stands in one run: opcca0's stand uncut (ORGANON every cycle), then the ageless clearcut stand (STAND_CN+'Z'). FVS copied
+#           back what ORGANON left of the first stand in the cycles that EDIT_RUN stops; in the corrected FVS and in FVSjl the second stand
+#           is opcca0's (docs/patches/fvs_tree_values_of_earlier_stand.patch). occc2s: occca0 likewise.
+# Goldens (test/fixtures/ocop_clearcut/make_goldens.py, the corrected FVS of test/harness/sweep/reference): <case>.sum.save + SHA-256 over
 # FVS_TreeList / FVS_StrClass (every column but CaseID, full Float64 bits).
 
 using Test, FVSjl, SQLite, SHA

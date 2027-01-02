@@ -739,8 +739,6 @@ function regen_rpt_emit!(s::StandState)
     prbstk = if fam === :estb || fam === :ak
         p = r.sumprb / r.dupnpt                              # SUMPRB=SUMPRB/DUPNPT
         s.estab.stoadj < 0.0001f0 ? 0f0 : p
-    elseif met && !c.ev_x.sumprb_set
-        0f0                                                  # metric/strp/estab.f:779: SUMPRB keeps 0 until a species has trees
     else
         1.1f0
     end
@@ -770,7 +768,6 @@ function regen_rpt_emit!(s::StandState)
     acr = 0.4046945f0; ftm = 0.3048f0                       # METRIC.F77 ACRtoHA, FTtoM
     for i in eachindex(r.tottpa)
         (r.tottpa[i] <= 0f0 && r.bestpa[i] <= 0f0 && r.pastpa[i] <= 0f0) && continue
-        met && (prbstk = 1.1f0; c.ev_x.sumprb_set = true)
         aveht = r.sumpx[i] / (r.sumpi[i] + 0.00001f0)
         r.bestpa[i] < 0.5f0 && (aveht = 0f0)
         totpct = (r.tottpa[i] / ttp) * 100f0

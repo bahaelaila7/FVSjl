@@ -912,10 +912,10 @@ function sum_part5!(run::SumRun, wwpb_barrier)
                         pfr = fmpofl_report(st, Int(r.year); cyclen = per, fire_basis = true)
                         pfr === nothing || push!(potfire_collect, (r.year, pfr, c == 0))   # c==0 ⇒ ICYC 1 (DBSFMPFC)
                         (ev_ffe && pfr !== nothing) && _ev_snap(st)
-                    elseif fire_this_cycle && st.fire !== nothing && st.fire.active && fmshrub_variant(st.variant) && Int(st.fire.burnyr) == Int(r.year)
-                        # the post-burn FMCFMD3 (fmmain.f:189-190) still calls FMSHRUB without a PotFire report
+                    elseif fire_this_cycle && st.fire !== nothing && st.fire.active && fmshrub_variant(st.variant)
+                        # FMCFMD3 calls FMSHRUB without a PotFire report too: in FMBURN each year (also when only piles burned), again after a fire (fmmain.f:189-190)
                         select_fuel_models(st, fuel_moisture(1, st.variant); fire_basis = true, year = Int(r.year),
-                                           shrub_phase = 2)
+                                           shrub_phase = Int(st.fire.burnyr) == Int(r.year) ? 2 : 1)
                     end
                     fm_end(st, pfr)
                     snaginit_pending && (ffe_add_snaginit!(st); snaginit_pending = false)   # the FMSNAG of the annual loop that follows

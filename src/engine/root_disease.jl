@@ -1619,9 +1619,6 @@ BBCLEAR, END (RRDOUT/BBOUT recognized no-ops). Populates `s.root_disease`.
 function kw_rdin!(s::StandState, rec, kr::KeywordReader)
     if s.root_disease === nothing
         s.root_disease = RootDiseaseState()
-        # IBBOUT / ISDOUT are not reset by rdinit.f, so a stand inherits the previous stands' BBOUT / INFSIMS output requests
-        s.root_disease.ibbout = kr.rd_ibbout; s.root_disease.isdout = kr.rd_isdout
-        s.root_disease.imcout = kr.rd_imcout
     end
     rd = s.root_disease
     rd.irtspc = copy(rd_irtspc_for(s.variant))  # rdblk1<v>.f — per-variant host crosswalk
@@ -1677,7 +1674,6 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
             # rdin.f:1096-1100: ISDOUT = 0, or (field 2 non-blank) 25 / INT(field 3) when field 3 > 0 — RDIOUT's unit
             rd.isdout = Int32(0)
             r.present[2] && (rd.isdout = Int32(25); (r.present[3] && r.values[3] > 0f0) && (rd.isdout = Int32(trunc(Int, r.values[3]))))
-            kr.rd_isdout = rd.isdout
             xe(s, :rdin, 801, r.name, rd.ninsim)
             rd.isdout > 0 && xe(s, :rdin, 802, rd.isdout)
         elseif k == "INFKILL"               # rd/rdin.f option 13 :1403-1495
@@ -1758,7 +1754,7 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
         elseif k == "PLOTINF"               # rd/rdin.f option 36 :2618-2703
             rd_in_plotinf!(rd, s, r, kr)
         elseif k == "BBOUT"                 # rd/rdin.f option 35 :2587-2616: IBBOUT = 999 ⇒ RDOAGM calls RDBOUT
-            rd.ibbout = true; kr.rd_ibbout = true
+            rd.ibbout = true
             xe(s, :rdin, 3501, r.name)
         elseif k == "RRDOUT"                # rd/rdin.f option 12 :1395: IRDOUT = 1 ⇒ RDPR calls RDDOUT (rdpr.f:107) ⇒ DBSRD2
             rd.irdout = true
@@ -1770,7 +1766,6 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
         elseif k == "SMCOUT"                # rd/rdin.f option 34 :2576-2577: IMCOUT = 26, or field 1 when > 0
             rd.imcout = Int32(26)
             (r.present[1] && r.values[1] > 0f0) && (rd.imcout = Int32(trunc(Int, r.values[1])))
-            kr.rd_imcout = rd.imcout
             xe(s, :rdin, 3401, r.name, rd.imcout)
         elseif k == "COMMENT"               # rd/rdin.f option 11 :1361-1387: echo records up to one starting with 'END '
             xe(s, :rdin, 1101, r.name)

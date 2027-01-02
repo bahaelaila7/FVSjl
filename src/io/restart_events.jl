@@ -27,7 +27,6 @@ The other way, with the codes of the stand before behind them. Each expression g
 function _r_codes!(c::FvsCommon, s::StandState, prev)
     e = _ev_code!(s); n = Int(val(c, :ICOD)) - 1; p = c[:PARMS]; top = Int(val(c, :ITOPRM))
     fill!(e.cod, _EVC_NONE); copyto!(e.cod, 1, c[:IEVCOD], 1, n); fill!(e.con, NaN32); copyto!(e.con, top + 1, p, top + 1, length(p) - top); e.icod = n + 1; e.itoprm = top
-    prev === nothing || ev_carry!(s, prev)
     return
 end
 "The codes at `k`, with the 0 at their end."

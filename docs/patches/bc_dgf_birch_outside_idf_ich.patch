@@ -1,0 +1,21 @@
+--- a/canada/bc/dgf.f
++++ b/canada/bc/dgf.f
+@@ -1944,7 +1944,8 @@
+ 
+             SELECT CASE (ISPC)
+ 
+-            ! new birch IDF model form in IDF; old form in ICH
++            ! new birch IDF model form in IDF; old form in ICH AND ELSEWHERE,
++            ! WHERE BIRCH HAS NO COEFFICIENTS, LIKE OTHER SPECIES THERE
+             CASE (11,15)
+               IF (INDEX(BEC%Zone,'IDF') .GT. 0) THEN
+                 D2    = MAX(D,1.0)  ! CONSTRAIN TO 1 CM
+@@ -1952,7 +1953,7 @@
+                   DDS   = DGLD1(ISPC) * (D2 **
+      >              (DGDBAL1(ISPC) + DGDBAL2(ISPC) * BALD1)) *
+      >              EXP(DGDSQ1(ISPC) * D2 * D2)
+-              ELSEIF (INDEX(BEC%Zone,'ICH') .GT. 0) THEN
++              ELSE
+                   DDS = CONSPP
+      >              + DGLD1(ISPC)   * D
+      >              + DGDSQ1(ISPC)  * D*D

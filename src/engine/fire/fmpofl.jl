@@ -132,7 +132,6 @@ function _pofl_fmcfir(s::StandState, models, mois::AbstractMatrix{Float32}, f, s
         for (a, b) in (("SFRATE(FMOIS) = ", f.sfrate), ("SFRATE(2) = ", sfr2), ("RACT = ", ract), ("RINIT1 = ", rinit1), ("CRBURN = ", crburn)); trl(s, a, b); end
         trf(s, "(' FMCFIR FMOIS=',I2,' CFTMP=',A,' OINIT1=',F13.3,' OACT1=',F13.3,' RFINAL=',F13.3)", fmois, rpad(cftype, 8), oinit, oact, rfinal)
     end
-    s.control.ev_x.firtype = cftype == "PASSIVE" ? 2 : cftype == "SURFACE" ? 3 : 1
     return (; cftype, crburn, oinit, oact, rfinal)
 end
 
@@ -388,7 +387,6 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         kept = _on_pofl_models(fs, Int(year)); isempty(kept) && (kept = nothing)
     end
     sc = Vector{Any}(undef, 2)
-    rfin = s.control.ev_x.rfinal                     # FFE COMMON RFINAL: FMCFIR sets it only past its CBD>0 return
     rfk = Float32[0f0, 0f0]
     for (k, fmois) in enumerate((1, 3))
         pc = fs.params.potf[k]
@@ -411,7 +409,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
                  kept !== nothing ? kept :
                  (_pofl_reselect(s.variant) || base_models === nothing) ?
                  select_fuel_models(s, mois; fire_basis = fire_basis, year = year,
-                                    shrub_phase = fire_basis ? 2 : 1, actcbh = cf.actcbh) : base_models   # post-burn FMCFMD3 (fmmain.f:190) = call 2
+                                    shrub_phase = Int(fs.burnyr) == Int(year) ? 2 : 1, actcbh = cf.actcbh) : base_models   # only FMCFMD3 after a fire (fmmain.f:190) is call 2, not after burned piles
         end
         fs.swind = swind_save; fs.burnseas = seas_save
         if tr
@@ -437,10 +435,8 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         if ci !== nothing                              # FMCANC replaces FMCFIR's crown fire; no torching / crowning index
             cfir = (; fmcanc(cf.cbd, ci.canburn, ci.ros, fwind, mois[1, 1]; fuel = cs.input[25], tcload = Float32(cf.tcload))..., oinit = -1f0, oact = -1f0)
             tr && _tr_fmcanc(s, fmois, cf.cbd, cfir)
-            rfin = cfir.rfinal                         # set whatever CBD is
         end
-        (!east && cf.cbd > 0f0) && (rfin = cfir.rfinal)
-        rfk[k] = rfin
+        rfk[k] = cfir.rfinal
         if cfir.crburn > 0f0                                                           # fmpofl.f:188-196
             finten = (f.hpa + cf.tcload * 7744.8f0 * cfir.crburn) * cfir.rfinal / 60f0
             flb = 0.45f0 * fpow(finten, 0.46f0)
@@ -470,7 +466,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
     mw(m) = (ntuple(i -> i <= length(m) ? Int(m[i][1]) : 0, 4),
              ntuple(i -> i <= length(m) ? Float64(unsafe_trunc(Int, m[i][2] * 100f0 + 0.5f0)) : 0.0, 4))
     smod, swt = mw(filter(x -> x[2] > 1f-6, sc[1].models)); fmod, fwt = mw(sc[2].models)
-    s.control.ev_x.rfinal = rfin
+    s.control.ev_x.rfinal = rfk[2]                   # a restart file has it
     cmois = (sc[1].mois, sc[2].mois)      # FVS_PotFire_Cond; metric FMPOFL (:324): docs/patches/metric_fmpofl_cond_moisture.patch
     row = (; surf_sev = sc[1].surf, surf_mod = sc[2].surf, tot_sev = sc[1].pflam, tot_mod = sc[2].pflam,
             type_sev = sc[1].cftype, type_mod = sc[2].cftype, ptorch_sev = 0f0, ptorch_mod = 0f0,

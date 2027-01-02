@@ -398,12 +398,3 @@ function op_parms!(s, args, vals)
     return
 end
 
-"""
-OPNEW does not set ISEQ (what OPSORT sorts activities of one date on) and no routine clears it between stands, so an activity that a model
-files during the run (the budworm's years, bwedr.f:255) sorts by what the stand before left in its place, 0 in a first stand.
-"""
-function op_carry_iseq!(s::StandState, prev::StandState)
-    o = _opcom(s); q = _opcom(prev); (o === nothing || q === nothing) && return
-    k = o.imgl; k <= length(o.iseq) && copyto!(o.iseq, k, q.iseq, k, length(o.iseq) - k + 1)
-    return
-end

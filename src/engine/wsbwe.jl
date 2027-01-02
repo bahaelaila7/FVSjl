@@ -40,17 +40,19 @@ const wsbwe_pow = powf
 end
 @inline wsbwe_ifix(x::Float32) = trunc(Int, x)   # Fortran IFIX (truncate toward zero)
 
-"The locals that keep their values between calls, in one process: bwep1.f, bwep3.f, BWENOR (bwewea.f)."
-Base.@kwdef mutable struct BweRun
-    head1::Bool = true; head3::Bool = true                                # HEADER
-    lyrcur::Int = 0; lstage::Int = 0; lspec::Int = 0; lsize::Int = 0      # bwep1.f
-    lastyr::Int = 0; iyr::Int = 0                                         # bwep3.f
-    iset::Bool = false; gset::Float32 = 0f0                               # BWENOR
+"Which of the tables of BWOUTPUT 1 to 7 have their heading: it is written once in a run."
+struct BweRun
+    head::Vector{Bool}
 end
+BweRun() = BweRun(fill(false, 7))
 
 "The commons BWESTD, BWECOM, BWECM2 and BWEBOX as far as they live from cycle to cycle (bweint.f sets the start values)."
 Base.@kwdef mutable struct BweCom
     run::BweRun = BweRun()
+    # the locals of bwep1.f (the row before; 0: none), bwep3.f and BWENOR (bwewea.f). Each stand starts anew (BWEINT, docs/patches/insects_wsbwe.patch).
+    lyrcur::Int = 0; lstage::Int = 0; lspec::Int = 0; lsize::Int = 0
+    first3::Bool = true; lastyr::Int = 0; iyr::Int = 0
+    iset::Bool = false; gset::Float32 = 0f0
     # stand and foliage (BWESIT, BWEDR)
     folpot::Array{Float32,3} = zeros(Float32, 6, 9, 4); foladj::Array{Float32,3} = zeros(Float32, 6, 9, 4)
     fnew::Matrix{Float32} = zeros(Float32, 9, 6); fold1::Matrix{Float32} = zeros(Float32, 9, 6)

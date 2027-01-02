@@ -45,6 +45,8 @@ special keyword. The numbers are from FVS with and without the correction.
 - **Budworm:** earlier top kill counts in the top kill equation, and a height class without host trees is no longer taken as defoliated by the regeneration model.
 - **Mistletoe in BC:** the ratings leave out trees under 1 inch, as in the other variants, and `DMBCA` (biological control) works. FVS always refuses the card.
 - **`GROWTH`:** the period of the height growth on the card is used in the calibration of small trees, as it is when it comes from a database. The tree list shows the period of the diameter growth.
+- **Seedlings on a sample point that a thinning has emptied (CI, WC, PN, OP):** when it was one of the last points of the stand, they grew in their first years as if the trees that were cut still stood there, in a later
+  stand of a run with the trees of the stand before.
 - **Mean annual increment in the last row of the summary:** it contains the removals of the last cycle and the age of `RESETAGE`. A run with one more cycle gave another value for the same year.
 - **Last row of `FVS_Summary2`:** `SDIMax` and `RDSDI`, and the structure class of the last year, use the maximum density of that year. FVS keeps the one of a cycle before: for planted bare ground after one cycle it writes a maximum of 1 and a relative density of 600 percent, where 820 and 0.7 percent are right.
 - **Size and stocking class in `FVS_Summary2`** are those of the year of the row, as in `FVS_Summary`. FVS writes those of the next cycle in every row but the last; in BC and ON the forest type as well. In BC and ON the last row no longer repeats the growth and the mortality of the cycle before.

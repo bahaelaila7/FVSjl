@@ -73,14 +73,9 @@ function _forkod_known(::StandState, ::Kootenai, k::Int)
     k = _kt_forkod_pad(k)
     return k <= 0 || div(k, 100000) in KT_JFOR
 end
-# ak/forkod.f: `LOGICAL FORFOUND/.FALSE./` is DATA-initialized (implicitly SAVEd) and never reset, and only the JFOR
-# search sets it ⇒ once any stand of the run has matched JFOR, no later code raises FVS03 (MEASURED FVSak_up: of 45
-# ascending probe codes only the 7 below the first JFOR hit, 703, warn). `ak_forfound` is carried across stands.
-function _forkod_known(s::StandState, ::SoutheastAlaska, k::Int)
-    (k == 1002 || k == 1003 || k == 701) && return true
-    k in AK_JFOR && (s.control.ak_forfound = true; return true)
-    return s.control.ak_forfound
-end
+# ak/forkod.f: three codes of its own, else the JFOR search. FVS never sets FORFOUND back, so after one stand with a known forest no later
+# code is reported (docs/patches/extension_values_of_earlier_stand.patch).
+_forkod_known(::StandState, ::SoutheastAlaska, k::Int) = k in (1002, 1003, 701) || k in AK_JFOR
 
 """
     forkod_errgro!(s, kodfor)

@@ -122,12 +122,5 @@ function bc_v2_dgf!(s::StandState)
         wk2[i] = bc_v2_dds(sp, d, bal, cr, conspp, dgdsq[sp])
         D && rpt(s, _F_DGF_CCF, i, sp, d, bal, cr, relden, p.basal_area, wk2[i])
     end
-    # The V2 branch runs in the same canada/bc/dgf.f DO 20 ISPC / DO 10 I3 loop as V3, so DGF's local DDS is left at the last
-    # tree of the species-major order — what a later V3 stand's EP/OH outside IDF/ICH reads first (dgf.f:1950-1964; the
-    # c.bc_dgf_dds carry, run_keyfile). MEASURED FVSbc_calib: KAM-MSdk/01 (V2big) then KAM-SBSmm/03 on EP/OH only.
-    @inbounds for i in species_major_order(s)
-        sp = Int(t.species[i])
-        (t.dbh[i] > 0f0 && 1 <= sp <= nsp) && (c.bc_dgf_dds = wk2[i])
-    end
     return s
 end

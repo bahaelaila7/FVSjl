@@ -289,7 +289,7 @@ def compose(v, folder, positions, seq, design, each=False, export=True):
         key = "\n".join(["STDIDENT", st.cn, C.DATABASE, C.card("NUMCYCLE", 8), *cards, "ECHOSUM", "PROCESS", "STOP", ""])
         cases.append(dict(id=f"{v}-each-{n}", variant=v, stand=st.cn, form="database", trees=st.live, year=st.year, level="all", block=0, kind="each", what=[n], wants=wants, keywords=[], key=E.with_evidence(key, v), **({"insects": True} if n in P.INSECTS else {}), **({"files": f} if (f := weather(cards)) else {})))
     for p in () if each else positions:
-        cn, use = seq[p]; r = random.Random(f"{VERSION}-{v}-{cn}-{use}"); st, kind, names, cards, wants, ins = one(cn, use, r); form = "database" if ins else r.choices(list(FORMS), FORMS.values())[0]
+        cn, use = seq[p]; r = random.Random(f"{VERSION}-{v}-{cn}-{use}"); st, kind, names, cards, wants, ins = one(cn, use, r); form = r.choices(("database", "several"), (3, 1))[0] if ins else r.choices(list(FORMS), FORMS.values())[0]
         level = r.choices(("sum", "out", "all"), LEVELS.get(kind, (25, 25, 50)))[0]; cycles = r.choice([5, 8, 10, 10, 12, 15, 20]); more = {}; f = frame(st, cycles, r, kind); body = cards + reports(v, level, cards, r)
         if r.random() < .1 and st.live and form != "several": columns[cn] = given(v, r)
         more.update(weather(body)); text = "\n".join(body)
@@ -302,8 +302,9 @@ def compose(v, folder, positions, seq, design, each=False, export=True):
         if form == "several":                                                              # one to three stands more, each with a plan of its own
             for j in range(r.choice([1, 1, 2, 3])):
                 cn2 = seq[r.randrange(min(2000, len(seq)))][0]; s2, k2, n2, c2, _, i2 = one(cn2, 1, random.Random(f"{VERSION}-{v}-{cn}-{use}-{j}"))
-                if i2: c2, n2 = [], ["grow"]
+                if i2 and not ins: c2, n2 = [], ["grow"]                                    # only the program of the insect models has them
                 key += ["STDIDENT", cn2, C.DATABASE] + frame(s2, r.choice([3, 5, 10]), r, k2) + c2 + reports(v, level, c2, r) + ["ECHOSUM", "PROCESS"]; x["what"] = x["what"] + ["|"] + n2
+        more.update(weather(key))
         if form == "stopped": x["stop"] = [r.randint(1, 7), st.year + r.choice([0, 5, 10, 10, 20, 20, 30])]
         if ins: x["insects"] = True
         if more: x["files"] = more

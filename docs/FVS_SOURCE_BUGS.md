@@ -4388,6 +4388,22 @@ Correction: the limit of SCRIB.
 
 **Divergence from stock FVS:** board feet of trees whose logs are wider than 120 inches. FVSjl never had the fault. Correction for FVS: [nvel_r9bdft_wide_logs.patch](patches/nvel_r9bdft_wide_logs.patch). The reference programs for the tests do not contain it, because no test has such a tree.
 
+## vbase/ptbal.f:82-154 — a point that a thinning has emptied keeps its old basal area (CI, WC, PN, OP; 2027-01-02, repaired in 0.4.4)
+
+`PTBAL` computes PTBAA, the basal area per acre of each sample point, for the points 1 to NP, where NP is the highest number of a point that still has trees. When the
+trees of the last points of a stand are all cut (or die), NP becomes smaller, and the points above it keep the value they had before. The next trees on such a point are
+seedlings; they grow in `REGENT` before `DENSE` is called again, and the height growth of their first years depends on PTBAA (ci/regent.f:622-641; WC, PN and OP through
+vwc/smhgdg.f:246). In a run with several stands the value can come from another stand: PTBAA is not cleared between stands either.
+
+That this is not intended can be seen in three places: an emptied point with a lower number gets 0; without any trees in the stand all points are set to 0
+(ptbal.f:72); and the other values per point (BAAA, PCCF, PTPA, PTPAA) are set to 0 for all MAXPLT points at the start of `DENSE` (dense.f:139-143).
+
+Shown by runs: S248112 with the points 108 to 111 cut in 2000 and 600 seedlings planted in 2001 (test/fixtures/point_ba): PN has 54,012 board feet in 2040 instead
+of 56,531, WC 23,997 instead of 25,138, CI 15,301 instead of 15,298. Found by a comparison that needs no second program: a stand that comes later in a run has to give the results it gives alone
+(test/harness/sweep/alone.py); the second stand of CI-00731 had 2.1984 instead of 2.1993 inches mean diameter in 2038.
+
+**Divergence from stock FVS:** in FVSjl a point without trees has the basal area 0. Correction for FVS: [ptbal_points_without_trees.patch](patches/ptbal_points_without_trees.patch).
+
 ## Questions to the developers of FVS (2027-01-01)
 
 Here the source does not decide what is meant. FVSjl gives the result of FVS.

@@ -126,16 +126,16 @@ function bc_dgcon(ip::Integer, jp::Integer, elev_ft::Real, aspect::Real, slope::
 end
 
 """
-    bc_v3_dds(sp, ip, zone, d_in, bal_m2ha, cr_frac, conspp, brat, dds_prev) -> WK2 (ln DDS, inches)
+    bc_v3_dds(sp, ip, zone, d_in, bal_m2ha, cr_frac, conspp, brat) -> WK2 (ln DDS, inches)
 
 Port of the V3 metric DDS (canada/bc/dgf.f:1943-1996). `d_in`=DBH inches, `bal_m2ha`=BAL (m²/ha),
 `cr_frac`=crown ratio, `conspp`=DGCON+COR+DGCCF1·RELDN2·0.01, `brat`=BRATIO(sp, d_cm, 0).
 Default branch VALIDATED 97.1% bit-exact / 100% ≤1 ULP. Birch(11,15)/aspen(12,13) forms per source. `ip` = 0 (DGCONS
-skipped the species) runs with the all-zero block. `dds_prev` is DGF's local DDS as the previous tree left it (its WK2):
-the EP/OH CASE (11,15) assigns DDS only in an IDF or ICH zone, so in SBS/SBPS the tree converts that stale value.
+skipped the species) runs with the all-zero block (docs/patches/bc_site_unit_coefficients.patch). Birch in SBS and SBPS has no form of its own and
+takes the general one; FVS gives the tree the increment of the tree before it (docs/patches/bc_dgf_birch_outside_idf_ich.patch).
 """
 function bc_v3_dds(sp::Integer, ip::Integer, zone::AbstractString,
-                   d_in::Real, bal_m2ha::Real, cr_frac::Real, conspp::Real, brat::Real, dds_prev::Real = 0f0)
+                   d_in::Real, bal_m2ha::Real, cr_frac::Real, conspp::Real, brat::Real)
     z = ip > 0 ? BC_ZNKONST[ip] : BC_ZN_ZERO
     D   = Float32(d_in) * BC_INtoCM       # cm
     BAL = Float32(bal_m2ha)
@@ -147,13 +147,7 @@ function bc_v3_dds(sp::Integer, ip::Integer, zone::AbstractString,
     _linexp() = fexp(max(-9.21f0,
         Float32(conspp) + z.LD*D + z.DSQ*D*D + z.BAL*BAL +
         z.DBAL1*(BAL/D) + z.DBAL2*(BAL/flog(D+1f0)) + z.CR*CR))
-    dds = if (sp == 11 || sp == 15)                          # dgf.f:1950-1964: IDF power form, ICH linear-exp, else no assignment
-        occursin("IDF", zone) ? _power() : occursin("ICH", zone) ? _linexp() : Float32(dds_prev)
-    elseif (sp == 12 || sp == 13)
-        _power()
-    else
-        _linexp()
-    end
+    dds = (sp == 12 || sp == 13 || ((sp == 11 || sp == 15) && occursin("IDF", zone))) ? _power() : _linexp()
     # CM DG → ln(DDS) inches via DIB (dgf.f:1987)
     dds = (dds*dds + 2f0*dds*D*Float32(brat)) * BC_CMtoIN * BC_CMtoIN
     return max(-9.21f0, flog(max(0.001f0, dds)))
