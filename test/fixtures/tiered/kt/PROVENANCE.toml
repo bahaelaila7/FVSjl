@@ -17,3 +17,4 @@ sample_source = "VARIANT=IE AND s.LOCATION IN (110,113,114)"
 stands = ["720724089290487", "4718785010690", "22404917010497", "1627650292290487", "31445998010690", "251193174489998", "750215552290487", "196396140020004", "3021216010690", "31454370010690"]
 excluded_no_live_output = []
 live_no_output_cases = 0
+faults_listed_as_unclear = "2027-01-01: 11 tables and summaries are values of the corrected FVS (test/harness/sweep/reference) with the patches of docs/FVS_SOURCE_BUGS.md, section Faults that were listed as unclear; without these patches the same program gives the earlier values"

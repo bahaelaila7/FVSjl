@@ -26,7 +26,6 @@ const _SV_INtoM  = 0.0254001f0
 const _SV_FTtoM  = 0.3048f0
 const _SV_ACRtoHA = 0.4046945f0
 
-const _SVS_SIDE_IMPERIAL = 208.7103f0   # sqrt(43560) — square-acre side, feet (svgtpl.f:46)
 const _SVS_DIAI_FACTOR   = 0.04166667f0 # DBH(in) → stem radius(ft): 1/12 × 0.5 (svestb.f:308)
 
 # --- SVS state: the SVDATA / SVDEAD / FMSVCM commons of one stand -------------------------------------------------
@@ -69,7 +68,6 @@ mutable struct SVSState
     # SVMORT(0) (:164) comes after FMMAIN (:118) and FMKILL, and nothing resets FMPROB before the next FMSDIT
     fire_cycle::Int
     sngcnwt::Matrix{Float32}     # SNGCNWT(MXDEAD,0:3): CROWNW(0:3) of the tree when it died; only the API reads it (fvsSVSObjData)
-    prob_pile::Vector{Float32}   # PROB before this cycle's PILEBURN kill, which FVS takes off FMPROB only (fmtret.f:141-149)
 end
 
 function SVSState(stem::AbstractString, s::StandState)
@@ -88,10 +86,8 @@ function SVSState(stem::AbstractString, s::StandState)
              Float32[], Float32[], Float32[], 1, 0,
              zeros(Float32, 6), zeros(Float32, _SV_NFLPTS), zeros(Float32, _SV_NFLPTS),
              zeros(Float32, _SV_NFLPTS), 0f0, 0, 0f0, 0, Int(c.svs_nfmsvpx), 0f0, String[],
-             zeros(Float32, length(s.trees.tpa)), -1, zeros(Float32, _SV_MXDEAD, 4), Float32[])
+             zeros(Float32, length(s.trees.tpa)), -1, zeros(Float32, _SV_MXDEAD, 4))
 end
-
-@inline _svs_on(s::StandState) = s.svs isa SVSState
 
 # __powisf2 (libgcc): gfortran's REAL**INTEGER with a run-time exponent — square-and-multiply in single precision.
 @inline function _svs_powi(x::Float32, m::Integer)::Float32
@@ -286,11 +282,13 @@ function _svs_write_tree!(io::IO, sp2::AbstractString, rec::Integer, dbh::Float3
 end
 
 # --- minimal Fortran edit-descriptor emitters (fixed width, blank-filled, gfortran rounding) ---
-_svs_i(v::Integer, w::Integer) = lpad(string(v), w)
+"A number in its column: one that does not fit becomes asterisks, without the zero before the point if that is enough."
+_svs_w(t::String, w::Integer) = length(t) <= w ? lpad(t, w) : (u = replace(t, r"^(-?)0\." => s"\1."); length(u) <= w ? u : "*"^w)
+_svs_i(v::Integer, w::Integer) = _svs_w(string(v), w)
 _svs_i4(v::Integer) = lpad(string(v), 4, '0')                       # I4.4
-_svs_f(v::Real, w::Integer, d::Integer) = lpad(_fmt_fixed(Float64(v), d), w)
+_svs_f(v::Real, w::Integer, d::Integer) = _svs_w(_fmt_fixed(Float64(v), d), w)
 "Fortran F<w>.0 — nearest (ties to even), printed WITH a trailing decimal point (73.0 → \"   73.\")."
-_svs_f0(v::Real, w::Integer) = lpad(_fmt_fixed(Float64(v), 0) * ".", w)
+_svs_f0(v::Real, w::Integer) = _svs_w(_fmt_fixed(Float64(v), 0) * ".", w)
 
 """Format `v` with exactly `d` fractional digits the way gfortran's F edit descriptor does: the exact binary value rounded to
 nearest, an exact tie to EVEN (gfortran-16: 0.25 → F6.1 \"0.2\", 72.5 → F6.0 \"72.\") — C printf semantics."""
@@ -369,8 +367,8 @@ end
 
 # The systematic-sampling lottery shared by SVESTB's live and input-dead passes (svestb.f:174-274 / 540-626): per plot,
 # records sorted by DBH descending (RDPSRT .FALSE. on the pre-loaded NTRPLT), cumulative FRACAD in RMVSUM, one SVRANN
-# START per plot whose TOADD = PPP−IPLCNT−NTA is positive. `recs` = FVS record order; I1 > 0 with ITARGN ≠ 0 is the quirk
-# (svestb.f:248-254 / 607-611: a hit on a record that may not take objects advances START and sets X to the RECORD INDEX).
+# START per plot whose TOADD = PPP−IPLCNT−NTA is positive. `recs` = FVS record order; with I1 > 0 a record with ITARGN ≠ 0
+# takes no object.
 function _svestb_lottery!(s::StandState, sv::SVSState, recs::Vector{Int}, ppp::Vector{Float32},
                           iplcnt::Vector{Int}, ntoadd::Vector{Int}, fracad::Vector{Float32}, itotal::Int, tppp::Float32,
                           i1::Integer, itargn::Vector{Int}, tr::Bool = false)
@@ -411,7 +409,7 @@ function _svestb_lottery!(s::StandState, sv::SVSState, recs::Vector{Int}, ppp::V
             tr && rptl(s, "START=", start, " RMVSUM(", i, ")=", rmvsum[i], " X=", x)
             if start > x && start < rmvsum[i]
                 if i1 > 0 && itargn[i] != 0
-                    x = Float32(i); start = start + xint                 # X = (I): the RECORD index as REAL
+                    x = rmvsum[i]; start = start + xint                  # svestb_running_sum.patch
                     tr && rptl(s, "TOO BIG")
                     continue
                 end
@@ -878,12 +876,11 @@ function _svsnad_backdate!(sv::SVSState, idead::Int, imc::Int, iyear::Integer, f
     return nothing
 end
 
-# ICR(R): a tree that survived a fire of this cycle with a scorched crown carries it as -FMICR until the next CROWN (fmkill.f:94), so that
-# its snag has no crown in the pictures (svsnage.f:113)
+# The size of ICR(R): top kill, insects, pruning and a fire leave it negative until the next CROWN (svout.f:422 takes its size, too); docs/patches/svsnad_negative_crown.patch
 function _svs_icr(s::StandState, r::Integer)
     byp = s.fire === nothing ? nothing : s.fire.crown_bypass
-    byp !== nothing && r <= length(byp) && byp[r] != 0 && return -Float32(byp[r])
-    return Float32(s.trees.crown_pct[r])
+    byp !== nothing && r <= length(byp) && byp[r] != 0 && return Float32(abs(byp[r]))
+    return Float32(abs(s.trees.crown_pct[r]))
 end
 
 # One new snag slot IDEAD from object K = ISNADD(NSNGS−ISNAG) (svsnad.f:160-299 enough room; identical first-fill
@@ -1358,18 +1355,6 @@ function _svs_shadow_capture!(c::Control, t::TreeList, del::F) where {F}
     return nothing
 end
 
-"""
-The ITRE/DBH arrays a stand hands the next one (they are never cleared between stands): its final records in slots
-1..ITRN over its TREDEL leftovers above (Control.svs_shplot/svs_shdbh). Run after the stand's projection.
-"""
-function svs_shadow_end_stand!(s::StandState)
-    t = s.trees; c = s.control
-    @inbounds for k in 1:min(t.n, _SV_MXDEAD)
-        c.svs_shplot[k] = t.plot_id[k]; c.svs_shdbh[k] = t.dbh[k]
-    end
-    return nothing
-end
-
 # SVCMP2(IVAC,IREC) + SVCMP3 for one TREDEL move (tredel.f:101/105): live objects on record IREC follow it to IVAC.
 function svs_move!(s::StandState, ivac::Integer, irec::Integer)
     sv = s.svs; sv isa SVSState || return nothing
@@ -1776,6 +1761,7 @@ function svs_start!(s::StandState, stem::AbstractString; nimage0::Integer = 0, n
     if _svs_lfmon(s)
         # svstart.f:80 is SO's first FMCBA: ALLDWN/DECAYX/FALLX are set before cycle 1's FMSDIT and CUTS (fuel_additions.jl fmscro!)
         s.variant isa SouthCentralOregon && _so_snag_params!(s)
+        dbg_any(s) && tr_direct(() -> dbg_sdical!(s, 0), s)              # the maximum density for the fuels (svstart_fuels_of_first_picture.patch)
         _svs_with_fmcba_cwd(s, sv) do
             dbg_any(s) && _tr_svstart(s, s.fire.cwd)
             _svout!(s, sv, iy1, 0, "Inventory conditions"; icyc = 0)
@@ -2164,30 +2150,23 @@ _svs_lfmon(s::StandState) = s.fire !== nothing && s.fire.active
 
 # SVSTART with the FFE on (svstart.f:70-112): FMPROB = PROB, FMCBA(IY(1),1) loads the inventory fuels into CWD so the
 # "Inventory conditions" picture's SVCWD sees them, then FMPROB and CWD are zeroed again. FMCBA's ISWTCH=1 leaves the
-# fuel activities undone (fmcba.f OPDONE guards) and everything else FMCBA sets is recomputed by FMMAIN's own FMCBA
-# in cycle 1 — so the jl fire state is snapshotted around the picture and restored after it.
+# fuel activities undone (fmcba.f OPDONE guards); docs/patches/svstart_fuels_of_first_picture.patch takes back the cover and the basal areas
+# that cycle 1's FMCBA would find — so the jl fire state is snapshotted around the picture and restored after it.
 function _svs_with_fmcba_cwd(f::Function, s::StandState, sv::SVSState)
     saved = deepcopy(s.fire)
     sched = deepcopy(s.control.schedule)
-    pc = saved.shrub.prev_percov; tba = saved.fmtba
-    x = s.control.ev_x; de = s.density; keep = (x.hab_kodtyp, de.sdiac, de.atsdix, de.tprobac, de.sdi_cycle)
-    x.hab_kodtyp = x.fmkod0                                              # FMKOD, not yet this stand's (fmsdit.f:70)
-    de.sdiac = stand_sdi_reineke(s); de.atsdix = x.atsdix0; de.tprobac = NaN32; de.sdi_cycle = s.control.cycle   # FMSSTAGE: XBAMAX = ATSDIX (sstage.f:150)
+    de = s.density; keep = (de.sdiac, de.atsdix, de.tprobac, de.sdi_cycle)
+    de.sdiac = stand_sdi_reineke(s); de.atsdix = sdical_xmax(s); de.tprobac = NaN32; de.sdi_cycle = s.control.cycle   # FMSSTAGE: XBAMAX = ATSDIX (sstage.f:150)
     m = _mrep(s); told = m !== nothing && pop!(m.e, :fmcba_told, false)::Bool
     m === nothing || (m.e[:fmcba_svstart] = true)          # `ffe_done!`: ISWTCH = 1, no OPDONE ({v}/fmcba.f, e.g. ci/fmcba.f:474, :517, :537)
     try
         dbg_any(s) ? tr_direct(() -> _tr_fmcba_run(s), s) : fmcba!(s)
-        pc = s.fire.percov; tba = s.fire.fmtba
         f()
     finally
         m === nothing || (delete!(m.e, :fmcba_svstart); told ? (m.e[:fmcba_told] = true) : delete!(m.e, :fmcba_told))       # FMMAIN's FMCBA warns again
         s.fire = saved
         s.control.schedule = sched
-        x.hab_kodtyp, de.sdiac, de.atsdix, de.tprobac, de.sdi_cycle = keep
-        # …except PERCOV, which nothing resets: cycle 1's FMCBA takes it as OPERCOV for the CCCHNG of the NC/WS/CA/OC
-        # shrub-delay model (ca/fmcba.f:435, :515-520).
-        s.fire.shrub.prev_percov = pc
-        s.fire.fmtba = tba                                              # …and FMTBA, for a stand cut bare in cycle 1 (fmcba!)
+        de.sdiac, de.atsdix, de.tprobac, de.sdi_cycle = keep
     end
     return nothing
 end
@@ -2246,7 +2225,7 @@ function _svs_fire!(s::StandState, iyr::Integer, flame::Float32, firtype::Intege
         sv.istatus[j] = st == 2 ? 5 : (st == 3 || st == 4) ? 6 : st
     end
     n = t.n
-    svs_svmort!(s, 1, fs.firkil[1:n], Int(iyr); prob = length(sv.prob_pile) == n ? sv.prob_pile : fs.prob_prefire[1:n])   # fmeff.f:580: FIRKIL has the pile burn's kill, PROB is still whole
+    svs_svmort!(s, 1, fs.firkil[1:n], Int(iyr); prob = length(fs.prob_pile) == n ? fs.prob_pile : fs.prob_prefire[1:n])   # fmeff.f:580: FIRKIL has the pile burn's kill, PROB is still whole
     _svs_fmprob_set!(sv, t.tpa, n)                                       # FMMAIN FMPROB=PROB − FMEFF's CURKIL (fmeff.f:547)
     sv.fire_cycle = Int(s.control.cycle)
     _svs_tcwd!(sv.tcwd2, fs.cwd)                                         # fmeff.f:582-598

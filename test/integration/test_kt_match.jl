@@ -1,4 +1,4 @@
-# test_kt_match.jl — KT (estb/estab.f) MATCH tally and the intree COMMON carried across the stands of one run, vs FVSkt_up.
+# test_kt_match.jl — KT (estb/estab.f) MATCH tally, and point numbers and input ages in a run of several stands, vs FVS.
 #
 #   tb3    FIA stand 196396140020004 (inventory 2012), THINBTA 2032 436 on 10-yr cycles: XTPA 0.35 ≥ THRES2 ⇒ TALLY 1 at KDT
 #          2041, and KDT+1−IY(1) = 30 > 20 ⇒ MATCH=1 (estab.f:236-237). Each point's existing sub-REGNBK trees (PLPROB) become
@@ -6,10 +6,10 @@
 #          plots PROB1·NEWTPP/ITPP (:950). FVSjl booked a fresh cohort there: 2042 TPA 627 vs 547.
 #   tb2    the same thin in 2022: KDT+1−IY(1) = 20 ⇒ MATCH=0 (the boundary) — the calibrated tally-1 path.
 #   multi  all 10 stands of stands.db in one keyfile, each thinned at inventory+20 (MATCH tallies; three bare stands
-#          whose regen reaches MATCH, record-level divergent before), and the COMMON FVS never resets between stands:
-#          IPVEC past the points a stand reads (FVS_TreeList ActPt = IPVEC(ITRE): the bare 22404917010497 reports the
-#          previous stand's IPVEC(1) = 2) and LBIRTH of the slots above ITRN (TreeAge of the ES records that fill them).
-# Goldens (make_goldens.py, FVSkt_up 2026-12-23): each .sum + SHA-256 over FVS_TreeList / FVS_Summary / FVS_Error (every
+#          whose regen reaches MATCH, record-level divergent before). Every stand has its own point numbers and ages:
+#          ActPt is 0 on a bare stand and TreeAge 0 for a tree that was not read with an age. Unchanged FVS reports those of
+#          the stand before (docs/patches/initre_point_numbers.patch, tree_age_input_mark.patch).
+# Goldens (make_goldens.py with FVSkt and the repairs of docs/patches): each .sum + SHA-256 over FVS_TreeList / FVS_Summary / FVS_Error (every
 # column but CaseID, full Float64 bits).
 
 using Test, FVSjl, SQLite, SHA
@@ -41,7 +41,7 @@ end
 
 _ktm_q(d, sql) = first(SQLite.DBInterface.execute(d, sql))[1]
 
-@testset "KT estab MATCH tally + intree COMMON carried across stands vs FVSkt_up" begin
+@testset "KT estab MATCH tally, point numbers and ages of each stand vs FVSkt" begin
     d = mktempdir()
     cp(joinpath(_KTM_DIR, "stands.db"), joinpath(d, "stands.db"))
     for c in _KTM_CASES
@@ -58,9 +58,9 @@ _ktm_q(d, sql) = first(SQLite.DBInterface.execute(d, sql))[1]
         # non-vacuity: the mechanisms under test are visible in the output that matched
         if c == "tb3"       # MATCH ⇒ redundant regen booked at ESPROB 0.0001 (TPA 0.0001·300/52)
             @test _ktm_q(db_out, "select count(*) from FVS_TreeList where Year = 2042 and TPA < 0.002") >= 3
-        elseif c == "multi" # carried IPVEC(1) = 2 and carried LBIRTH ages on the bare stand that follows 196396140020004
-            @test _ktm_q(db_out, "select count(*) from FVS_TreeList where StandID = '22404917010497' and ActPt = 2") > 0
-            @test _ktm_q(db_out, "select count(*) from FVS_TreeList where StandID = '22404917010497' and TreeAge > 0") > 0
+        elseif c == "multi" # the bare stand that follows 196396140020004 has no points and no input trees of its own
+            @test _ktm_q(db_out, "select count(*) from FVS_TreeList where StandID = '22404917010497'") > 0
+            @test _ktm_q(db_out, "select count(*) from FVS_TreeList where StandID = '22404917010497' and (ActPt <> 0 or TreeAge > 0)") == 0
         end
         SQLite.close(db_out)
     end

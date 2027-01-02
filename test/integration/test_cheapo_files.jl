@@ -11,7 +11,7 @@ _chp_mask(t) = join((rstrip(replace(l, r"\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|V
 
 @testset "CHEAPO and CALBSTAT files vs FVS{v}" begin
     cases = sort([f[1:end-7] for f in readdir(_CHP_DIR) if endswith(f, ".key.in")])
-    @test length(cases) == 65
+    @test length(cases) == 67
     for c in cases
         v = String(split(c, '_')[1])
         (isempty(_CHP_ONLY) || v in _CHP_ONLY) && occursin(_CHP_RE, c) || continue

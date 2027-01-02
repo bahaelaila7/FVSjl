@@ -11,7 +11,6 @@
 # Metric → US
 const CM_TO_IN  = 0.3937f0
 const CM_TO_FT  = 0.0328084f0
-const M_TO_IN   = 39.37f0
 const M_TO_FT   = 3.28084f0
 const KM_TO_MI  = 0.6214f0
 const M2_TO_FT2 = 10.763867f0
@@ -24,7 +23,6 @@ const KJ_TO_BTU = 0.9478171f0
 # US → Metric
 const IN_TO_CM  = 2.54f0
 const FT_TO_CM  = 30.48f0
-const IN_TO_M   = 0.0254001f0
 const FT_TO_M   = 0.3048f0
 const MI_TO_KM  = 1.609f0
 const FT2_TO_M2 = 0.0929034f0
@@ -39,6 +37,3 @@ const M2PHA_TO_FT2PACRE = 4.3560773f0
 const M3PHA_TO_FT3PACRE = 14.291564f0
 const FT2PACRE_TO_M2PHA = 0.2295643f0     # FT2pACRtoM2pHA
 const FT3PACRE_TO_M3PHA = 0.0699713f0     # FT3pACRtoM3pHA
-
-@inline celsius_to_f(c::Real) = 1.8f0 * Float32(c) + 32.0f0
-@inline f_to_celsius(f::Real) = 0.554f0 * Float32(f) - 17.7f0

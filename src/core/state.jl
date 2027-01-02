@@ -175,8 +175,6 @@ Base.@kwdef mutable struct FiaVbc
     cutrows::Vector{Any} = Any[]                 # FVS_FIAVBC_CutList rows (DBS_FIAVBC_CUTLST)
     atrrows::Vector{Any} = Any[]                 # FVS_FIAVBC_ATRTList rows (DBS_FIAVBC_ATRTLS)
     called::Set{Symbol} = Set{Symbol}()          # the list writers that ran: FVS makes the table before it looks for a tree
-    last_ith::Int32 = Int32(0)                   # intree.f's SAVEd ITH after this stand's last tree read (carried)
-    first_slot::Int = 0                          # tree slot of this stand's first record read from a FILE (0 = none)
     nvols::Int = 0                               # VOLS calls under LFIANVB so far (1st = the inventory: IREC2 dead pass)
     bf_mtops::Vector{Float32} = Float32[]        # TOPD(1:MAXSP) while raw_bf: the board call's MTOPS (fvsvol.f:191)
     raw_bf::Bool = false                         # set around FIAVBC's kernel board call: no vols.f BFMIND/BFTOPD gate
@@ -213,10 +211,6 @@ Base.@kwdef mutable struct EvExtra
     age0::NTuple{3,Int32} = (Int32(-1), Int32(-1), Int32(0))      # landscape runs: the cycle whose row keeps the age from before the last RESETAGE; that reset's year and age (ldsum.f)
     fmmain_cycle::Int32 = Int32(-1)       # the cycle (0-based) of the last FMMAIN, which sets FIRE to 0 before anything burns (fmmain.f:57)
     rfinal::Float32 = 0f0
-    sumprb_set::Bool = false                     # metric/strp/estab.f SUMPRB is 1.1 since a tally with trees; kept from stand to stand
-    fmkod0::Int32 = Int32(0)                     # FMKOD and ATSDIX as the stand before this one left them (0 for the first): FMSDIT and GRINCR set them
-    atsdix0::Float32 = 0f0                       # in cycle 1, after SVSTART's FMCBA has read them for the first stand picture
-    firtype::Int = 0                             # FIRTYPE (COMMON /FMFCOM/): 1 active or conditional crown, 2 passive, 3 surface; FMCFIR leaves it alone without a canopy
     pottyp::NTuple{2,Float32} = (0f0, 0f0)
     org_occ::Float32 = 0f0                       # ORGANON OCC / OAHT (EXECUTE2 OCC2/OAHT2; GETORGV ⇒ ORG%CC / ORGAHT)
     org_oaht::Float32 = 0f0
@@ -228,10 +222,8 @@ Base.@kwdef mutable struct EvExtra
     cutrecs::Vector{Any} = Any[]                 # this cycle's cut records in post-TREDEL slot order with WK4 (grincr.f:306), SPMCDBH cut
     parms_acts::Vector{Any} = Any[]              # PARMS activities (OPNEWC, IACT(I,2) < 0) awaiting OPEVAL: (kw, idt, args)
     fmin_in_event::Bool = false                  # the FMIN block being read starts the fire model inside an event
-    fm_sav11::Dict{Int32,Float32} = Dict{Int32,Float32}()   # SURFVL(I,1,1) of fuel models no table defines: FMINIT leaves the last stand's (fminit.f:166-181)
     crn_bare::BitSet = BitSet()                  # cycles (from 0) whose CROWN call found no live tree and returned ahead of the CRNMULT activities (crown.f, `IF (ITRN.EQ.0) … RETURN`)
     kw_found::Bool = false                       # .NOT. LFIRST: INITRE has found a keyword of this stand and set its variables (initre.f:172-196)
-    fmtba::Vector{Float32} = Float32[]           # FMTBA as the stands before left it
     ldx_k0::Int = 0                              # the register (XREG index) of an EVLDX call's first argument, XLDREG(1)
     mrep::Any = nothing                          # MainReport (io/main_report.jl) when the .out report is requested
     trem::Any = nothing                          # FMTREM's removed-tree list (PREMST/PREMCR, ICYCRM) of the last CUTS, for TREEBIO
@@ -248,6 +240,7 @@ Base.@kwdef mutable struct EvExtra
     case_uuid::String = ""                       # CASEID, when they are to be unique (dbs_new_caseid)
     rd_dense::Any = nothing                       # the same of the inventory, while RDMN1 has compressed it since (no DENSE follows, rdmn1.f:136-206)
     api_dense::Any = nothing                      # the last DENSE's TPROB … AVH, when the API has changed the trees since (api_keep_dense!)
+    api_trees::Any = nothing                      # the tree list of that DENSE, when the change was made at stop point 6, ahead of the establishment
     api_mult::Union{Nothing,ApiMult} = nothing   # XDMULT … XRHMLT as the caller set them
     api_tfall::Union{Nothing,Matrix{Float32}} = nothing   # TFALL(1:MAXSP,0:5) as the caller set it
     ievt::Int = 1                                # IEVT (opinit.f:29): 1 + the events EVEND closed (evtact.f:266); evif.f:51 FVS10
@@ -281,17 +274,12 @@ mutable struct CfimState
     bd::Float32                # CFIM_BD duff bulk density, kg/m^3
     dc::Float32                # CFIM_DC drought code
     input::Vector{Float32}     # CFIM_INPUT(1:26)
-    x2::Float64                # cfim.cpp `static double x2`: the plume's path length; grows by 2 m until the plume clears the
-                               # canopy base and is never set back, so a later call starts from (and steps by) the longer path
     avh::Float32               # AVH and ATEMP at the last FMBURN with a fire: FMPOFL of that year reads the same values
     atemp::Float32
-    set_use::Bool              # USECFIM / CFIMCALC read in this stand (else ON keeps the values of the stand before)
-    set_calc::Bool
-    nfmods::Int                # NFMODS (FMCOM): the number of models the last FMCFMD call chose; ON keeps it over years and stands
-    tp::Float64                # cfim.cpp `static double Tp`: the last particle temperature, also of a call that heats no particle
+    nfmods::Int                # NFMODS (FMCOM): the number of models the last FMCFMD call chose; ON keeps it over years
     listed::Bool               # bPrintOut: CFIMdebug.txt has its header
 end
-CfimState() = CfimState(false, 0f0, 0f0, zeros(Float32, 26), 4.0, 0f0, 70f0, false, false, 0, 0.0, false)
+CfimState() = CfimState(false, 0f0, 0f0, zeros(Float32, 26), 0f0, 70f0, 0, false)
 
 mutable struct Control
     faithful::Bool               # bit-exact Fortran mode (true) vs apply fixes (false)
@@ -487,7 +475,7 @@ mutable struct Control
     dbs_strclass::Bool                        # DATABASE STRCLSDB ⇒ emit the FVS_StrClass table        (ISTRCLAS)
     dbs_calibstats::Bool                      # DATABASE CALBSTDB ⇒ emit the FVS_CalibStats table      (ICALBSTAT)
     dbs_mistoe::Bool                          # DATABASE MISRPTS ⇒ emit the FVS_DM_* summary tables    (IDM1/2/3)
-    dmrmin::Float32                           # DMRMIN (misin0.f:79 1.0; MISTPRT field 1): least DBH of the DMR/DMI statistics (BC: MistletoeState)
+    dmrmin::Float32                           # DMRMIN (misin0.f:79 1.0; MISTPRT field 1): least DBH of the DMR/DMI statistics
     mistprt_on::Bool                          # MISTPRT keyword ⇒ the by-DBH-class DM report (FVS_DM_Sz_Sum) (PRTMIS)
     dbs_bm_main::Bool                         # DATABASE PPBMMAIN ⇒ emit the FVS_BM_Main WWPB summary table (IBMMAIN)
     dbs_bm_tree::Bool                         # DATABASE PPBMTREE ⇒ emit FVS_BM_Tree per-size-class detail (IBMTREE)
@@ -574,10 +562,7 @@ mutable struct Control
     dbs_case_no::Int                          # this stand's place in the run (its CaseID suffix)
     dbs_caseid::String                        # the CaseID of a row already written during the keyword read (dbs_flush_case!), else ""
     dbs_err_done::Int                         # error_msgs already written to FVS_Error then
-    # IFINTH — the INTEGER HTG period the LSTART REGENT calibration reads for NTYR (em/ie/kt/tt/ci regent.f
-    # `IF(LSTART) NTYR=IFINTH`). grinit.f sets 5; the GROWTH keyword does NOT change it (initre.f:834 has the
-    # IFINTH assignment commented out — it sets FINTH only); only the DB HTG_MEASURE column does
-    # (dbsstandin.f:711 IFINTH = IFIX(FINTH)). So a keyfile GROWTH FINTH=10 still calibrates with NPER=1.
+    # IFINTH: FINTH in whole years, NTYR of the small-tree height calibration (`IF(LSTART) NTYR=IFINTH`). GROWTH and HTG_MEASURE set it.
     growth_ifinth::Int32
     # FVS_Fuels DBS table (dbsfuels.f via fmdout.f:399): written only when DATABASE FUELSOUT set IFUELS (dbsin.f:1400)
     # AND the FMIN FUELOUT "all fuels report" window covers the year (fmin.f:1500 IFLALB=IY(1), IFLALE=IY(1)+999;
@@ -648,14 +633,13 @@ mutable struct Control
     # FMCONS — a fire that carries or a PILEBURN): COMMON, never reset, so a fire picture's #PRE_FIRE_LOAD (fmsvfl.f:46,
     # written by FMEFF before that fire's own FMCONS) shows the previous consuming FMCONS of the RUN, an earlier stand's included.
     fm_tcwd::Vector{Float32}
-    # FMFCOM MOIS(2,5) as it stands before this stand's first fire: the defaults a POTFMOIS card reads (fmin.f:1390), else what the
-    # stand before left (fm_mois_left), -1 when nothing in the run has set it (zeros). Read by a SIMFIRE with moisture code 0.
+    # FMFCOM MOIS(2,5) as it stands before this stand's first fire: the defaults a POTFMOIS card reads (fmin.f:1390), else
+    # zeros. Read by a SIMFIRE with moisture code 0.
     fm_mois::Matrix{Float32}
     # ITRE/DBH as the COMMON arrays hold them in slots 1..MXDEAD (SVDEAD.F77:9) ABOVE ITRN, which SVESTB/SVRMOV's overlap
     # test reads through a SNAG slot (svestb.f:326-333, svrmov.f:452-459): what TREDEL left there (tredel.f:79-107 fills
-    # holes from the end and never clears the vacated top slots) — in this stand or, as the arrays are never cleared
-    # between stands, an EARLIER stand of the run (its final records and its own TREDEL leftovers); never-written slots are
-    # the zero COMMON. Captured at every SVTDEL whether or not SVS is on (svs_tdel!/svs_tdel_slots!), carried stand to stand.
+    # holes from the end and never clears the vacated top slots) — never-written
+    # slots are zero. Captured at every SVTDEL whether or not SVS is on (svs_tdel!/svs_tdel_slots!).
     svs_shplot::Vector{Int32}
     svs_shdbh::Vector{Float32}
     # IPTINV / NONSTK given by DESIGN fields 4/5 or the DB NUM_PLOTS / NONSTK_PLOTS (grinit.f:206 default −9999 ⇒
@@ -769,7 +753,6 @@ mutable struct Control
     forkod_ran::Bool
     # ak/forkod.f `LOGICAL FORFOUND/.FALSE./` — SAVEd, never reset: set by the first JFOR match of the RUN and carried
     # stand to stand (each_stand) ⇒ no FVS03 after it (forkod_errgro.jl).
-    ak_forfound::Bool
     # the stand's keywords ended at STOP/EOF, not PROCESS: FVS never projects it; only its DBSERROR case/rows are written
     unprocessed::Bool
     # fvsRtnCode ≠ 0: an ERRGRO(.FALSE.,n) ran (errgro.f:9000 → cmdline.f:369 fvsSetRtnCode → FILClose closes the output
@@ -780,14 +763,10 @@ mutable struct Control
     # FMDOUT/FMCRBOUT/FMCHRVOUT/DBSFMPF for the year come after the fatal and are never written.
     fatal_year::Int32
     fatal_snags::Bool
-    # FVS COMMON that survives from one stand of a run to the next (nothing re-initializes it between stands):
-    # `ipvec` = PLOT.F77 IPVEC — intree.f:346 writes only the IPTKNT points the stand reads (`intree_npts`), the rest keep
-    # the previous stand's values, and FVS_TreeList/CutList/ATRTList report ActPt = IPVEC(ITRE(I)) (dbstrls.f:413).
-    # `intree_tail` = the LBIRTH intree.f leaves in slot IREC1+1 (= ITRN+1): a nonstockable/LDELTR record read after the
-    # last live one re-reads into it (GO TO 30) and keeps its own LBIRTH, a dead one zeroes it (:609); −1 ⇒ untouched.
+    # `ipvec` = PLOT.F77 IPVEC, the numbers of the points the stand has read, 0 for the others: FVS_TreeList/CutList/
+    # ATRTList report ActPt = IPVEC(ITRE(I)) (dbstrls.f:413).
+    # `intree_tail`: a tree was read after the last live one, so the place ITRN+1 holds its values and not those of the stand before.
     ipvec::Vector{Int32}
-    intree_npts::Int32
-    intree_tail::Int8
     cw_regen::Bool                # records were added in this cycle's GRADD: see _cwcalc_species
     ev_x::EvExtra                   # event-monitor function state (IOSUM rows, BCCFSP/ACCFSP, deleted COMPUTEs, FFE values)
     acts::OpActs                    # activity stores of OPNEW keywords consumed by their own subroutine (FIXCW, PRMFROST, …)
@@ -889,7 +868,7 @@ function Control()
         0f0, 0f0,                                                # grincr_oldba, grincr_reldm1
         false,                                                   # oldpct_preseeded
         zeros(Float32, 6),                                       # fm_tcwd
-        fill(-1f0, 2, 5),                                        # fm_mois
+        zeros(Float32, 2, 5),                                    # fm_mois
         zeros(Int32, 1000), zeros(Float32, 1000),                # svs_shplot, svs_shdbh (MXDEAD = 1000)
         false, false,                                            # iptinv_set, nonstk_set
         true,                                                    # misflg (misin0.f:83)
@@ -910,8 +889,8 @@ function Control()
         true,                                                    # crn_lstart_pass (MISSCR; set by setup_growth!)
         Bool[],                                                  # crn_lstart_sp
         5f0, 5,                                                  # cal_fnmin (FNMIN), cal_ncalht (NCALHT) — grinit.f
-        false, false, false, false, Int32(0), false,             # forkod_ran, ak_forfound, unprocessed, fatal, fatal_year, fatal_snags
-        zeros(Int32, MAXPLT), Int32(0), Int8(-1), false,   # ipvec, intree_npts, intree_tail, cw_regen
+        false, false, false, Int32(0), false,                    # forkod_ran, unprocessed, fatal, fatal_year, fatal_snags
+        zeros(Int32, MAXPLT), false,          # ipvec, cw_regen
         EvExtra(),                                               # ev_x
         OpActs(),                                                # acts
         false,                                                   # lorgprep (INPFILE)
@@ -1231,15 +1210,6 @@ mutable struct Calibration
     # IREF (lnkchn.f:28-32): the species in order of their first live record at LSTART — DBSCALIB writes the
     # FVS_CalibStats rows in this order (DO K=1,MAXSP over IREFI), for both the 'LG' and the 'SM' rows.
     cal_sp_order::Vector{Int32}
-    # BC V3 DGF's local DDS, SAVEd across calls (-fno-automatic): an EP/OH record outside IDF/ICH reads it unassigned
-    # (canada/bc/dgf.f:1950-1964), i.e. the previous record's WK2 — or, first in a call, the last call's.
-    bc_dgf_dds::Float32
-    # BC COMMON that nothing resets between the stands of a run (carried by run_keyfile): the ZNKONST row whose slopes
-    # DGCONS last loaded into /DGCOEFFS/ DGLD1…DGDSQ1,DGCCF1 per species (dgf.f:2207-2214; a species DGCONS skips at
-    # :2191 GOTO 11 keeps them), and the ST_COEF row whose STG%SD REGENT's DO 30 reads for an unfit species (regent.f:1547,
-    # loaded at :2093-2106 only for a fit one). 0 = never loaded (the zero static init of a fresh process).
-    bc_dg_ip::Vector{Int32}
-    bc_stg_ip::Vector{Int32}
     # CR/TT/UT stagnation (cr|tt|ut/dgf.f DSTAG): ISTAGF per species from SDIMAX field 7 (vbase/initre.f:2968-2995, 0 by
     # grinit), and DSTAG, the COMMON multiplier every DGF call recomputes and HTGF reads (1 by grinit).
     istagf::Vector{Int32}
@@ -1282,8 +1252,6 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     false, fill(false, MAXSP), zeros(Float32, MAXSP), ones(Float32, MAXSP), 0, 4,   # BC V2 SEI (bc_v2_bec!)
     zeros(Int32, MAXSP), ones(Float32, MAXSP),                        # cal_sm_n, cal_sm_cortem (SM CalibStats)
     Int32[],                                                          # cal_sp_order (IREF order)
-    0f0,                                                              # bc_dgf_dds (BC DGF SAVEd DDS)
-    zeros(Int32, MAXSP), zeros(Int32, MAXSP),                         # bc_dg_ip, bc_stg_ip (BC cross-stand COMMON)
     zeros(Int32, MAXSP), 1f0)                                         # istagf, dstag (CR/TT/UT stagnation)
 
 # ---------------------------------------------------------------------------
@@ -1326,11 +1294,10 @@ mutable struct Density
     atsdix::Float32
     tprobac::Float32
     sdi_cycle::Int32
-    btsdix::Float32              # BTSDIX of the last GRINCR (structure_class; 0 = none yet)
 end
 Density(maxtre::Int = MAXTRE) = Density(0.0f0, zeros(Float32, MAXPLT), zeros(Float32, maxtre),
                     zeros(Float32, MAXPLT), zeros(Float32, MAXPLT), 0.0f0, 0.0f0, 0.0f0, Int32(0),
-                    zeros(Float32, maxtre), -1, false, false, Int32[], Float32[], Float32[], 0.0f0, 0.0f0, 0.0f0, 0.0f0, Int32(-1), 0.0f0)
+                    zeros(Float32, maxtre), -1, false, false, Int32[], Float32[], Float32[], 0.0f0, 0.0f0, 0.0f0, 0.0f0, Int32(-1))
 
 # ---------------------------------------------------------------------------
 # OutputState — COMMON /OUTCOM/ + /SUMTAB/ : summary table & output controls
@@ -1483,9 +1450,7 @@ const ESETPR_NONE = (zmech = 0f0, zburn = 0f0, pmech = 0f0, pburn = 0f0, ialn2 =
 """
 The plot site data of the establishment COMMON (/ESHAP/ PSLO, PASP, IPHAB, IPHYS, IPPREP, IPTIDS, NPTIDS, IPINFO and the
 /ESHAP2/ NSID list ESPLT1 hands to ESPLT2). Before `esplt2!` the arrays hold what ESPLT1 / the PLOTINFO keyword stored, by input
-plot; after it the decoded values by inventory point, read through NNID = IPTIDS(NN). `esinit.f` resets only NPTIDS, IPINFO, LOAD
-and NSTK, so a slot this stand did not write keeps the previous stand's value: it is `ESHAP_UNSET*` until `esplt2!`, which takes it
-from `carry_eshap!`'s copy (0 for the first stand). Code: src/engine/plotdata.jl.
+plot; after it the decoded values by inventory point, read through NNID = IPTIDS(NN). Code: src/engine/plotdata.jl.
 """
 mutable struct EshapPlots
     ipinfo::Int32               # 0 no plot data, 1 PLOTINFO, 2 tree records, 3 some plots without PLOTINFO, 4 all nonstockable
@@ -1499,10 +1464,8 @@ mutable struct EshapPlots
     nsid::Vector{Int32}         # NSID(1:NSTK): nonstockable plot ids PLOTINFO has no card for (esplt1.f:89-90)
     decoded::Bool               # ESPLT2 has run
 end
-const ESHAP_UNSETF = NaN32
-const ESHAP_UNSET = typemin(Int32)
-EshapPlots() = EshapPlots(Int32(0), Int32(0), zeros(Int32, MAXPLT), fill(ESHAP_UNSETF, MAXPLT), fill(ESHAP_UNSETF, MAXPLT),
-                          fill(ESHAP_UNSET, MAXPLT), fill(ESHAP_UNSET, MAXPLT), fill(ESHAP_UNSET, MAXPLT), Int32[], false)
+EshapPlots() = EshapPlots(Int32(0), Int32(0), zeros(Int32, MAXPLT), zeros(Float32, MAXPLT), zeros(Float32, MAXPLT),
+                          zeros(Int32, MAXPLT), zeros(Int32, MAXPLT), zeros(Int32, MAXPLT), Int32[], false)
 
 "One plot group's ESSUBH inputs (estab.f:475-493): BAA=BAAA(NNID) in [1,400], XCOS, XSIN, SLO, IHTSER=MYHTS(IHAB), IPHY."
 const EsPointInputs = @NamedTuple{baa::Float32, xcos::Float32, xsin::Float32, slo::Float32, ihtser::Int, iphy::Int}
@@ -2021,6 +1984,7 @@ mutable struct FireState
                                        # crown read takes the stored CROWNW(I,0:5) (_ffe_crownw), as FVS does
     oldict_top2::NTuple{3,Float32}     # WC/PN/OP fmcfmd.f (OLDICT2, OLDICTWT(1), OLDICTWT(2)) — the second cover group and the
                                        # top-2 weights a treeless call reuses (fmvinit.f 0 / 1.0 / 0.0; OLDICT = covtyp_ict)
+    prob_pile::Vector{Float32}         # PROB before this cycle's PILEBURN kill, which FVS takes off FMPROB only (fmtret.f:141-149); empty without one
     prob_prefire::Vector{Float32}      # PROB(I) at this cycle's burn, before FMEFF's kill: FVS takes the fire kill off
                                        # PROB only in FMKILL (GRADD), so FMMAIN's post-burn FMCFMD3→FMCFMD (fmmain.f:189,
                                        # bm/fmcfmd.f BMSTAGE; FMCBA's year-start FMTBA) still read the pre-fire density
@@ -2061,7 +2025,7 @@ FireState() = FireState(false, Int32(0), Int32(0), 0f0, 0f0, (0f0, 0f0), zeros(F
                         Dict{Int32,Tuple{Matrix{Float32},Matrix{Float32},Float32,Float32}}(),
                         NTuple{7,Float32}[], SnagBinScratch(), Int32[], Int32[], 0f0, Float32[], Float32[],
                         zeros(Float32, 4, 6, 60), NTuple{7,Float32}[], 0f0, Float32[], false, (0f0, 1f0, 0f0),
-                        Float32[], FFEUser(), Int32(0), 0f0, 0f0, 0f0, Dict{Int32,NTuple{5,Float32}}(), Int32(-1),
+                        Float32[], Float32[], FFEUser(), Int32(0), 0f0, 0f0, 0f0, Dict{Int32,NTuple{5,Float32}}(), Int32(-1),
                         0f0, 0f0, 0f0, false, Int32(-1), Float32[], Float32[], 0f0, Int32(-1), Int32(0), Int32(-1), Int32(-1), Int32(-1), FMShrubState())
 
 

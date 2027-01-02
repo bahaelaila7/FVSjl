@@ -17,3 +17,4 @@ sample_source = "VARIANT=UT"
 stands = ["434219452489998", "2923601010690", "2900815010690", "41442932010690", "286785821489998", "2402179010690", "286789233489998", "42642675010690", "471768556489998", "2390216010690"]
 excluded_no_live_output = []
 live_no_output_cases = 0
+faults_listed_as_unclear = "2027-01-01: 16 tables and summaries are values of the corrected FVS (test/harness/sweep/reference) with the patches of docs/FVS_SOURCE_BUGS.md, section Faults that were listed as unclear; without these patches the same program gives the earlier values"

@@ -23,7 +23,6 @@ const UT_RG_AB    = Float32[1.11436, -0.011493, 0.43012f-4, -0.72221f-7, 0.5607f
 const _UT_RG_REGYR = 10.0f0
 
 @inline _ut_rg_conifer(sp::Int) = sp <= 5 || (7 <= sp <= 10) || sp == 23
-@inline _ut_rg_pjlin(sp::Int)   = (11 <= sp <= 16) || sp == 24 || sp == 17 || (18 <= sp <= 22)  # non-aspen non-conifer
 
 # (The Curtis-Arney P2/P3/P4 ht-dbh inverse formerly here was ut/regent.f's UTBR1 branch, reached only for
 #  LHTDRG=.FALSE. species — i.e. MC/BI, which use their own linear DK — so it is NEVER hit for UT conifers.
@@ -302,7 +301,7 @@ function ut_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
             if h + htg > cap; htg = cap - h; htg < 0.1f0 && (htg = 0.1f0); end
         end
         t.ht_growth[i] = htg
-        tr && ut_rg_tree!(s, i, i, sp, d, h, true, lskiph, pctred, con, xrhgro, 1f0, scale, t.htimlt[i], zzran, 0f0, ut_bratio(sd, sp, d), htg)
+        tr && ut_rg_tree!(s, i, i, sp, d, h, true, lskiph, pctred, con, xrhgro, active_multiplier(s.control, :regd, sp, current_cycle_year(s)), scale, t.htimlt[i], zzran, 0f0, ut_bratio(sd, sp, d), htg)
         d >= UT_RG_BREAK[sp] && (tr && rw_end!(s, i); continue)   # regent.f:381 GO TO 23
         hk = h + htg
         diam = UT_RG_DIAM[sp]

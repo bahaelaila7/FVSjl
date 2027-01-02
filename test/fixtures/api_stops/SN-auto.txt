@@ -1,0 +1,11 @@
+cmd --keywordfile=s.key
+stop 2 -1
+addtrees 24
+stop 3 -1
+trees tpa dbh ht mort
+stop 2 -1
+addtrees 12
+stop 3 -1
+trees tpa dbh ht mort
+finish
+summary

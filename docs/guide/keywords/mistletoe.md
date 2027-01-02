@@ -226,5 +226,6 @@ These keywords require `NEWSPRED`. In the other variants they are not recognized
 | `DMDEATH` | (1) species, (2) yearly death rate of mistletoe plants, default 0.08. |
 | `DMCAP` | (1) species, (2) greatest density of infection, default 3. |
 | `DMLIGHT` | (1) species. Next records: points of two curves from light (0 to 1) to the share of latent plants that become active, x and y in fields 1 and 2, and of active plants that become latent, fields 3 and 4; at least two points each; ends with `-999`. |
-| `DMBCI`, `DMBCA` | Biological control. FVS rejects `DMBCA` (FVS25), so `DMBCI` (agent, host, three records of effects) has no effect; FVSjl behaves in the same way. |
+| `DMBCI` | Definition of an agent of biological control: (1) agent 1 to 5, (2) host species. Next three records, four values each for the immature, latent, suppressed and active plants: mortality in percent, suppression in percent, half-life of the suppression in years. |
+| `DMBCA` | Application of an agent: (1) date, (2) agent, default 1, (3) strength 0 to 20, default 1, (4) height in m, default 50; the effect falls off with the shade between this height and the plant. FVS refuses the card (FVS25). |
 | `DMTABLE` | Accepted, but not used by FVS. |

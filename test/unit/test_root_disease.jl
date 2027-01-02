@@ -1362,8 +1362,8 @@ TREEDATA
     #   Every row is now 0/0 (bit-exact, both runs); the former "floor"/"OPEN" bounded statuses are retired.
     wrd_abs = [
       ("BM", FVSjl.BlueMountains(), BM_TRE, "STDINFO        614.0       12.      60.0     315.0      30.0      45.0",
-       [536, 476, 425, 370, 302, 252, 204, 167, 139, 117, 98], [77, 98, 121, 136, 142, 146, 146, 146, 146, 146, 146],
-       [536, 476, 425, 373, 305, 255, 207, 171, 143, 121, 102], [77, 98, 120, 136, 141, 145, 145, 145, 145, 145, 145], 0, 0, "floor: bit-exact both runs"),
+       [536, 475, 424, 368, 300, 251, 202, 166, 137, 113, 94], [77, 98, 121, 137, 142, 146, 146, 146, 146, 146, 146],
+       [536, 475, 425, 371, 303, 253, 204, 168, 140, 117, 99], [77, 98, 120, 136, 141, 145, 145, 145, 145, 145, 145], 0, 0, "floor: bit-exact both runs"),
       ("CR", FVSjl.CentralRockies(), CR_TRE, "STDINFO          303    001010      60.0     315.0      30.0      88.0",
        [536, 528, 520, 489, 448, 415, 368, 286, 240, 204, 176], [77, 106, 138, 171, 198, 225, 247, 248, 249, 250, 252],
        [536, 512, 496, 479, 442, 408, 379, 304, 247, 209, 180], [77, 102, 129, 161, 188, 214, 241, 246, 248, 249, 250], 0, 0, "BIT-EXACT both runs (2026-12-24; was ±1 print-rounding cells)"),
@@ -1371,11 +1371,11 @@ TREEDATA
        [536, 485, 442, 398, 358, 323, 291, 269, 251, 235, 223], [77, 113, 161, 208, 259, 304, 338, 364, 392, 409, 433],
        [536, 482, 436, 390, 352, 318, 288, 266, 247, 232, 219], [77, 111, 155, 198, 248, 292, 325, 351, 380, 396, 421], 0, 0, "floor: BIT-EXACT both runs (2026-09-23 crown ISORT; was ±1)"),
       ("SO", FVSjl.SouthCentralOregon(), SO_TRE_RD, "STDINFO        601.0       49.      60.0     315.0      30.0      45.0",
-       [613, 442, 361, 261, 203, 166, 144, 117, 99, 87, 75], [92, 102, 113, 124, 129, 133, 137, 140, 141, 145, 148],
+       [613, 442, 361, 261, 204, 166, 144, 117, 99, 87, 75], [92, 102, 113, 124, 129, 133, 137, 140, 141, 145, 148],
        [613, 441, 360, 260, 204, 164, 143, 116, 99, 88, 78], [92, 101, 112, 123, 128, 132, 136, 138, 140, 143, 145], 0, 0, "floor: BIT-EXACT both runs (2026-09-23 crown ISORT; was ±1-2)"),
       ("EC", FVSjl.EastCascades(), EC_TRE_RD, "STDINFO        608.0       12.      60.0     315.0      30.0      45.0",
-       [536, 530, 509, 476, 446, 422, 403, 372, 318, 276, 238], [77, 104, 131, 152, 172, 192, 209, 221, 221, 222, 222],
-       [536, 515, 495, 466, 440, 416, 397, 381, 336, 292, 252], [77, 101, 125, 144, 164, 183, 200, 216, 220, 220, 220], 0, 0, "BIT-EXACT: EC ctrl+rd TPA/BA == live every cycle (2026-09-26 per-species EC PSIGSQ; was TPA ±1 in 2 cells)"),
+       [536, 530, 509, 475, 446, 421, 402, 369, 316, 274, 236], [77, 104, 131, 152, 172, 192, 210, 221, 221, 222, 222],
+       [536, 515, 495, 466, 439, 415, 396, 380, 332, 289, 250], [77, 101, 125, 144, 164, 184, 200, 217, 220, 220, 220], 0, 0, "BIT-EXACT: EC ctrl+rd TPA/BA == live every cycle (2026-09-26 per-species EC PSIGSQ; was TPA ±1 in 2 cells)"),
       ("CI", FVSjl.CentralIdaho(), CI_TRE_RD, "STDINFO        412.0     520.0      60.0     315.0      30.0      50.0",
        [536, 435, 362, 306, 260, 224, 193, 169, 148, 131, 116], [77, 98, 120, 136, 152, 165, 176, 185, 191, 195, 200],
        [536, 434, 361, 305, 259, 224, 193, 169, 148, 131, 116], [77, 97, 118, 134, 149, 162, 173, 181, 186, 190, 193], 0, 0, "BIT-EXACT: CI ctrl+rd TPA/BA == live every cycle (2026-09-26 ci/crown.f RELSDI=BA/BAMAX + ci-regent REGENT; was TPA +3 / BA ±2)"),
@@ -1449,15 +1449,11 @@ TREEDATA
         br = split.(_datarows(FVSjl.run_keyfile(rk; variant = FVSjl.BritishColumbia(), output = :sum)))
         col(rows, c) = [parse(Int, rows[k][c]) for k in 1:11]
         ct, cb, rt, rb = col(bc, 3), col(bc, 4), col(br, 3), col(br, 4)
-        LCT = [2087, 2036, 1959, 1882, 1813, 1746, 1682, 1623, 1566, 1509, 1457]
-        # 2026-10-05 (bc-port): 2030 BA 153 -> 152 — re-measured on the private FVSbc_dbfix oracle (the BC campaign oracle,
-        # ORACLE_SOURCE_AUDIT §7), which prints 152 for this control key and matches jl in all 11 rows; the old pin came
-        # from an earlier BC oracle build. The row moved with a2cbb7fa (BC crown OLDPCT/OLDBA threading).
-        # 2026-12-22 (strict oracles): 2030 back to 153 — FVSbc_strict (upstream + needed patches; BC now links the
-        # metric base/dense.f with #118, i.e. top height on 100 trees/ha) prints 153 for this control key; the RD run is unchanged.
-        LCB = [8, 165, 161, 156, 153, 148, 145, 142, 139, 136, 133]
-        LRT = [2087, 1947, 1875, 1801, 1737, 1672, 1611, 1554, 1502, 1448, 1398]
-        LRB = [8, 154, 150, 146, 143, 139, 136, 133, 131, 128, 126]
+        # FVSbc of test/harness/sweep/reference (with the height growth of small trees in BC, docs/FVS_SOURCE_BUGS.md)
+        LCT = [2087, 2036, 1976, 1919, 1868, 1816, 1764, 1714, 1670, 1625, 1583]
+        LCB = [8, 251, 247, 242, 239, 235, 231, 228, 225, 222, 219]
+        LRT = [2087, 1947, 1890, 1835, 1784, 1734, 1685, 1638, 1593, 1549, 1507]
+        LRB = [8, 233, 230, 226, 223, 219, 216, 212, 210, 207, 202]
         @test (ct, cb) == (LCT, LCB)             # control
         @test (rt, rb) == (LRT, LRB)             # rd: the WRD kill (was +20/ha at 2000)
         @test rt != ct                           # the WRD signal is live

@@ -113,3 +113,17 @@ end
     end
     @test tokey("stand:\n  - x:\n      - STDIDENT: { id: LOBLOLLY01 }\n") == ["STDIDENT", "LOBLOLLY01"]
 end
+
+# MINHARV has other fields in BC and ON (metric/vbase/initre.f, canada/bc/initre.f): a name stands for the field of the variant's card
+@testset "YAML parameter names of the cards of BC and ON" begin
+    d = mktempdir(); y = joinpath(d, "a.yaml"); k = joinpath(d, "b.key"); five = "year: 2030, cf_min: 1, bf_min: 2, ba_min: 3, tcf_min: 4"
+    fields(s, v = nothing) = (write(y, s); r = only(FVSjl.read_keywords_yaml(y; variant = v)); [f for (f, p) in zip(r.values, r.present) if p])
+    plain = "stand:\n  - x:\n      - MINHARV: { $five }\n"
+    for v in (FVSjl.BritishColumbia(), FVSjl.Ontario()); @test fields(plain, v) == [2030, 1, 2, 3, 4]; end
+    for c in ("BC", "ON"); @test fields("variant: $c\n" * plain) == [2030, 1, 2, 3, 4]; end
+    @test fields(plain) == fields(plain, FVSjl.InlandEmpire()) == fields("variant: IE\n" * plain) == [2030, 3, 4, 1, 2]        # the US card: field 5, sawtimber, is not given
+    @test_throws "MINHARV has no parameter `scf_min`" fields("stand:\n  - x:\n      - MINHARV: { year: 2030, scf_min: 4 }\n", FVSjl.Ontario())
+    # the writer gives this card with its fields, which are the same in every variant
+    write(k, "MINHARV         2030" * " "^27 * "8.0\n"); FVSjl.convert_key_to_yaml(k, y)
+    for v in (nothing, FVSjl.BritishColumbia()); @test [r.values[4] for r in FVSjl.read_keywords_yaml(y; variant = v)] == [8]; end
+end

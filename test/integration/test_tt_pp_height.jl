@@ -1,7 +1,5 @@
-# test_tt_pp_height.jl — TT ponderosa pine losing height above ~290 ft2/ac of basal area (tt/regent.f:753 uses the unclamped HTGR;
-# docs/FVS_SOURCE_BUGS.md). Where stock FVStt finishes, FVSjl equals it: heights that fall but stay above zero, and negative heights
-# with a CWEQN for the species. Where stock stops with SIGFPE at cwcalc.f:1767 (from CWIDTH, or from ESTAB for a new record; `<case> stock 136`), FVSjl equals the build with
-# docs/patches/livecrash_tt_pp_negative_height.patch: `tt_pp_height_floor!`. Every FVS_* table but FVS_Cases, cell for cell, and the
+# test_tt_pp_height.jl: TT ponderosa pine under dense stands, equal to the corrected FVS (tt_regent_height_growth.patch; docs/FVS_SOURCE_BUGS.md): no tree
+# loses height, also where stock FVStt lets them fall or stops at a height of zero. Every FVS_* table but FVS_Cases, cell for cell, and the
 # exit status. Cases and generator: test/fixtures/tt_pp_height/make_goldens.py.
 using Test, FVSjl, SQLite, SHA
 
@@ -9,7 +7,7 @@ const _TTPP_DIR = joinpath(@__DIR__, "..", "fixtures", "tt_pp_height")
 _ttpp_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
 _ttpp_field(v) = v === missing ? "N" : string(v)
 function _ttpp_tables(path)
-    d = SQLite.DB(path); out = Dict{String,String}(); low = Inf
+    d = SQLite.DB(path); out = Dict{String,String}(); low = 0.0
     for t in [String(r.name) for r in SQLite.DBInterface.execute(d, "select name from sqlite_master where type='table'")]
         (startswith(t, "FVS_") && t != "FVS_Cases") || continue
         cols = [String(r.name) for r in SQLite.DBInterface.execute(d, "pragma table_info($t)") if r.name != "CaseID"]
@@ -19,19 +17,20 @@ function _ttpp_tables(path)
         end
         out[t] = bytes2hex(SHA.digest!(ctx))
     end
-    for r in SQLite.DBInterface.execute(d, "select min(Ht) as h from FVS_TreeList"); low = r.h; end
+    # the largest loss of height of a tree from one list to the next
+    q = "select max(0, max(a.Ht - b.Ht)) as h from FVS_TreeList a join FVS_TreeList b on a.TreeId = b.TreeId and a.TreeIndex = b.TreeIndex and a.PtIndex = b.PtIndex " *
+        "and b.Year = (select min(Year) from FVS_TreeList where Year > a.Year) where a.TreeVal = b.TreeVal and a.SpeciesFVS = b.SpeciesFVS"
+    for r in SQLite.DBInterface.execute(d, q); low = r.h === missing ? 0.0 : Float64(r.h); end
     close(d)
     return out, low
 end
 
-@testset "TT ponderosa pine height loss vs FVStt_up" begin
+@testset "TT ponderosa pine under dense stands" begin
     gold = Dict{String,Dict{String,String}}()
     for l in eachline(joinpath(_TTPP_DIR, "tables.sha256"))
         c, t, h = String.(split(l)); get!(gold, c, Dict{String,String}())[t] = h
     end
     @test length(gold) == 15
-    @test sort([c for (c, g) in gold if g["stock"] == "136"]) ==
-          ["born_cweqn", "dense", "dense_small", "fixhtg_large", "nonstk", "plant", "plant_born", "timeint"]
     for c in sort(collect(keys(gold)))
         g = gold[c]
         mktempdir() do td
@@ -45,21 +44,7 @@ end
                 @test (c, t, h) == (c, t, get(g, t, "absent"))
             end
             @test (c, string(st[])) == (c, g["rc"])
-            @test (c, low <= 0) == (c, occursin("cweqn", c))      # only the CWEQN runs carry a height of zero or less, as stock does
+            @test (c, low) == (c, 0.0)
         end
     end
-end
-
-# The guard's condition at values the runs above do not produce: a height of exactly zero, a WK4 between 0 and 1, another species.
-@testset "tt_pp_height_floor!" begin
-    s = FVSjl.StandState(FVSjl.Teton()); t = s.trees; t.n = 1
-    floor!(sp, h, htg, f; d = 0.5f0, birth = false) = (t.species[1] = sp; t.height[1] = h; t.dbh[1] = d;
-                                                      (FVSjl.tt_pp_height_floor!(s, 1, htg, f, birth), t.dbh[1]))
-    grown(htg, d = 0.5f0) = (0.1f0, d + 0.001f0 * (0.1f0 - htg))
-    @test floor!(10, 2f0, -2f0, 1f0) == grown(-2f0)                       # HT + HTG = 0: ALOG(0)
-    @test floor!(10, 2f0, -1.9f0, 1f0) == (-1.9f0, 0.5f0)
-    @test floor!(10, 2f0, -3f0, 0.5f0; birth = true) == (-3f0, 0.5f0)     # HT + HTG·WK4 = 0.5
-    @test floor!(10, 2f0, -4f0, 0.5f0; birth = true) == grown(-4f0)
-    @test floor!(9, 2f0, -3f0, 1f0) == (-3f0, 0.5f0)
-    @test floor!(10, 2f0, -3f0, 1f0; d = 3f0) == (0.1f0, 3f0)
 end

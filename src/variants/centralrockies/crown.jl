@@ -202,21 +202,6 @@ const _CR_CCF_RDB = (1.7600f0, 1.5571f0, 1.7333f0, 1.7250f0, 1.7800f0, 1.7360f0,
     return 0.001f0
 end
 
-@inline function cr_crown_width(sp::Int, d::Float32, imodty::Int)::Float32
-    m = 1 <= imodty <= 5 ? imodty : 5
-    imap = _CR_CCF_MAP[m][sp]
-    ccf = if d >= 10.0f0
-        _CR_CCF_RD1[imap] + d * _CR_CCF_RD2[imap] + d * d * _CR_CCF_RD3[imap]
-    elseif d > 0.1f0
-        _CR_CCF_RDA[imap] * fpow(d, _CR_CCF_RDB[imap])
-    else
-        0.001f0
-    end
-    cw = sqrt(ccf / 0.001803f0)
-    cw > 99.9f0 && (cw = 99.9f0)
-    return cw
-end
-
 # =============================================================================
 # cr_cwcalc — CR forest-grown crown width for the FVS_TreeList CrWidth column
 # (base/cwidth.f → cwcalc.f, IWHO=0; western Bechtold/Crookston crown-width library).

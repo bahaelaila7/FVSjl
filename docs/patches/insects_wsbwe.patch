@@ -93,6 +93,15 @@
                 LBWEGO=.TRUE.
                 LREGO=.TRUE.
                 LCALBW=.TRUE.
+@@ -254,6 +254,8 @@
+          IACTC = 2150
+          CALL OPNEW (KODE,IYRCUR,IACTC,0,PRMS)
+          IACT(I,4)=IYRCUR
++         ISEQDN=ISEQDN+1
++         ISEQ(I)=ISEQDN
+       ELSEIF (KRECVR.NE.0) THEN
+          IF (DEBUG) WRITE (JOSTND,*) 'IN BWEDR: OPNEW 2154 YR=',IYRCUR
+          I=IMGL
 --- a/wsbwe/bweest.f
 +++ b/wsbwe/bweest.f
 @@ -37,6 +37,9 @@
@@ -168,6 +177,29 @@
        IF (LKECHO) WRITE(JOSTND,2420) KEYWRD,ITITLB
   2420 FORMAT (/,A8,'   BUDWORM TITLE= ',A72)
        GOTO 10
+--- a/wsbwe/bweint.f
++++ b/wsbwe/bweint.f
+@@ -69,6 +69,11 @@
+ 
+       INTEGER I, I1, I2, I3, I4, IHOST, ITREE, J 
+       LOGICAL DEBUG, LTRU
++C
++C     BWEP1 AND BWEP3 HAVE NOT YET WRITTEN FOR THIS STAND.
++C
++      LOGICAL LBWST1,LBWST3
++      COMMON /BWERUN/ LBWST1,LBWST3
+ 
+ C
+ C.... Check for DEBUG
+@@ -80,6 +85,8 @@
+ C     INITIALIZE RANDOM NUMBER GENERATOR WITH DEFAULT SEEDS
+ C     FOR DAMAGE MODEL, WEATHER MODEL AND OUTBREAK SCHEDULING.
+ C
++      LBWST1 = .TRUE.
++      LBWST3 = .TRUE.
+       LTRU = .TRUE.
+       DSEEDR = 55329.0
+ C     DSEEDD = DBLE(DSEEDR)
 --- a/wsbwe/bwekrd.f
 +++ b/wsbwe/bwekrd.f
 @@ -35,7 +35,7 @@
@@ -228,7 +260,7 @@
  C  WILL BE THE START OF A NEW OUTBREAK.  ALSO SET THE INSECTICIDE
 --- a/wsbwe/bwep1.f
 +++ b/wsbwe/bwep1.f
-@@ -36,10 +36,12 @@
+@@ -36,16 +36,25 @@
        LOGICAL HEADER
        CHARACTER*3 TRESP(6),CROWN(3)
        CHARACTER*5 TRESIZ(3),STAGE(3)
@@ -239,28 +271,128 @@
        REAL TEMP(7)
  
 +      SAVE LYRCUR,LSTAGE,LSPEC,LSIZE
++      LOGICAL LBWST1,LBWST3
++      COMMON /BWERUN/ LBWST1,LBWST3
        DATA HEADER/.TRUE./
        DATA TRESP/' WF',' DF',' GF','SAF',' ES',' WL'/,
       &     TRESIZ/'SMALL','MED. ','LARGE'/,
+      &     CROWN/'TOP','MID','BOT'/,
+      &     STAGE/'L2-L4','L4-L6','PUPAE'/
+ C
++C A NEW STAND BEGINS LIKE A NEW YEAR
++C
++      IF (LBWST1) LYRCUR=-1
++      LBWST1=.FALSE.
++C
+ C IF THIS IS THE FIRST CALL, PRINT THE HEADER
+ C
+       IF (HEADER) THEN
 --- a/wsbwe/bwep3.f
 +++ b/wsbwe/bwep3.f
-@@ -70,6 +70,8 @@
+@@ -55,7 +55,7 @@
+       INCLUDE 'CONTRL.F77'
+       INCLUDE 'PLOT.F77'
+ 
+-      LOGICAL HEADER
++      LOGICAL HEADER(7)
+       CHARACTER*3 TRESP(6),sumt1,sumt2
+       INTEGER IAPPB, IAPPC, IAPPD, IAPPE, IAPPF, IAPPG, IAPPH, IAPPI,
+      &        IAPPJ, IC, ICROWN, IDIFF, IEGGS, IH, INDX, ISEL2,
+@@ -70,7 +70,11 @@
       &     SUMFOL, SUMPAL, SUMPAP, SUMPAR, SUMPAS, SUMPOT, SUMPRE,
       &     SUMPRL, SUMPRP, SUMPRS, SUMSPR, SUMSTL, SUMSTS, SUMSTV 
  
+-      DATA HEADER/.TRUE./
 +      SAVE LASTYR,IYR,SUMT1,SUMT2
 +      DATA SUMT1/' DF'/,SUMT2/' GF'/
-       DATA HEADER/.TRUE./
++      LOGICAL LBWST1,LBWST3
++      COMMON /BWERUN/ LBWST1,LBWST3
++      DATA HEADER/7*.TRUE./
        DATA TRESP/' WF',' DF',' GF','SAF',' ES',' WL'/
        DATA EGMASS/41.7/
-@@ -158,6 +160,7 @@
+ C
+@@ -105,9 +109,11 @@
+       SUMFEM=0.0
+ C
+ C IF THIS IS THE FIRST CALL, PRINT THE HEADER - FIRST FOR 
+-C    TABLE 5, THEN FOR G_CROWN (LP2)
++C    TABLE 5, THEN FOR G_CROWN (LP2). EACH TABLE HAS ITS OWN, AND EACH
++C    STAND GETS ITS FIRST ROWS (LBWST3).
+ C
+-      IF (HEADER .AND. LP5) THEN
++      IF (HEADER(5) .AND. LP5) THEN
++         HEADER(5)=.FALSE.
+          WRITE (JOBWP5,15) MGMIDB,ITITLB
+    15    FORMAT (A4,' -- ',A72/)
+          WRITE (JOBWP5,40)
+@@ -128,28 +134,36 @@
+    45    FORMAT (1X)
+       ENDIF
+ C
+-      IF (HEADER .AND. LP6) THEN
+-         IYR=IYRCUR-1
+-         WRITE (JOBWP6,50) NPLT,IYR,IYR
++      IF (HEADER(6) .AND. LP6) THEN
++         HEADER(6)=.FALSE.
++         WRITE (JOBWP6,50)
+    50    FORMAT ('STAND ID,',19X,
+      &      ' YEAR,  %_DEFO,  EGG_DN,  V_POOR,  V_GOOD, ',
+      &      ' OTHER,   YEAR,   EM_L2,   STARV,   PREDS,   PARAS,',
+-     &      '   SPRAY,   TOTAL,',/,
+-     &      A26,', ',I5,',',7X,'0,',7X,'0,',3(5X,'   ,'),1X,I5,',',
+-     &      6(7X,'0,'))
++     &      '   SPRAY,   TOTAL,')
+       ENDIF
+-      IF (HEADER .AND. LP7) THEN
++      IF (LBWST3 .AND. LP6) THEN
+          IYR=IYRCUR-1
+-         WRITE (JOBWP7,55) NPLT,IYR
++         WRITE (JOBWP6,52) NPLT,IYR,IYR
++   52    FORMAT (A26,', ',I5,',',7X,'0,',7X,'0,',3(5X,'   ,'),1X,I5,
++     &      ',',6(7X,'0,'))
++      ENDIF
++      IF (HEADER(7) .AND. LP7) THEN
++         HEADER(7)=.FALSE.
++         WRITE (JOBWP7,55)
+    55    FORMAT ('STAND ID,',18X,
+      &   ' YEAR,   A_MALE,   P_PARA,   P_PRED,   L_PARA,',
+      &   '   L_PRED,   L_STRV,   L_SPRA,   S_PRED,   S_STRV,   SPRING,',
+-     &   '   OVWINT, INIT_EGG,   R_INCR,   EGGS/F,',/,
+-     &   A26,',',I5,',',14('          '))
++     &   '   OVWINT, INIT_EGG,   R_INCR,   EGGS/F,')
++      ENDIF
++      IF (LBWST3 .AND. LP7) THEN
++         IYR=IYRCUR-1
++         WRITE (JOBWP7,610) NPLT,IYR
+          LASTYR=IYR
+       ENDIF
+ C
+-      IF (HEADER .AND. LP2) THEN
++      IF (HEADER(2) .AND. LP2) THEN
++         HEADER(2)=.FALSE.
+          SUMT1=' DF'
+          SUMT2=' GF'
+          WRITE (JOBWP2,60) SUMT1,SUMT2
+@@ -157,7 +171,10 @@
+    60    FORMAT (26X,',',2(A3,',  SMALL,',3(5X,','),
       &   'MEDIUM,    ,',2(5X,','),'LARGE,',2(5X,',')),/,
       &   'Stand ID,',18X,6(' Year,  Top,  Mid,  Bot,'))
++      ENDIF
++      IF (LBWST3 .AND. LP2) THEN
           IYEAR=0
 +         IYR=IY(1)-1
           IF (IYRCUR.GT.IY(1)) THEN
             IDIFF=IYRCUR-IY(1)
             IYR=IY(1)-1	   
+@@ -170,7 +187,7 @@
+          ENDIF
+       ENDIF 
+ C
+-      HEADER=.FALSE.
++      LBWST3=.FALSE.
+ C
+ C  PRINT OUT THE WHOLE SHEBANG!
+ C
 --- a/wsbwe/bweraws.f
 +++ b/wsbwe/bweraws.f
 @@ -295,6 +295,12 @@

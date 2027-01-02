@@ -1940,7 +1940,57 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "THINPRSC      1990.0     0.999\nSPECPREF      2020.0       2.0     999.0\nSPECPREF      2020.0       7.0    9999.0\nTHINBTA       2020.0     157.0\nSPECPREF      2050.0       3.0    -999.0\nSPECPREF      2050.0       4.0     -99.0\nTHINBTA       2050.0      35.0\nEcon\n*Make all harvest \"pretend\" harvests\n!PRETEND            1\nANNUCST            3 Mgmt Cost\nHRVVRCST          90         2       6.0      12.0\nHRVVRCST          70         2      12.0      16.0\nHRVVRCST          50         2      16.0      22.0\nHRVVRCST          30         2      22.0     999.0\nHRVRVN            90         4      10.0        WP\nHRVRVN            80         4       4.0        WL\nHRVRVN           300         4      20.0        WL\nHRVRVN           140         4      16.0        LP\nHRVRVN           250         4      18.0        DF\nHRVRVN           250         4      20.0        DF\nHRVRVN           400         4      22.0        DF\nHRVRVN           500         4      24.0        DF\nHRVRVN            50         4       6.0        SF\nHRVRVN           100         4      10.0        SF\nHRVRVN            20         4       4.0       ALL\nHRVRVN            50         4      10.0       ALL\nHRVRVN           300         4      14.0       ALL\nHRVRVN           500         4      20.0       ALL\nEnd": {
 "accepts": [
@@ -2021,7 +2071,72 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"CS": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"NE": [
+"FVS04"
+],
+"OC": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "THINPRSC      1990.0     0.999\nSPECPREF      2020.0       2.0     999.0\nSPECPREF      2020.0       7.0    9999.0\nTHINBTA       2020.0     157.0\nSPECPREF      2050.0       3.0    -999.0\nSPECPREF      2050.0       4.0     -99.0\nTHINBTA       2050.0      35.0\nEcon\n*Make all harvest \"pretend\" harvests\n!PRETEND            1\nANNUCST            3 Mgmt Cost\nHRVVRCST          90         2       6.0      12.0\nHRVVRCST          70         2      12.0      16.0\nHRVVRCST          50         2      16.0      22.0\nHRVVRCST          30         2      22.0     999.0\nHRVRVN            90         4      10.0        SP\nHRVRVN            80         4       4.0        SP\nHRVRVN           140         4      16.0        WF\nHRVRVN           250         4      18.0        WF\nHRVRVN           300         4      20.0        WF\nHRVRVN           400         4      22.0        WF\nHRVRVN           500         4      24.0        IC\nHRVRVN            50         4       6.0        IC\nHRVRVN           100         4      10.0        PP\nHRVRVN           250         4      20.0        PP\nHRVRVN            20         4       4.0       ALL\nHRVRVN            50         4      10.0       ALL\nHRVRVN           300         4      14.0       ALL\nHRVRVN           500         4      20.0       ALL\nEnd": {
 "accepts": [
@@ -2075,7 +2190,57 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "THINPRSC      1990.0     0.999\nSPECPREF      2020.0       2.0     999.0\nSPECPREF      2020.0       7.0    9999.0\nTHINBTA       2020.0     157.0\nSPECPREF      2050.0       3.0    -999.0\nSPECPREF      2050.0       4.0     -99.0\nTHINBTA       2050.0      35.0\nORGANON\nORGVOLS          1.0\nEND\nEcon\n*Make all harvest \"pretend\" harvests\n!PRETEND            1\nANNUCST            3 Mgmt Cost\nHRVVRCST          90         2       6.0      12.0\nHRVVRCST          70         2      12.0      16.0\nHRVVRCST          50         2      16.0      22.0\nHRVVRCST          30         2      22.0     999.0\nHRVRVN         100         1       4.0       ALL\nHRVRVN          50         2       4.0       ALL\nHRVRVN         150         2      12.0       ALL\nHRVRVN            80         4       4.0        DF\nHRVRVN            90         4      10.0        DF\nHRVRVN           140         4      16.0        DF\nHRVRVN           250         4      18.0        DF\nHRVRVN           300         4      20.0        DF\nHRVRVN           400         4      22.0        DF\nHRVRVN           500         4      24.0        DF\nHRVRVN            50         4       6.0        WH\nHRVRVN           100         4      10.0        WH\nHRVRVN           250         4      20.0        WH\nHRVRVN            20         4       4.0       ALL\nHRVRVN            50         4      10.0       ALL\nHRVRVN           300         4      14.0       ALL\nHRVRVN           500         4      20.0       ALL\nEnd": {
 "accepts": [
@@ -2110,7 +2275,54 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+]
+}
 },
 "SCREEN\nTREELIST           0\nTHINBTA       2015.0      90.0\nTHINBBA       2025.0      60.0\nTHINDBH       2035.0      12.0     999.0\nTHINSDI       2000.0     250.0\nEcon\nSTRTECON           0       5.0\nANNUCST            3\nHRVRVN          20         4       4.0       ALL\nHRVRVN          60         4       8.0       ALL\nHRVRVN         150         4      12.0       ALL\nHRVRVN         300         4      16.0       ALL\nHRVRVN         500         4      22.0       ALL\nHRVRVN          20         5       4.0       ALL\nHRVRVN          60         5       8.0       ALL\nHRVRVN         150         5      12.0       ALL\nHRVRVN         300         5      16.0       ALL\nHRVRVN         500         5      22.0       ALL\nEnd": {
 "accepts": [
@@ -4750,7 +4962,15 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+]
+}
 },
 "MORTMULT  2000.0    0.0       1.5": {
 "accepts": [
@@ -5015,7 +5235,57 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+]
+}
 },
 "SERLCORR         0.80       0.45": {
 "accepts": [
@@ -5131,7 +5401,57 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+]
+}
 },
 "SPGROUP   MAPLES\nSM\nSPECPREF        2010        -1         9\nTHINBTA       2010.0     120.0": {
 "accepts": [
@@ -5189,7 +5509,57 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+]
+}
 },
 "STRCLASS      2000.0": {
 "accepts": [
@@ -5885,7 +6255,39 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+]
+}
 },
 "SPECPREF        2010        26         9\nTHINBTA       2010.0     120.0": {
 "accepts": [
@@ -5914,7 +6316,39 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+]
+}
 },
 "SPLEAVE         2010        26         1\nTHINBTA       2010.0     120.0": {
 "accepts": [
@@ -5943,7 +6377,39 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+]
+}
 },
 "ESTAB         2000.0\nPLANT         2000.0      WP       300.0      90.0\nEND": {
 "accepts": [
@@ -6030,7 +6496,24 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+]
+}
 },
 "SPECPREF        2010        27         9\nTHINBTA       2010.0     120.0": {
 "accepts": [
@@ -6059,7 +6542,39 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+]
+}
 },
 "SPLEAVE         2010        27         1\nTHINBTA       2010.0     120.0": {
 "accepts": [
@@ -6088,7 +6603,39 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+]
+}
 },
 "BGCIN\nEND": {
 "accepts": [],
@@ -6323,7 +6870,54 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "RDIN\nRRTYPE           1\nSAREA            20\nRRINIT           1.0\nEND": {
 "accepts": [],
@@ -7838,7 +8432,24 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+]
+}
 },
 "FMIN\nSIMFIRE         2010        10         3        60         0       100         1\nFUELOUT\nFUELREPT\nMORTREPT\nBURNREPT\nPOTFIRE\nSNAGSUM\nSNAGOUT\nCARBREPT\nDWDVLOUT\nDWDCVOUT\nEND": {
 "accepts": [
@@ -7954,7 +8565,24 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+]
+}
 },
 "FMIN\nSNAGDCAY         ALL       1.5\nSIMFIRE         2010        15         2        70         1       100         2\nFUELOUT\nFUELREPT\nMORTREPT\nBURNREPT\nPOTFIRE\nSNAGSUM\nSNAGOUT\nCARBREPT\nDWDVLOUT\nDWDCVOUT\nEND": {
 "accepts": [
@@ -8041,7 +8669,24 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+]
+}
 },
 "FMIN\nSNAGINIT         ALL        12        40        40         5        20\nSIMFIRE         2010        15         2        70         1       100         2\nFUELOUT\nFUELREPT\nMORTREPT\nBURNREPT\nPOTFIRE\nSNAGSUM\nSNAGOUT\nCARBREPT\nDWDVLOUT\nDWDCVOUT\nEND": {
 "accepts": [
@@ -8823,7 +9468,51 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"CS": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"LS": [
+"FVS04"
+],
+"NE": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "FMIN\nSIMFIRE         2007        10         2        20         1       100         2\nFLAMEADJ        2007         1       2.1       7.5       5.0\nFUELOUT\nFUELREPT\nMORTREPT\nBURNREPT\nPOTFIRE\nSNAGSUM\nSNAGOUT\nCARBREPT\nDWDVLOUT\nDWDCVOUT\nEND": {
 "accepts": [
@@ -12535,7 +13224,85 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04",
+"FVS29"
+],
+"BC": [
+"FVS04",
+"FVS29"
+],
+"BM": [
+"FVS04",
+"FVS29"
+],
+"CA": [
+"FVS04",
+"FVS29"
+],
+"CI": [
+"FVS04",
+"FVS29"
+],
+"CR": [
+"FVS04",
+"FVS29"
+],
+"EC": [
+"FVS04",
+"FVS29"
+],
+"EM": [
+"FVS04",
+"FVS29"
+],
+"IE": [
+"FVS04",
+"FVS29"
+],
+"KT": [
+"FVS04",
+"FVS29"
+],
+"NC": [
+"FVS04",
+"FVS29"
+],
+"OC": [
+"FVS04",
+"FVS29"
+],
+"OP": [
+"FVS04",
+"FVS29"
+],
+"PN": [
+"FVS04",
+"FVS29"
+],
+"SO": [
+"FVS04",
+"FVS29"
+],
+"TT": [
+"FVS04",
+"FVS29"
+],
+"UT": [
+"FVS04",
+"FVS29"
+],
+"WC": [
+"FVS04",
+"FVS29"
+],
+"WS": [
+"FVS04",
+"FVS29"
+]
+}
 },
 "IF\nCYCLE EQ 2\nTHEN\nCOMPUTE            0\nFLAG = 1\nEND\nENDIF\nIF\nFLAG EQ 1\nTHEN\nTHINBBA            0      60.0\nENDIF": {
 "accepts": [
@@ -12593,7 +13360,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS16"
+],
+"BC": [
+"FVS16"
+],
+"BM": [
+"FVS16"
+],
+"CA": [
+"FVS16"
+],
+"CI": [
+"FVS16"
+],
+"CR": [
+"FVS16"
+],
+"CS": [
+"FVS16"
+],
+"EC": [
+"FVS16"
+],
+"EM": [
+"FVS16"
+],
+"IE": [
+"FVS16"
+],
+"KT": [
+"FVS16"
+],
+"LS": [
+"FVS16"
+],
+"NC": [
+"FVS16"
+],
+"NE": [
+"FVS16"
+],
+"OC": [
+"FVS16"
+],
+"ON": [
+"FVS16"
+],
+"OP": [
+"FVS16"
+],
+"PN": [
+"FVS16"
+],
+"SN": [
+"FVS16"
+],
+"SO": [
+"FVS16"
+],
+"TT": [
+"FVS16"
+],
+"UT": [
+"FVS16"
+],
+"WC": [
+"FVS16"
+],
+"WS": [
+"FVS16"
+]
+}
 },
 "IF                30\nBBA GT 60\nTHEN\nFMIN\nSIMFIRE            7      15.0         2\nEND\nENDIF\nFMIN\nBURNREPT\nEND": {
 "accepts": [
@@ -14463,7 +15304,57 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "THINPRSC      1990.0     0.999\nSPECPREF      2020.0      27.0     999.0\nSPECPREF      2020.0      19.0    9999.0\nTHINBTA       2020.0     157.0\nSPECPREF      2050.0      49.0    -999.0\nSPECPREF      2050.0       9.0     -99.0\nTHINBTA       2050.0      35.0\nVOLUME                     ALL                                               0.0\nEcon\n*Make all harvest \"pretend\" harvests\n!PRETEND            1\nANNUCST            3 Mgmt Cost\nHRVVRCST          90         2       6.0      12.0\nHRVVRCST          70         2      12.0      16.0\nHRVVRCST          50         2      16.0      22.0\nHRVVRCST          30         2      22.0     999.0\nHRVRVN            90         4      10.0        RN\nHRVRVN            80         4       4.0        RN\nHRVRVN           140         4      16.0        RN\nHRVRVN           250         4      18.0        AW\nHRVRVN           300         4      20.0        AW\nHRVRVN           400         4      22.0        AW\nHRVRVN           500         4      24.0        SP\nHRVRVN            50         4       6.0        SP\nHRVRVN           100         4      10.0        PP\nHRVRVN           250         4      20.0        PP\nHRVRVN            20         4       4.0       ALL\nHRVRVN            50         4      10.0       ALL\nHRVRVN           300         4      14.0       ALL\nHRVRVN           500         4      20.0       ALL\nEnd": {
 "accepts": [
@@ -14490,7 +15381,57 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "THINPRSC      1990.0     0.999\nSPECPREF      2020.0      27.0     999.0\nSPECPREF      2020.0      19.0    9999.0\nTHINBTA       2020.0     157.0\nSPECPREF      2050.0      49.0    -999.0\nSPECPREF      2050.0       9.0     -99.0\nTHINBTA       2050.0      35.0\nVOLUME                     ALL                                              10.0\nEcon\n*Make all harvest \"pretend\" harvests\n!PRETEND            1\nANNUCST            3 Mgmt Cost\nHRVVRCST          90         2       6.0      12.0\nHRVVRCST          70         2      12.0      16.0\nHRVVRCST          50         2      16.0      22.0\nHRVVRCST          30         2      22.0     999.0\nHRVRVN            90         4      10.0        RN\nHRVRVN            80         4       4.0        RN\nHRVRVN           140         4      16.0        RN\nHRVRVN           250         4      18.0        AW\nHRVRVN           300         4      20.0        AW\nHRVRVN           400         4      22.0        AW\nHRVRVN           500         4      24.0        SP\nHRVRVN            50         4       6.0        SP\nHRVRVN           100         4      10.0        PP\nHRVRVN           250         4      20.0        PP\nHRVRVN            20         4       4.0       ALL\nHRVRVN            50         4      10.0       ALL\nHRVRVN           300         4      14.0       ALL\nHRVRVN           500         4      20.0       ALL\nEnd": {
 "accepts": [
@@ -14518,7 +15459,48 @@
 "LS",
 "SN",
 "WC"
+],
+"refused": {
+"AK": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WS": [
+"FVS04"
 ]
+}
 },
 "TREELIST           0\nTHINPRSC      1990.0     0.999\nSPECPREF      2020.0       1.0     999.0\nSPECPREF      2020.0      26.0    9999.0\nTHINBTA       2020.0     157.0\nSPECPREF      2050.0      41.0    -999.0\nSPECPREF      2050.0      24.0     -99.0\nTHINBTA       2050.0      35.0\nBFVOLUME                   ALL                                               9.0\nEcon\n*Make all harvest \"pretend\" harvests\n!PRETEND            1\nANNUCST            3 Mgmt Cost\nHRVVRCST          90         2       6.0      12.0\nHRVVRCST          70         2      12.0      16.0\nHRVVRCST          50         2      16.0      22.0\nHRVVRCST          30         2      22.0     999.0\nHRVRVN            80         4       4.0        LL\nHRVRVN            90         4      10.0        LL\nHRVRVN           140         4      16.0        LL\nHRVRVN           250         4      18.0        PP\nHRVRVN           300         4      20.0        PP\nHRVRVN           400         4      22.0        PP\nHRVRVN           500         4      24.0        PP\nHRVRVN            50         4       6.0        SP\nHRVRVN           100         4      10.0        SP\nHRVRVN           250         4      20.0        SP\nHRVRVN            20         4       4.0       ALL\nHRVRVN            50         4      10.0       ALL\nHRVRVN           300         4      14.0       ALL\nHRVRVN           500         4      20.0       ALL\nEnd": {
 "accepts": [
@@ -14545,7 +15527,54 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+]
+}
 },
 "TREELIST           0\nTHINPRSC      1990.0     0.999\nSPECPREF      2020.0       1.0     999.0\nSPECPREF      2020.0      26.0    9999.0\nTHINBTA       2020.0     157.0\nSPECPREF      2050.0      41.0    -999.0\nSPECPREF      2050.0      24.0     -99.0\nTHINBTA       2050.0      35.0\nVOLUME                     ALL                                               0.0\nEcon\n*Make all harvest \"pretend\" harvests\n!PRETEND            1\nANNUCST            3 Mgmt Cost\nHRVVRCST          90         2       6.0      12.0\nHRVVRCST          70         2      12.0      16.0\nHRVVRCST          50         2      16.0      22.0\nHRVVRCST          30         2      22.0     999.0\nHRVRVN            80         4       4.0        LL\nHRVRVN            90         4      10.0        LL\nHRVRVN           140         4      16.0        LL\nHRVRVN           250         4      18.0        PP\nHRVRVN           300         4      20.0        PP\nHRVRVN           400         4      22.0        PP\nHRVRVN           500         4      24.0        PP\nHRVRVN            50         4       6.0        SP\nHRVRVN           100         4      10.0        SP\nHRVRVN           250         4      20.0        SP\nHRVRVN            20         4       4.0       ALL\nHRVRVN            50         4      10.0       ALL\nHRVRVN           300         4      14.0       ALL\nHRVRVN           500         4      20.0       ALL\nEnd": {
 "accepts": [
@@ -14572,7 +15601,54 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+]
+}
 },
 "TREELIST           0\nTHINPRSC      1990.0     0.999\nSPECPREF      2020.0       1.0     999.0\nSPECPREF      2020.0      26.0    9999.0\nTHINBTA       2020.0     157.0\nSPECPREF      2050.0      41.0    -999.0\nSPECPREF      2050.0      24.0     -99.0\nTHINBTA       2050.0      35.0\nVOLUME                     ALL                                              10.0\nEcon\n*Make all harvest \"pretend\" harvests\n!PRETEND            1\nANNUCST            3 Mgmt Cost\nHRVVRCST          90         2       6.0      12.0\nHRVVRCST          70         2      12.0      16.0\nHRVVRCST          50         2      16.0      22.0\nHRVVRCST          30         2      22.0     999.0\nHRVRVN            80         4       4.0        LL\nHRVRVN            90         4      10.0        LL\nHRVRVN           140         4      16.0        LL\nHRVRVN           250         4      18.0        PP\nHRVRVN           300         4      20.0        PP\nHRVRVN           400         4      22.0        PP\nHRVRVN           500         4      24.0        PP\nHRVRVN            50         4       6.0        SP\nHRVRVN           100         4      10.0        SP\nHRVRVN           250         4      20.0        SP\nHRVRVN            20         4       4.0       ALL\nHRVRVN            50         4      10.0       ALL\nHRVRVN           300         4      14.0       ALL\nHRVRVN           500         4      20.0       ALL\nEnd": {
 "accepts": [
@@ -14600,7 +15676,45 @@
 "LS",
 "SN",
 "WC"
+],
+"refused": {
+"AK": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
 ]
+}
 },
 "THINPRSC      1990.0     0.999\nSPECPREF      2020.0       2.0     999.0\nSPECPREF      2020.0       7.0    9999.0\nTHINBTA       2020.0     157.0\nSPECPREF      2050.0       3.0    -999.0\nSPECPREF      2050.0       4.0     -99.0\nTHINBTA       2050.0      35.0\nBFVOLUME                   ALL                                               5.0\nEcon\n*Make all harvest \"pretend\" harvests\n!PRETEND            1\nANNUCST            3 Mgmt Cost\nHRVVRCST          90         2       6.0      12.0\nHRVVRCST          70         2      12.0      16.0\nHRVVRCST          50         2      16.0      22.0\nHRVVRCST          30         2      22.0     999.0\nHRVRVN            80         4       4.0        DF\nHRVRVN            90         4      10.0        DF\nHRVRVN           140         4      16.0        DF\nHRVRVN           250         4      18.0        DF\nHRVRVN           300         4      20.0        DF\nHRVRVN           400         4      22.0        DF\nHRVRVN           500         4      24.0        DF\nHRVRVN            50         4       6.0        PP\nHRVRVN           100         4      10.0        PP\nHRVRVN           250         4      20.0        PP\nHRVRVN            20         4       4.0       ALL\nHRVRVN            50         4      10.0       ALL\nHRVRVN           300         4      14.0       ALL\nHRVRVN           500         4      20.0       ALL\nEnd": {
 "accepts": [
@@ -16370,7 +17484,54 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "RDIN\nRRTYPE             1\nSAREA            100\nRRDOUT\nBBOUT\nEND\nTREELIST       0": {
 "accepts": [
@@ -16390,7 +17551,54 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "RDIN\nRRTYPE             3\nRRINIT             0        10        10        20       0.1        30         3\nSAREA            100\nCARRY              1         2       0.5\nBBOUT\nEND\nTREELIST       0": {
 "accepts": [
@@ -17159,7 +18367,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"CS": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"LS": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"NE": [
+"FVS04"
+],
+"OC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "TREELIST           0\nSTRCLASS\nTHINQFA            2         5        50         0       1.3         5       150\n1": {
 "accepts": [
@@ -17418,7 +18700,30 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+]
+}
 },
 "ESTAB\nPLANT              2        14        15\nPLANT              2        15        15\nPLANT              2        68        15\nPLANT              2        78        15\nEND\nTHINBBA            3        40\nTREELIST           0\nSTRCLASS": {
 "accepts": [
@@ -17447,7 +18752,72 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"LS": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"OC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "ESTAB\nPLANT              2        13        15\nPLANT              2        78        15\nEND\nTHINBBA            3        40\nTREELIST           0\nSTRCLASS": {
 "accepts": [
@@ -17476,7 +18846,72 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"LS": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"OC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "THINBBA            3      40.0\nFMIn\nSIMFIRE          2.0     10.00         1      50.0\nBURNREPT\nMORTREPT\nCARBREPT\nPOTFIRE\nFUELOUT\nFUELREPT\nDWDVLOUT\nDWDCVOUT\nSNAGSUM\nCARBCUT\nSOILHEAT\nEnd": {
 "accepts": [
@@ -17642,7 +19077,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS12"
+],
+"BC": [
+"FVS12"
+],
+"BM": [
+"FVS12"
+],
+"CA": [
+"FVS12"
+],
+"CI": [
+"FVS12"
+],
+"CR": [
+"FVS12"
+],
+"CS": [
+"FVS12"
+],
+"EC": [
+"FVS12"
+],
+"EM": [
+"FVS12"
+],
+"IE": [
+"FVS12"
+],
+"KT": [
+"FVS12"
+],
+"LS": [
+"FVS12"
+],
+"NC": [
+"FVS12"
+],
+"NE": [
+"FVS12"
+],
+"OC": [
+"FVS12"
+],
+"ON": [
+"FVS12"
+],
+"OP": [
+"FVS12"
+],
+"PN": [
+"FVS12"
+],
+"SN": [
+"FVS12"
+],
+"SO": [
+"FVS12"
+],
+"TT": [
+"FVS12"
+],
+"UT": [
+"FVS12"
+],
+"WC": [
+"FVS12"
+],
+"WS": [
+"FVS12"
+]
+}
 },
 "COMPUTE            0\nN000 = N000+N001+N002+N003+N004+N005+N006+N007+N008+N009+N010+N011+N012+N013+ &\nN014+N015+N016+N017+N018+N019+N020+N021+N022+N023+N024+N025+N026+N027+N028+ &\nN029+N030+N031+N032+N033+N034+N035+N036+N037+N038+N039+N040+N041+N042+N043+ &\nN044+N045+N046+N047+N048+N049+N050+N051+N052+N053+N054+N055+N056+N057+N058+ &\nN059+N060+N061+N062+N063+N064+N065+N066+N067+N068+N069+N070+N071+N072+N073+ &\nN074+N075+N076+N077+N078+N079+N080+N081+N082+N083+N084+N085+N086+N087+N088+ &\nN089+N090+N091+N092+N093+N094+N095+N096+N097+N098\nN099 = N099+N100+N101+N102+N103+N104+N105+N106+N107+N108+N109+N110+N111+N112+ &\nN113+N114+N115+N116+N117+N118+N119+N120+N121+N122+N123+N124+N125+N126+N127+ &\nN128+N129+N130+N131+N132+N133+N134+N135+N136+N137+N138+N139+N140+N141+N142+ &\nN143+N144+N145+N146+N147+N148+N149+N150+N151+N152+N153+N154+N155+N156+N157+ &\nN158+N159+N160+N161+N162+N163+N164+N165+N166+N167+N168+N169+N170+N171+N172+ &\nN173+N174+N175+N176+N177+N178+N179+N180+N181+N182+N183+N184+N185+N186+N187+ &\nN188+N189+N190+N191+N192+N193+N194+N195+N196+N197\nN198 = N198+N199+N200+N201+N202+N203+N204+N205+N206+N207+N208+N209+N210+N211+ &\nN212+N213+N214+N215+N216+N217+N218+N219+N220+N221+N222+N223+N224+N225+N226+ &\nN227+N228+N229+N230+N231+N232+N233+N234+N235+N236+N237+N238+N239+N240+N241+ &\nN242+N243+N244+N245+N246+N247+N248+N249+N250+N251+N252+N253+N254+N255+N256+ &\nN257+N258+N259+N260+N261+N262+N263+N264+N265+N266+N267+N268+N269+N270+N271+ &\nN272+N273+N274+N275+N276+N277+N278+N279+N280+N281+N282+N283+N284+N285+N286+ &\nN287+N288+N289+N290+N291+N292+N293+N294+N295+N296\nN297 = N297+N298+N299+N300+N301+N302+N303+N304+N305+N306+N307+N308+N309+N310+ &\nN311+N312+N313+N314+N315+N316+N317+N318+N319+N320+N321+N322+N323+N324+N325+ &\nN326+N327+N328+N329+N330+N331+N332+N333+N334+N335+N336+N337+N338+N339+N340+ &\nN341+N342+N343+N344+N345+N346+N347+N348+N349+N350+N351+N352+N353+N354+N355+ &\nN356+N357+N358+N359+N360+N361+N362+N363+N364+N365+N366+N367+N368+N369+N370+ &\nN371+N372+N373+N374+N375+N376+N377+N378+N379+N380+N381+N382+N383+N384+N385+ &\nN386+N387+N388+N389+N390+N391+N392+N393+N394+N395\nZA = 1\nZB = ZC\nZD = 2\nZA = ZE+1\nZA = 2\nEND": {
 "accepts": [
@@ -17671,7 +19180,105 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS10",
+"FVS12"
+],
+"BC": [
+"FVS10",
+"FVS12"
+],
+"BM": [
+"FVS10",
+"FVS12"
+],
+"CA": [
+"FVS10",
+"FVS12"
+],
+"CI": [
+"FVS10",
+"FVS12"
+],
+"CR": [
+"FVS10",
+"FVS12"
+],
+"CS": [
+"FVS10",
+"FVS12"
+],
+"EC": [
+"FVS10",
+"FVS12"
+],
+"EM": [
+"FVS10",
+"FVS12"
+],
+"IE": [
+"FVS10",
+"FVS12"
+],
+"KT": [
+"FVS10",
+"FVS12"
+],
+"LS": [
+"FVS10",
+"FVS12"
+],
+"NC": [
+"FVS10",
+"FVS12"
+],
+"NE": [
+"FVS10",
+"FVS12"
+],
+"OC": [
+"FVS10",
+"FVS12"
+],
+"ON": [
+"FVS10",
+"FVS12"
+],
+"OP": [
+"FVS10",
+"FVS12"
+],
+"PN": [
+"FVS10",
+"FVS12"
+],
+"SN": [
+"FVS10",
+"FVS12"
+],
+"SO": [
+"FVS10",
+"FVS12"
+],
+"TT": [
+"FVS10",
+"FVS12"
+],
+"UT": [
+"FVS10",
+"FVS12"
+],
+"WC": [
+"FVS10",
+"FVS12"
+],
+"WS": [
+"FVS10",
+"FVS12"
+]
+}
 },
 "PTGROUP         PLTS\n1 2\nSETPTHIN         1.0      PLTS       1.0": {
 "accepts": [
@@ -18047,7 +19654,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS12"
+],
+"BC": [
+"FVS12"
+],
+"BM": [
+"FVS12"
+],
+"CA": [
+"FVS12"
+],
+"CI": [
+"FVS12"
+],
+"CR": [
+"FVS12"
+],
+"CS": [
+"FVS12"
+],
+"EC": [
+"FVS12"
+],
+"EM": [
+"FVS12"
+],
+"IE": [
+"FVS12"
+],
+"KT": [
+"FVS12"
+],
+"LS": [
+"FVS12"
+],
+"NC": [
+"FVS12"
+],
+"NE": [
+"FVS12"
+],
+"OC": [
+"FVS12"
+],
+"ON": [
+"FVS12"
+],
+"OP": [
+"FVS12"
+],
+"PN": [
+"FVS12"
+],
+"SN": [
+"FVS12"
+],
+"SO": [
+"FVS12"
+],
+"TT": [
+"FVS12"
+],
+"UT": [
+"FVS12"
+],
+"WC": [
+"FVS12"
+],
+"WS": [
+"FVS12"
+]
+}
 },
 "IF\nBBA + 1\nTHEN\nTHINBBA            0       60.\nENDIF\nIF\nYEAR GT 1\nTHEN\n\nENDIF": {
 "accepts": [
@@ -18076,7 +19757,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS12"
+],
+"BC": [
+"FVS12"
+],
+"BM": [
+"FVS12"
+],
+"CA": [
+"FVS12"
+],
+"CI": [
+"FVS12"
+],
+"CR": [
+"FVS12"
+],
+"CS": [
+"FVS12"
+],
+"EC": [
+"FVS12"
+],
+"EM": [
+"FVS12"
+],
+"IE": [
+"FVS12"
+],
+"KT": [
+"FVS12"
+],
+"LS": [
+"FVS12"
+],
+"NC": [
+"FVS12"
+],
+"NE": [
+"FVS12"
+],
+"OC": [
+"FVS12"
+],
+"ON": [
+"FVS12"
+],
+"OP": [
+"FVS12"
+],
+"PN": [
+"FVS12"
+],
+"SN": [
+"FVS12"
+],
+"SO": [
+"FVS12"
+],
+"TT": [
+"FVS12"
+],
+"UT": [
+"FVS12"
+],
+"WC": [
+"FVS12"
+],
+"WS": [
+"FVS12"
+]
+}
 },
 "IF\n\nTHEN\nTHINBBA            0       60.\nENDIF\nCOMPUTE            0\nXA = BBA GT 1\nEND": {
 "accepts": [
@@ -18105,7 +19860,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS12"
+],
+"BC": [
+"FVS12"
+],
+"BM": [
+"FVS12"
+],
+"CA": [
+"FVS12"
+],
+"CI": [
+"FVS12"
+],
+"CR": [
+"FVS12"
+],
+"CS": [
+"FVS12"
+],
+"EC": [
+"FVS12"
+],
+"EM": [
+"FVS12"
+],
+"IE": [
+"FVS12"
+],
+"KT": [
+"FVS12"
+],
+"LS": [
+"FVS12"
+],
+"NC": [
+"FVS12"
+],
+"NE": [
+"FVS12"
+],
+"OC": [
+"FVS12"
+],
+"ON": [
+"FVS12"
+],
+"OP": [
+"FVS12"
+],
+"PN": [
+"FVS12"
+],
+"SN": [
+"FVS12"
+],
+"SO": [
+"FVS12"
+],
+"TT": [
+"FVS12"
+],
+"UT": [
+"FVS12"
+],
+"WC": [
+"FVS12"
+],
+"WS": [
+"FVS12"
+]
+}
 },
 "IF\n\nTHEN\nTHINBBA            0       60.\nENDIF": {
 "accepts": [
@@ -18134,7 +19963,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS12"
+],
+"BC": [
+"FVS12"
+],
+"BM": [
+"FVS12"
+],
+"CA": [
+"FVS12"
+],
+"CI": [
+"FVS12"
+],
+"CR": [
+"FVS12"
+],
+"CS": [
+"FVS12"
+],
+"EC": [
+"FVS12"
+],
+"EM": [
+"FVS12"
+],
+"IE": [
+"FVS12"
+],
+"KT": [
+"FVS12"
+],
+"LS": [
+"FVS12"
+],
+"NC": [
+"FVS12"
+],
+"NE": [
+"FVS12"
+],
+"OC": [
+"FVS12"
+],
+"ON": [
+"FVS12"
+],
+"OP": [
+"FVS12"
+],
+"PN": [
+"FVS12"
+],
+"SN": [
+"FVS12"
+],
+"SO": [
+"FVS12"
+],
+"TT": [
+"FVS12"
+],
+"UT": [
+"FVS12"
+],
+"WC": [
+"FVS12"
+],
+"WS": [
+"FVS12"
+]
+}
 },
 "IF\n\nTHEN\nTHINBBA            0       60.\nENDIF\nTHINBTA            2PARMS(BTPA,0,1,0,999)": {
 "accepts": [
@@ -18163,7 +20066,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS12"
+],
+"BC": [
+"FVS12"
+],
+"BM": [
+"FVS12"
+],
+"CA": [
+"FVS12"
+],
+"CI": [
+"FVS12"
+],
+"CR": [
+"FVS12"
+],
+"CS": [
+"FVS12"
+],
+"EC": [
+"FVS12"
+],
+"EM": [
+"FVS12"
+],
+"IE": [
+"FVS12"
+],
+"KT": [
+"FVS12"
+],
+"LS": [
+"FVS12"
+],
+"NC": [
+"FVS12"
+],
+"NE": [
+"FVS12"
+],
+"OC": [
+"FVS12"
+],
+"ON": [
+"FVS12"
+],
+"OP": [
+"FVS12"
+],
+"PN": [
+"FVS12"
+],
+"SN": [
+"FVS12"
+],
+"SO": [
+"FVS12"
+],
+"TT": [
+"FVS12"
+],
+"UT": [
+"FVS12"
+],
+"WC": [
+"FVS12"
+],
+"WS": [
+"FVS12"
+]
+}
 },
 "IF\n(YEAR GT 1 AND BBA GT 2\nTHEN\nTHINBBA            0       60.\nENDIF\nIF\nBBA * 2\nTHEN\nTHINBBA            0       60.\nENDIF": {
 "accepts": [
@@ -18192,7 +20169,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS12"
+],
+"BC": [
+"FVS12"
+],
+"BM": [
+"FVS12"
+],
+"CA": [
+"FVS12"
+],
+"CI": [
+"FVS12"
+],
+"CR": [
+"FVS12"
+],
+"CS": [
+"FVS12"
+],
+"EC": [
+"FVS12"
+],
+"EM": [
+"FVS12"
+],
+"IE": [
+"FVS12"
+],
+"KT": [
+"FVS12"
+],
+"LS": [
+"FVS12"
+],
+"NC": [
+"FVS12"
+],
+"NE": [
+"FVS12"
+],
+"OC": [
+"FVS12"
+],
+"ON": [
+"FVS12"
+],
+"OP": [
+"FVS12"
+],
+"PN": [
+"FVS12"
+],
+"SN": [
+"FVS12"
+],
+"SO": [
+"FVS12"
+],
+"TT": [
+"FVS12"
+],
+"UT": [
+"FVS12"
+],
+"WC": [
+"FVS12"
+],
+"WS": [
+"FVS12"
+]
+}
 },
 "COMPUTE            0\nXA = BBA GT 1\nEND\nIF\nBBA + 1\nTHEN\nTHINBBA            0       60.\nENDIF": {
 "accepts": [
@@ -18221,7 +20272,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS12"
+],
+"BC": [
+"FVS12"
+],
+"BM": [
+"FVS12"
+],
+"CA": [
+"FVS12"
+],
+"CI": [
+"FVS12"
+],
+"CR": [
+"FVS12"
+],
+"CS": [
+"FVS12"
+],
+"EC": [
+"FVS12"
+],
+"EM": [
+"FVS12"
+],
+"IE": [
+"FVS12"
+],
+"KT": [
+"FVS12"
+],
+"LS": [
+"FVS12"
+],
+"NC": [
+"FVS12"
+],
+"NE": [
+"FVS12"
+],
+"OC": [
+"FVS12"
+],
+"ON": [
+"FVS12"
+],
+"OP": [
+"FVS12"
+],
+"PN": [
+"FVS12"
+],
+"SN": [
+"FVS12"
+],
+"SO": [
+"FVS12"
+],
+"TT": [
+"FVS12"
+],
+"UT": [
+"FVS12"
+],
+"WC": [
+"FVS12"
+],
+"WS": [
+"FVS12"
+]
+}
 },
 "IF\nINT(BTPA) + SPMCDBH(1,DF,0) * -3.5 + MOD(XB,7\nTHEN\nTHINBBA            0       60.\nENDIF\nIF\nBBA GT 1,2\nTHEN\nTHINBBA            0       60.\nENDIF\nCOMPUTE            0\nXB = 4\nEND": {
 "accepts": [
@@ -18250,7 +20375,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS12"
+],
+"BC": [
+"FVS12"
+],
+"BM": [
+"FVS12"
+],
+"CA": [
+"FVS12"
+],
+"CI": [
+"FVS12"
+],
+"CR": [
+"FVS12"
+],
+"CS": [
+"FVS12"
+],
+"EC": [
+"FVS12"
+],
+"EM": [
+"FVS12"
+],
+"IE": [
+"FVS12"
+],
+"KT": [
+"FVS12"
+],
+"LS": [
+"FVS12"
+],
+"NC": [
+"FVS12"
+],
+"NE": [
+"FVS12"
+],
+"OC": [
+"FVS12"
+],
+"ON": [
+"FVS12"
+],
+"OP": [
+"FVS12"
+],
+"PN": [
+"FVS12"
+],
+"SN": [
+"FVS12"
+],
+"SO": [
+"FVS12"
+],
+"TT": [
+"FVS12"
+],
+"UT": [
+"FVS12"
+],
+"WC": [
+"FVS12"
+],
+"WS": [
+"FVS12"
+]
+}
 },
 "STRCLASS\nCOVER\nCANOPY             2\nSHRUBS            10       530         3         1\nNOCOVOUT\nEnd": {
 "accepts": [
@@ -22667,7 +24866,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"CS": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"LS": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"NE": [
+"FVS04"
+],
+"OC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "ESTAB\nTALLYTWO        2012      2008\nEND": {
 "accepts": [
@@ -22754,7 +25027,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"CS": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"LS": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"NE": [
+"FVS04"
+],
+"OC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "THINCC             2      20.0                  GF                           1.0": {
 "accepts": [
@@ -23208,7 +25555,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"CS": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"LS": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"NE": [
+"FVS04"
+],
+"OC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "THINCC        2000.0      10.0                  WP                           1.0": {
 "accepts": [
@@ -23324,7 +25745,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"CS": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"LS": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"NE": [
+"FVS04"
+],
+"OC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "THINDBH       2000.0       4.0      30.0       1.0               100.0      40.0": {
 "accepts": [
@@ -23382,7 +25877,72 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS29"
+],
+"BC": [
+"FVS29"
+],
+"BM": [
+"FVS29"
+],
+"CA": [
+"FVS29"
+],
+"CI": [
+"FVS29"
+],
+"CR": [
+"FVS29"
+],
+"EC": [
+"FVS29"
+],
+"EM": [
+"FVS29"
+],
+"IE": [
+"FVS29"
+],
+"KT": [
+"FVS29"
+],
+"NC": [
+"FVS29"
+],
+"OC": [
+"FVS29"
+],
+"ON": [
+"FVS29"
+],
+"OP": [
+"FVS29"
+],
+"PN": [
+"FVS29"
+],
+"SN": [
+"FVS29"
+],
+"SO": [
+"FVS29"
+],
+"TT": [
+"FVS29"
+],
+"UT": [
+"FVS29"
+],
+"WC": [
+"FVS29"
+],
+"WS": [
+"FVS29"
+]
+}
 },
 "THINHT        2000.0      30.0                            JP": {
 "accepts": [
@@ -23748,7 +26308,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"CS": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"LS": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"NE": [
+"FVS04"
+],
+"OC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "SPGROUP   SOFTS\nWP JP WH\nTHINRDEN      2000.0      15.0               SOFTS                           2.0": {
 "accepts": [
@@ -23806,7 +26440,39 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+]
+}
 },
 "THINSDI       2000.0      20.0                  SM                           1.0": {
 "accepts": [
@@ -23864,7 +26530,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"CS": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"LS": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"NE": [
+"FVS04"
+],
+"OC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "THINSDI       2000.0      20.0                          10.0       5.0": {
 "accepts": [
@@ -23893,7 +26633,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"CS": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"LS": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"NE": [
+"FVS04"
+],
+"OC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "THINSDI       2000.0      20.0                 400                           1.0": {
 "accepts": [
@@ -23922,7 +26736,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"CS": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"LS": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"NE": [
+"FVS04"
+],
+"OC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "THINSDI       2000.0     120.0       0.3                                     1.0": {
 "accepts": [
@@ -24038,7 +26926,69 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"OC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "THINSDI       2000.0                            SM": {
 "accepts": [
@@ -24067,7 +27017,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"CS": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"LS": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"NE": [
+"FVS04"
+],
+"OC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "THINSDI       2000.0      20.0                  27                           1.0": {
 "accepts": [
@@ -24096,7 +27120,39 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+]
+}
 },
 "THINSDI       2005.0      30.0                  QQ                           1.0": {
 "accepts": [
@@ -24125,7 +27181,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"CS": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"LS": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"NE": [
+"FVS04"
+],
+"OC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "THINBTA       2005.0     100.0       1.0      10.0       5.0": {
 "accepts": [
@@ -24241,7 +27371,30 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+]
+}
 },
 "THINQFA       2005.0       0.0      24.0        SM       1.3       2.0      20.0\n0": {
 "accepts": [
@@ -24366,7 +27519,30 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+]
+}
 },
 "COMPUTE            0\nA1 = RTPA\nA2 = RTCUFT\nA3 = ATPA\nEND\nTHINAUTO         1.0      40.0      55.0": {
 "accepts": [
@@ -24887,7 +28063,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"CS": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"LS": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"NE": [
+"FVS04"
+],
+"OC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "THINMIST        2000       9.0": {
 "accepts": [
@@ -25786,7 +29036,12 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"ON": [
+"FVS04"
+]
+}
 },
 "THINRDSL      2000.0      50.0\nFMIN\nSIMFIRE         2000     10.00         1      50.0\nEND": {
 "accepts": [
@@ -25844,7 +29099,12 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"ON": [
+"FVS04"
+]
+}
 },
 "SETPTHIN      2000.0       0.0       6.0\nTHINPT        2000.0      40.0       0.6                                     2.0": {
 "accepts": [
@@ -25873,7 +29133,12 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"ON": [
+"FVS04"
+]
+}
 },
 "SETPTHIN      2000.0       0.0       6.0\nTHINPT        2000.0      35.0                           2.0      14.0       1.0": {
 "accepts": [
@@ -25902,7 +29167,12 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"ON": [
+"FVS04"
+]
+}
 },
 "SETPTHIN      2000.0       3.0       6.0\nTHINPT        2000.0      30.0                                               1.0": {
 "accepts": [
@@ -25931,7 +29201,12 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"ON": [
+"FVS04"
+]
+}
 },
 "SETPTHIN      2000.0       0.0       6.0\nTHINPT        2000.0      30.0": {
 "accepts": [
@@ -25960,7 +29235,12 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"ON": [
+"FVS04"
+]
+}
 },
 "SETPTHIN      2000.0     105.0       6.0\nTHINPT        2000.0      30.0                                               1.0": {
 "accepts": [
@@ -25989,7 +29269,12 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"ON": [
+"FVS04"
+]
+}
 },
 "POINTREF         2.0\nSETPTHIN      2000.0       3.0       6.0\nTHINPT        2000.0      20.0": {
 "accepts": [
@@ -26018,7 +29303,12 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"ON": [
+"FVS04"
+]
+}
 },
 "SETPTHIN      2000.0     105.0       2.0\nTHINPT        2000.0      40.0": {
 "accepts": [
@@ -26163,7 +29453,12 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"ON": [
+"FVS04"
+]
+}
 },
 "THINRDSL      2005.0      55.0": {
 "accepts": [
@@ -27417,7 +30712,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS12"
+],
+"BC": [
+"FVS12"
+],
+"BM": [
+"FVS12"
+],
+"CA": [
+"FVS12"
+],
+"CI": [
+"FVS12"
+],
+"CR": [
+"FVS12"
+],
+"CS": [
+"FVS12"
+],
+"EC": [
+"FVS12"
+],
+"EM": [
+"FVS12"
+],
+"IE": [
+"FVS12"
+],
+"KT": [
+"FVS12"
+],
+"LS": [
+"FVS12"
+],
+"NC": [
+"FVS12"
+],
+"NE": [
+"FVS12"
+],
+"OC": [
+"FVS12"
+],
+"ON": [
+"FVS12"
+],
+"OP": [
+"FVS12"
+],
+"PN": [
+"FVS12"
+],
+"SN": [
+"FVS12"
+],
+"SO": [
+"FVS12"
+],
+"TT": [
+"FVS12"
+],
+"UT": [
+"FVS12"
+],
+"WC": [
+"FVS12"
+],
+"WS": [
+"FVS12"
+]
+}
 },
 "IF\nCYCLE EQ 3\nTHEN\nBFDEFECT         0.0       0.0      10.0      20.0      30.0      40.0\nENDIF": {
 "accepts": [
@@ -28509,7 +31878,63 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS30"
+],
+"BM": [
+"FVS30"
+],
+"CA": [
+"FVS30"
+],
+"CI": [
+"FVS30"
+],
+"CR": [
+"FVS30"
+],
+"EC": [
+"FVS30"
+],
+"EM": [
+"FVS30"
+],
+"IE": [
+"FVS30"
+],
+"KT": [
+"FVS30"
+],
+"NC": [
+"FVS30"
+],
+"OC": [
+"FVS30"
+],
+"OP": [
+"FVS30"
+],
+"PN": [
+"FVS30"
+],
+"SO": [
+"FVS30"
+],
+"TT": [
+"FVS30"
+],
+"UT": [
+"FVS30"
+],
+"WC": [
+"FVS30"
+],
+"WS": [
+"FVS30"
+]
+}
 },
 "COVER\nSHRBLAYR        4.5       40.        2.0       25.\nEND": {
 "accepts": [
@@ -28960,7 +32385,48 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "ESTAB         2000.0\nTALLY         2005.0\nEND": {
 "accepts": [
@@ -29279,7 +32745,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"CS": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"LS": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"NE": [
+"FVS04"
+],
+"OC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "ESTAB\nBUDWORM\nEND": {
 "accepts": [
@@ -29308,7 +32848,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"CS": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"LS": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"NE": [
+"FVS04"
+],
+"OC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "ESTAB\nBUDWORM          3.0       1.0\nEND": {
 "accepts": [
@@ -29337,7 +32951,81 @@
 "WC",
 "WS"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"AK": [
+"FVS04"
+],
+"BC": [
+"FVS04"
+],
+"BM": [
+"FVS04"
+],
+"CA": [
+"FVS04"
+],
+"CI": [
+"FVS04"
+],
+"CR": [
+"FVS04"
+],
+"CS": [
+"FVS04"
+],
+"EC": [
+"FVS04"
+],
+"EM": [
+"FVS04"
+],
+"IE": [
+"FVS04"
+],
+"KT": [
+"FVS04"
+],
+"LS": [
+"FVS04"
+],
+"NC": [
+"FVS04"
+],
+"NE": [
+"FVS04"
+],
+"OC": [
+"FVS04"
+],
+"ON": [
+"FVS04"
+],
+"OP": [
+"FVS04"
+],
+"PN": [
+"FVS04"
+],
+"SN": [
+"FVS04"
+],
+"SO": [
+"FVS04"
+],
+"TT": [
+"FVS04"
+],
+"UT": [
+"FVS04"
+],
+"WC": [
+"FVS04"
+],
+"WS": [
+"FVS04"
+]
+}
 },
 "ESTAB\nBUDWORM          0.5       1.0       1.0       1.0\nEND": {
 "accepts": [
@@ -30260,13 +33948,23 @@
 "accepts": [
 "BC"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS04"
+]
+}
 },
 "MISTOE\nDMCLUMP          1.0\nEND": {
 "accepts": [
 "BC"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS04"
+]
+}
 },
 "MISTOE\nDMCLUMP          3.0       5.0\nEND": {
 "accepts": [
@@ -30296,7 +33994,12 @@
 "accepts": [
 "BC"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS04"
+]
+}
 },
 "MISTOE\nDMOPQMLT         5.0       5.0\nEND": {
 "accepts": [
@@ -30332,7 +34035,12 @@
 "accepts": [
 "BC"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS04"
+]
+}
 },
 "MISTOE\nDMBCI            1.0\nEND": {
 "accepts": [],
@@ -30344,25 +34052,45 @@
 "accepts": [
 "BC"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS04"
+]
+}
 },
 "MISTOE\nDMBCA\nEND": {
 "accepts": [
 "BC"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS25"
+]
+}
 },
 "MISTOE\nDMBCA            1.0\nEND": {
 "accepts": [
 "BC"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS25"
+]
+}
 },
 "MISTOE\nDMBCA            2.0       3.0      10.0       2.0\nEND": {
 "accepts": [
 "BC"
 ],
-"crashes": []
+"crashes": [],
+"refused": {
+"BC": [
+"FVS25"
+]
+}
 },
 "BMIN\nBKPOUT\nEND": {
 "accepts": [],

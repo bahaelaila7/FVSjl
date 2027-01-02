@@ -17,3 +17,4 @@ sample_source = "LOCAL FVS-BC.YSM-SkyRanch.db + FVS-BC.Stand.Structure.Data.db"
 stands = ["SkyRanch-0.3m", "SkyRanch-Control", "YSM029-250", "YSM029-267", "YSM029-265", "Fir.20", "YSM029-271", "SkyRanch-2.0m", "YSM029-246", "YSM029-266"]
 excluded_no_live_output = []
 live_no_output_cases = 0
+faults_listed_as_unclear = "2027-01-01: 31 tables and summaries are values of the corrected FVS (test/harness/sweep/reference) with the patches of docs/FVS_SOURCE_BUGS.md, section Faults that were listed as unclear; without these patches the same program gives the earlier values"

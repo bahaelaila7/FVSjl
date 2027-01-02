@@ -196,7 +196,7 @@ end
 function _mr_ind(s)
     n = s.trees.n; ind = Vector{Int32}(undef, n)
     n == 0 && return ind
-    (s.control.cycle == Int32(0) && !s.density.ind_resorted && _fvs_ind_lifecycle(s.variant)) ? bm_cratet_ind!(s, ind) :
+    s.control.cycle == Int32(0) && !s.density.ind_resorted ? bm_cratet_ind!(s, ind) :
         rdpsrt!(n, s.trees.dbh, ind, true)
     return ind
 end
@@ -320,15 +320,13 @@ function _mr_volume_block(io, s, ks::NTuple{4,Int}, cs::NTuple{4,Symbol})
     m = _mrep(s); d = s.control.ev_x.dist; c = s.control
     a14(x) = first(rpad(x, 14), 10)
     if _metric_variant(s.variant)                                         # metric/vbase/disply.f FORMATs 9005 / 9008
-        bc = s.variant isa BritishColumbia; rem = ks[1] == 8
+        bc = s.variant isa BritishColumbia
         lab = !bc ? ("GTV", "GMV", "NMV") : c.do_cuft_vol ? ("USER TOTAL", "USER MERCH") : ("TOTAL", "MERCH")
         lm = "8X,A10,5F7.1,F8.1,F9.0,' CU M    '," * _FMT_PCT
-        dm(k, kt = k) = ([d[j, k] * IN_TO_CM for j in 1:6], d[7, kt] * FT3PACRE_TO_M3PHA)
+        dm(k) = ([d[j, k] * IN_TO_CM for j in 1:6], d[7, k] * FT3PACRE_TO_M3PHA)
         c1 = get(m.comp, cs[1], _NO_COMP); c2 = get(m.comp, cs[2], _NO_COMP); c3 = get(m.comp, cs[4], _NO_COMP)
-        # the removal block prints the total volume's species beside the merchantable shares, and in ON OMCREM(7) for NMV
-        list = Any[a14(lab[1]), dm(ks[1]), _flatcomp(c1), a14(lab[2]), dm(ks[2]),
-                   rem ? [(c2[i][1], c1[i][2]) for i in 1:4] : _flatcomp(c2)]
-        bc || (append!(list, (a14(lab[3]), dm(ks[4], rem ? ks[2] : ks[4]))); rem || push!(list, _flatcomp(c3)))
+        list = Any[a14(lab[1]), dm(ks[1]), _flatcomp(c1), a14(lab[2]), dm(ks[2]), _flatcomp(c2)]
+        bc || append!(list, ks[1] == 8 ? (a14(lab[3]), dm(ks[4])) : (a14(lab[3]), dm(ks[4]), _flatcomp(c3)))     # the removal has no species beside NMV
         ffmt(io, "(6X,A9/" * lm * "/" * lm * (bc ? ")" : "/" * lm * ")"), "VOLUME:  ", list...)
         return
     end
@@ -512,7 +510,7 @@ function mr_final!(s, ioage::Int)
     mr_oplist!(s, false)
     cheapo_label!(s)
     mr_fiavbc_warn!(s)
-    dbg_sstage_out!(s)                                                    # fvs.f:459, ahead of ESOUT
+    text_late_out!(s, :sstage_last)                                                    # fvs.f:459, ahead of ESOUT
     mr_tables!(s)
     return
 end
@@ -529,7 +527,7 @@ mr_fiavbc_warn!(s) = (_mrep(s) !== nothing && s.control.fvb.sumdb != 0 && !s.con
 function mr_fmcba_warn!(s; once::Bool = false)
     m = _mrep(s); m === nothing && return
     once && (get(m.e, :fmcba_told, false)::Bool && return; m.e[:fmcba_told] = true)         # the trace runs FMMAIN's first year on a copy as well
-    haskey(m.e, :displayed) || (m.e[:fmcba] = true; return)               # SVSTART (fvs.f:343) and FMMAIN come after the inventory's DISPLY
+    haskey(m.e, :displayed) || (dbg_any(s) && s.control.svs_on) || (m.e[:fmcba] = true; return)      # SVSTART (fvs.f:343) and FMMAIN come after the inventory's DISPLY; with DEBUG the text of SVSTART waits as a whole
     v = s.variant
     east = v isa Southern || v isa CentralStates || v isa LakeStates || v isa Northeast || v isa Ontario      # ON links ls/fmcba.f
     cov = v isa SoutheastAlaska ? "WESTERN HEMLOCK" : (v isa Southern || v isa CentralStates) ? "RED OAK" : (v isa LakeStates || v isa Ontario) ? "RED PINE" :
@@ -770,7 +768,6 @@ function mr_op_growth!(s)
     yr = Int(current_cycle_year(s))
     for c in (82, 91, 92, 93, 96, 98, 99, 94, 97); op_done_all!(s, yr, c); end
     n = op_find!(s, 260); n > 0 && (op_done!(s, n, yr); for i in 1:n-1; op_del!(s, i); end)
-    op_done_all!(s, yr, 110, 111)
     return
 end
 # CROWN (each activity in its own year) and CWIDTH at the end of GRADD
@@ -834,13 +831,12 @@ end
 function mr_op_lists!(s, iwho::Int, icyc::Int; lstart::Bool = false)
     m = _mrep(s); m === nothing && return
     c = s.control; iy = _op_iy(s); jyr = Int(iwho == 1 ? iy[lstart ? 1 : icyc+1] : iy[icyc])
-    tem = get!(() -> zeros(Float32, 6), m.e, :prtrls_tem); fill!(tem, 0f0)
     n = op_find!(s, (80, 199, 198)[iwho]); seen = Any[]; due = Vector{Float32}[]; nfst = 0
     dbonly = iwho == 1 ? (c.dbs_treelist && c.dbs_treelist_mode == 2) : iwho == 2 ? (c.dbs_cutlist && c.dbs_cutlist_mode == 2) :
              (c.dbs_atrtlist && c.dbs_atrtlist_mode == 2)
     for i in 1:n
         p = op_get(s, i)[3]; np = length(p)
-        for j in 1:min(np, 6); tem[j] = p[j]; end
+        tem = zeros(Float32, 6); copyto!(tem, 1, p, 1, min(np, 6))             # docs/patches/prtrls_values_of_request.patch
         if n > 1
             key = (tem[1], tem[2], tem[3], tem[4], tem[6])
             key in seen && continue
@@ -855,7 +851,7 @@ function mr_op_lists!(s, iwho::Int, icyc::Int; lstart::Bool = false)
             op_done!(s, i, iwho == 1 ? jyr - 1 : jyr)
         end
         dbonly && break
-        push!(due, copy(tem))
+        push!(due, tem)
     end
     nreq = iwho == 2 ? 0 : op_find!(s, 204)
     for i in 1:nreq
@@ -869,7 +865,7 @@ end
 # After GRADD (fvs.f:404-427): RESAGE, then the lists
 function mr_op_cycle_end!(s, icyc::Int)
     _mrep(s) === nothing && return
-    n = op_find!(s, 443); n > 0 && op_done!(s, n, Int(_op_iy(s)[icyc+1]) - 1)
+    n = pop!(_mrep(s).e, :resage_bad, false)::Bool ? 0 : op_find!(s, 443); n > 0 && op_done!(s, n, Int(_op_iy(s)[icyc+1]) - 1)      # the last one alone, or none
     mr_op_lists!(s, 1, icyc)
     return
 end

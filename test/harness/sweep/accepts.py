@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """accepts.py [processes]: runs every block of blocks.json alone, on one small stand for one cycle, in live FVS of each variant, and writes accepts.json: for each block the variants that
-accept it (no FVS01 invalid keyword, no FVS11 extension that is not there, no stop of severity 3), and those in which FVS crashes or does not end."""
-import collections, concurrent.futures as cf, json, os, shutil, subprocess, sys, tempfile
+accept it (no FVS01 invalid keyword, no FVS11 extension that is not there, no stop of severity 3), and those in which FVS crashes or does not end.
+accepts.py refused <folder of compose.py with a folder for each variant> [processes]: adds "refused" to each block: the variants in which the corrected FVS (FVS_REPAIRED) ignores one of its cards, with the errors.
+Many blocks come from tests of such cards; others name a species number that only their own variant has. compose.py marks the cases that have one."""
+import collections, concurrent.futures as cf, json, os, re, shutil, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cases
 from blocks import VARIANTS
@@ -28,6 +30,26 @@ def variant_table(v, lib, pool, tmp):
     return list(pool.map(one, lib))
 
 
+def refused(folder, n):
+    """The errors that a block adds to those of the stand alone."""
+    import compose
+    here = os.path.dirname(os.path.abspath(__file__)); acc = json.load(open(here + "/accepts.json")); stand = {}; exe = os.environ["FVS_REPAIRED"]; tmp = tempfile.mkdtemp(dir=folder)
+    errors = lambda out: set(re.findall(r"(FVS\d\d) ERROR", out))
+    def go(v, cards): c, y = stand[v]; return errors(run(v.lower(), f"{exe}/FVS{v.lower()}", f"{folder}/{v}/stands.db", "\n".join(["STDIDENT", c, cases.DATABASE, "NUMCYCLE         1.0", *cards, "ECHOSUM", "PROCESS", "STOP", ""]), tmp)[1])
+    for v in cases.FOLDER: stand[v] = next((x["stand"], x["year"]) for x in map(json.loads, open(f"{folder}/{v}/cases.jsonl")) if x["trees"] >= 15 and x["kind"] != "library")
+    alone = {v: go(v, []) for v in stand}
+    todo = [(b, v) for v in stand for b in {b["cards"]: b for b in compose.library(v)}.values()]
+    def one(t): b, v = t; return go(v, [compose.native(cases.move_years(cases.fitted(re.sub(r"(?m)^PROCESS *\n?", "", b["cards"]), v), stand[v][1] - (b["year"] or 1990)), v, [])]) - alone[v]
+    with cf.ThreadPoolExecutor(n) as pool: res = list(pool.map(one, todo))
+    for x in acc.values(): x.pop("refused", None)
+    for (b, v), e in zip(todo, res):
+        if e: acc[b["cards"]].setdefault("refused", {})[v] = sorted(e)
+    with open(here + "/accepts.new", "w") as f: json.dump(acc, f, indent=0)
+    os.replace(here + "/accepts.new", here + "/accepts.json"); shutil.rmtree(tmp, ignore_errors=True)
+    print(len(todo), "pairs of block and variant,", sum(map(bool, res)), "with a card that FVS refuses;", len({b["cards"] for b, _ in todo}), "blocks,", sum("refused" in x for x in acc.values()), "refused in at least one variant;", dict(collections.Counter(x for e in res for x in e)))
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["refused"]: refused(os.path.abspath(sys.argv[2]), int((sys.argv[3:] or [1])[0])); raise SystemExit
 if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__)); lib = json.load(open(here + "/blocks.json")); n = int(sys.argv[1]) if len(sys.argv) > 1 else 5; res = {}
     tmp = tempfile.mkdtemp(dir=os.environ.get("SWEEP_TMP", "."))

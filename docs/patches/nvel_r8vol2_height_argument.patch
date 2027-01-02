@@ -1,0 +1,29 @@
+--- a/volume/NVEL/r8vol2.f
++++ b/volume/NVEL/r8vol2.f
+@@ -718,7 +718,7 @@
+      >      HT,SEG1,SEG2,SEG3,LOWER,UPPER,L1,L2,L3,U1,U2,U3,S1,S2,S3,
+      >      VO,WO,XO,YO,ZO,DBH2,DBH3,FCDOB,FCDOB2,UPPERD,UPPERD2
+       INTEGER IS,IB,IT,IM,I1,I2,I3,I4,I5,I6
+-      REAL FCMIN, FCDIB, VOLINI,DIB,HT2TMP
++      REAL FCMIN, FCDIB, VOLINI,DIB,HT2TMP,THTIN
+       
+ C     ***Testing variables
+       REAL FCLSCLC
+@@ -734,6 +734,7 @@
+ 
+ C      CALCULATE DIAMETER AT 17.3 FEET (FORMCLASS)
+       IF(THT .LE. 0) THT = HTTWO
++      THTIN = THT
+ C      THT = TREEHT
+ 
+   2   FCLSS = DBH * (AF + BF * (17.3/THT)**2)
+@@ -904,7 +905,8 @@
+ C      Calculate stump vol
+ c       VOL(14)=0.005454154*DIB**2*LOWER       
+ 
+-  998 RETURN
++  998 THT = THTIN
++      RETURN
+       END
+ 
+ 

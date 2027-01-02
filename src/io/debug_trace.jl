@@ -136,7 +136,7 @@ function _ld_real8(x::Float64)::String
     isfinite(x) || return lpad(isnan(x) ? "NaN" : x > 0 ? "Infinity" : "-Infinity", 25)
     x == 0 && return lpad(signbit(x) ? "-0.0000000000000000" : "0.0000000000000000", 20) * "     "
     e = parse(Int, split(@sprintf("%.16e", abs(x)), 'e')[2])
-    -1 <= e < 17 && return lpad(Printf.format(Printf.Format("%." * string(16 - e) * "f"), x), 20) * "     "
+    -1 <= e < 17 && return lpad(Printf.format(Printf.Format("%#." * string(16 - e) * "f"), x), 20) * "     "
     m, p = split(@sprintf("%.16E", x), 'E'); q = parse(Int, p)
     return lpad(string(m, 'E', q < 0 ? '-' : '+', lpad(abs(q), 3, '0')), 25)
 end
@@ -221,13 +221,15 @@ _dbg_step(d::DbgSections, k::Symbol) = findfirst(x -> x[1] === k, d.steps)
 "The start of TREGRO in cycle `icyc`: from here on the text is kept per step."
 function dbg_cycle!(s, icyc::Int)
     dbg_icyc!(s, icyc)
-    dbg_any(s) || return
-    m = _mrep(s); m.sec === nothing || dbg_flush!(s)
+    # without DEBUG only for the warnings of the fertilizer model (FFERT), which come ahead of the messages of FMMAIN
+    m = _mrep(s); (m === nothing || !(dbg_any(s) || s.control.ifert_date >= 0 || !isempty(s.control.fertilize_events))) && return
+    m.sec === nothing || dbg_flush!(s)
     dbg(s, "MAIN", 0) && rpt(s, "(/,' CALLING TREGRO, CYCLE = ',I4)", icyc)                  # fvs.f:384; DEBUG of fvs.f:105: cycle 0
-    h = dbg(s, "TREGRO"); h && _dbg_tregro_head(s, icyc, 0)
-    d = DbgSections(m.out, _DBG_STEPS, [IOBuffer() for _ in _DBG_STEPS], h); m.sec = d
+    p = pop!(dbg_saved(s), :stop7, false) ? 7 : 0                         # ISTOPRES in the first cycle after stop point 7
+    h = dbg(s, "TREGRO"); h && _dbg_tregro_head(s, icyc, p)
+    d = DbgSections(m.out, _DBG_STEPS, [IOBuffer() for _ in _DBG_STEPS], h); d.stopres = p; m.sec = d
     dbg_sec!(s, :grincr)
-    h && _dbg_grincr_head(s, icyc, 0)
+    h && _dbg_grincr_head(s, icyc, p)
     return
 end
 _dbg_tregro_head(s, icyc, istopres) = rpt(s, "(' IN TREGRO, ICYC=',I3,' ISTOPRES=',I3)", icyc, istopres)       # tregro.f:37
@@ -251,9 +253,10 @@ function dbg_restored!(s)
     fill!(s.trees.stale_dg, 0f0); m = dbg_statics(s); for i in s.trees.n+1:10; delete!(m, _VOL10[i]); delete!(m, _VOL10[i+10]); end
     return
 end
-"FVS goes on from stop point `p` (fvs.f:60-90, :384; the heads of TREGRO, GRINCR and GRADD)."
+"FVS goes on from stop point `p` (fvs.f:60-90, :384; the heads of TREGRO, GRINCR and GRADD). Stop point 7 is ahead of fvs.f:206: `dbg_resume7!` writes its line there."
 function dbg_resume!(s, p::Int)
     m = _mrep(s); (m === nothing || !dbg_any(s)) && return
+    p == 7 && (dbg_saved(s)[:stop7] = true; return)
     d = m.sec; q = m.out; d isa DbgSections && (m.out = d.base); n = dbg_icyc(s)
     dbg(s, "MAIN", 0) && rptl(s, "In FVS, IRSTRTCD=", p, " IRTNCD=", 0)
     if d isa DbgSections && p <= 6
@@ -266,6 +269,19 @@ function dbg_resume!(s, p::Int)
     end
     m.out = q
     return
+end
+dbg_resume7!(s) = dbg_any(s) && haskey(dbg_saved(s), :stop7) && dbg(s, "MAIN", 0) && rptl(s, "In FVS, IRSTRTCD=", 7, " IRTNCD=", 0)
+"`f()` for a caller at a stop point: its text goes behind what is written, not into the steps to come."
+function dbg_at_stop(f, s)
+    m = _mrep(s); (m === nothing || !(m.sec isa DbgSections)) && return f()
+    q = m.out; m.out = (m.sec::DbgSections).base
+    try return f() finally m.out = q end
+end
+"`f()` without its DEBUG text."
+function dbg_mute(f, s)
+    m = _mrep(s); m === nothing && return f()
+    d = m.dbstk; m.dbstk = nothing
+    try return f() finally m.dbstk = d end
 end
 _dbg_end_tregro(s) = dbg(s, "TREGRO") && rpt(s, "(' END OF TREGRO, CYCLE=',I2)", dbg_icyc(s))            # tregro.f:58
 _dbg_grincr_head(s, icyc, istopres) = rpt(s, "(/' IN GRINCR, ICYC=',I3,'; ISTOPRES=',I3,'; NPLT=',A)", icyc, istopres, rpad(s.plot.stand_id, 26))      # grincr.f:82
@@ -307,17 +323,23 @@ function dbg_inventory!(s)
     d && rpt(s, "(' CALLING CVBROW, CYCLE=',I2)", 0)
     cover_habitat!(s)
     d || return
-    rpt(s, "(' CALLING CVCNOP, CYCLE =',I2)", 0)
-    s.cover !== nothing && s.cover.active || dbg_stats_head!(s)      # with COVER, CVCNOP's own lines come first (sum_begin)
+    s.cover !== nothing && s.cover.active && return                  # with COVER, the lines of CVBROW and CVCNOP come in between (sum_begin)
+    dbg_cvcnop_head!(s); dbg_stats_head!(s)
     return
 end
+dbg_cvcnop_head!(s) = (dbg_any(s) && dbg(s, "MAIN", 0) && rpt(s, "(' CALLING CVCNOP, CYCLE =',I2)", 0); nothing)      # fvs.f:309
 "With COVER traced, the text of STATS (`f`) waits for the lines of CVCNOP, which come before it (fvs.f:305-317): `put_stats!`."
 function hold_stats(f, s)
     (dbg_any(s) && s.cover !== nothing && s.cover.active) || return f()
-    m = _mrep(s); p = m.out.size; r = f(); b = take!(m.out); write(m.out, view(b, 1:p)); m.e[:stats_text] = b[p+1:end]
+    return hold_text(f, s, :stats_text)
+end
+"Runs `f` and keeps what it writes for `put_text!(s, k)`."
+function hold_text(f, s, k::Symbol)
+    m = _mrep(s); p = m.out.size; r = f(); b = take!(m.out); write(m.out, view(b, 1:p)); m.e[k] = b[p+1:end]
     return r
 end
-put_stats!(s) = (m = _mrep(s); m === nothing || write(m.out, pop!(m.e, :stats_text, UInt8[])); nothing)
+put_text!(s, k::Symbol) = (m = _mrep(s); m === nothing || write(m.out, pop!(m.e, k, UInt8[])); nothing)
+put_stats!(s) = put_text!(s, :stats_text)
 dbg_stats_head!(s) = (dbg_any(s) && dbg(s, "MAIN", 0) && rpt(s, "(' CALLING STATS, CYCLE = ',I2)", 0); nothing)      # fvs.f:315
 # DEBUG in GRINCR and GRADD
 dbg_head(s)::Bool = s !== nothing && (m = _mrep(s); m !== nothing && m.sec !== nothing && (m.sec::DbgSections).head)
@@ -326,6 +348,64 @@ function dbg_line!(s, k::Symbol, f::String, x...)
     dbg_head(s) || return
     k0 = dbg_sec!(s, k); rpt(s, f, x...); dbg_sec!(s, k0)
     return
+end
+# FVS evaluates the PARMS( ) list of an activity where a routine fetches it (opfind.f:84); FVSjl does it ahead of the routines. The text of OPEVAL is
+# kept, and goes into the step of the routine behind the line found with the third value, or ahead of it (`false`); without such a line, behind the
+# text before it. In FVS's order of the calls of OPFIND, each with its cards.
+const _DBG_REGENT = r"(ENTERING (SUBROUTINE )?REGENT|TEMBA,TEMCCF|REGENT: LSTART)[^\n]*(\n[^\n]*(TEMBA,TEMCCF|REGENT: LSTART)[^\n]*)*"
+const _DBG_PARMS = (
+    (("PRMFROST",), :grincr, r"IN GRINCR PROCESSED PERMFRST", false),
+    (("SALVAGE", "SALVSP"), :cuts, r"ENTERING FMSALV", true), (("MINHARV",), :cuts, r"FOLLOWING FMSALV CALL", true),
+    ((), :cuts, r"FOLLOWING FMSALV CALL", true),                                   # (): the other cards CUTS itself fetches
+    (("PRUNE",), :cuts, r"CUTS: PRUNE, NTODO=", true),
+    (("BAIMULT",), :dgdriv, r"\z", true), (("HTGMULT",), :htgf, r"(ENTERING (SUBROUTINE )?HTGF|HTGF AT BEGINNING)[^\n]*(\n[^\n]*HTGF AT BEGINNING[^\n]*)?", true),
+    (("REGHMULT",), :regent, _DBG_REGENT, true), (("REGDMULT",), :regent, _DBG_REGENT, true),
+    (("FIXDG",), :fixdg, r"^", false), (("FIXHTG",), :fixdg, r"^", false), (("MORTMULT",), :morts, r"ENTERING SUBROUTINE MORTS", true),
+    (("FIXMORT",), :morts, r"FIXMORT PROCESSING", true), (("FERTILIZ",), :ffert, r"^", false),
+    (("FMORTMLT",), :fmmain, r"IN FMMAIN IFMYR1", true), (("PILEBURN",), :fmmain, r"ENTERING FMTRET", true), (("FUELMOVE",), :fmmain, r"ENTERING FMFMOV", true),
+    (("FUELMODL",), :fmmain, r"FMBURN CYCLE=", false), (("FUELTRET",), :fmmain, r"FMBURN CYCLE=", false), (("SIMFIRE",), :fmmain, r"FMBURN CYCLE=", true),
+    (("DROUGHT",), :fmmain, r"FMBURN CYCLE=", true), (("DEFULMOD",), :fmmain, r"FMBURN CYCLE=", true), (("FLAMEADJ",), :fmmain, r"FMBURN, ICOND=", true),
+    (("MOISTURE",), :fmmain, r"FMBURN, ICOND=", true),
+    (("HTGSTOP", "TOPKILL"), :htgstp, r"^", false), (("MCDEFECT",), :update, r"CALLING VOLS, CYCLE=", true), (("BFDEFECT",), :update, r"CALLING VOLS, CYCLE=", true),
+    (("SPECMULT", "STOCKADJ", "HTADJ"), :esnutr, r"IN ESNUTR: OPTS NTODO=", true), (("SPROUT",), :esnutr, r"IN ESUCKR: OPTS NTODO", true),
+    (("PLANT", "NATURAL"), :esnutr, r"# OF PLANT & NATURAL=", true), (("CRNMULT",), :crown, r"[^\n]*\n[^\n]*IN CROWN 9024", false),
+    (("FIXCW",), :cwidth, r"PROCESSING FIXCW", true))
+const _DBG_PARMS_CUT = findfirst(x -> isempty(x[1]), _DBG_PARMS)::Int
+"The place of a `kw` card in `_DBG_PARMS`; 0: its list is evaluated where FVS does it."
+_parms_rank(kw::String)::Int = something(findfirst(x -> kw in x[1], _DBG_PARMS), _parms_spec(kw)[1] === :cut ? _DBG_PARMS_CUT : 0)
+"`f()`, the evaluation of the list of a `kw` card; its text is kept for the place where FVS writes it."
+function dbg_parms_keep(f, s, kw::String)
+    dbg_any(s) || return f()
+    m = _mrep(s); d = m.sec; k = _parms_rank(kw)
+    (k > 0 && d isa DbgSections && d.steps === _DBG_STEPS) || return f()
+    q = m.out; b = m.out = IOBuffer(); n = 0
+    try r = f(); n = length(r[1]); return r
+    finally
+        m.out = q; push!(get!(() -> Any[], dbg_saved(s), :parms), (step = _DBG_PARMS[k][2], rank = k, code = Int(_parms_code(kw)), text = take!(b), n = n))
+    end
+end
+"How many values of PARMS( ) lists are stored already that FVS stores only when it comes to the card `kw`."
+dbg_parms_ahead(s, kw::String)::Int = sum(x.n for x in get(dbg_saved(s), :parms, ()) if x.rank >= _parms_rank(kw); init = 0)
+"The kept text of the next activity of step `k` (with the code `iactk`), which FVS fetches now."
+function dbg_parms_at!(s, k::Symbol, iactk::Int = 0)
+    v = get(dbg_saved(s), :parms, nothing); v === nothing && return
+    i = findfirst(x -> x.step === k && iactk in (0, x.code), v); i === nothing && return
+    write(_mrep(s).out, v[i].text); deleteat!(v, i); iactk == 0 && dbg_parms_at!(s, k)
+    return
+end
+"The text `b` of step `k` with what was kept for it."
+function _dbg_parms_text(s, k::Symbol, b::Vector{UInt8})
+    v = get(dbg_saved(s), :parms, nothing); v === nothing && return b
+    q = sort!(filter(x -> x.step === k, v); by = x -> x.rank, alg = MergeSort); isempty(q) && return b
+    filter!(x -> x.step !== k, v); t = String(b); o = IOBuffer(); lo = 0                 # written up to byte `lo`
+    for x in q
+        r = match(_DBG_PARMS[x.rank][3], t, lo + 1)
+        p = r === nothing ? lo : _DBG_PARMS[x.rank][4] ? something(findnext('\n', t, r.offset + ncodeunits(r.match)), ncodeunits(t)) :
+            r.offset == 1 ? 0 : something(findprev('\n', t, r.offset - 1), 0)
+        write(o, SubString(t, lo + 1, prevind(t, p + 1)), x.text); lo = p
+    end
+    write(o, SubString(t, lo + 1))
+    return take!(o)
 end
 "The end of the cycle, or of the stand after a fatal error in step `upto`: the steps in Fortran's order."
 function dbg_flush!(s; upto::Union{Nothing,Symbol} = nothing)
@@ -341,7 +421,7 @@ function _dbg_steps!(s, d::DbgSections, steps)
         if d.head && f != "" && !(i in d.skip)
             k === :gradd ? rpt(s, f, rpad(s.plot.stand_id, 26), n, d.stopres) : k === :crown ? rpt(s, f, n, rpad(s.plot.stand_id, 26)) : rpt(s, f, n)
         end
-        write(m.out, take!(d.text[i]))
+        write(m.out, _dbg_parms_text(s, k, take!(d.text[i])))
     end
     return
 end
@@ -365,4 +445,5 @@ function dbg_rows!(s, r::DbgRows, ord, tail = nothing)
     tail !== nothing && k != 0 && tail(k)
     return
 end
-dbg_saved(s)::Dict{Symbol,Any} = (_mrep(s).dbstk::DbStack).saved
+"The values that only the trace keeps; a run without DEBUG has them too where it collects its text per step (`dbg_cycle!`)."
+dbg_saved(s)::Dict{Symbol,Any} = (m = _mrep(s); m.dbstk isa DbStack ? m.dbstk.saved : get!(() -> Dict{Symbol,Any}(), m.e, :dbg_saved))

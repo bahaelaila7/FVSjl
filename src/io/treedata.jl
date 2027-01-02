@@ -121,12 +121,18 @@ end
     v = tryparse(Int32, s); v === nothing ? Int32(0) : v
 end
 
+"A number as Fortran reads it in an F field (1.5, 1.5D2, 1.5+2, a sign or a point alone is 0), or `nothing`."
+function _fortran_real(s::AbstractString)
+    m = match(r"^([+-]?)(\d*\.?\d*)(?:[EeDdQq]?([+-]?\d+))?$", s)
+    (m === nothing || isempty(s) || isempty(m[2]) && m[3] !== nothing) && return nothing
+    return parse(Float32, string(m[1], m[2] in ("", ".") ? "0" : m[2], "e", something(m[3], "0")))
+end
+
 @inline function _field_float(rec::AbstractString, f::FormatField)::Float32
     f.col1 > length(rec) && return 0.0f0
     s = _bn(strip(rec[f.col1:min(f.col2, length(rec))]))
     isempty(s) && return 0.0f0
-    v = tryparse(Float32, s)
-    v === nothing && return 0.0f0
+    v = something(tryparse(Float32, s), _fortran_real(s), 0f0)
     # explicit decimal point overrides the format's implied decimals
     (occursin('.', s) || f.decimals == 0) ? v : v / Float32(10.0^f.decimals)
 end
@@ -172,17 +178,27 @@ TreeRecord(plot, id, tpa, history, species_code, dbh, diam_growth, height, top_h
     TreeRecord(plot, id, tpa, history, species_code, dbh, diam_growth, height, top_height, ht_growth, crown_pct, damage,
                mort_code, cut_code, plot_vars, birth_age, 0f0, Int32(0), Int32(0), birth_age > 0f0)
 
+"Text where a number belongs ends the run, as in FVS (Fortran: Bad value during integer read). Mostly TREEFMT does not fit the file."
+function _check_number(rec::AbstractString, f::FormatField)
+    f.kind === :string && return
+    s = _bn(strip(rec[f.col1:min(f.col2, length(rec))]))
+    ok = isempty(s) || (f.kind === :int ? tryparse(Int32, s) !== nothing : _fortran_real(s) !== nothing)
+    ok || error("tree record \"$(rstrip(rec))\": \"$s\" in columns $(f.col1)-$(f.col2) is not $(f.kind === :int ? "a whole" : "a") number. Does TREEFMT fit the tree file?")
+    return
+end
+
 """
     parse_tree_record(fields, line) -> TreeRecord | nothing
 
 Slice one tree-data `line` using pre-parsed `fields`. Returns `nothing` if the
-format yields too few fields. Field order matches intree.f lines 185-188.
+format yields too few fields, and ends with an error at text where a number belongs. Field order matches intree.f lines 185-188.
 """
 function parse_tree_record(fields::Vector{FormatField}, line::AbstractString)
     nf = length(fields)
     nf == 0 && return nothing
     maxcol = maximum(f.col2 for f in fields)
     rec = rpad(line, max(maxcol, 80))
+    for f in fields; _check_number(rec, f); end
     fi(n) = _field_int(rec, fields[n])
     ff(n) = _field_float(rec, fields[n])
     return TreeRecord(

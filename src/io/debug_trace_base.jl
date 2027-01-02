@@ -25,6 +25,9 @@ _dbg_wk4_hook(s, h) = (iv, ir) -> (h === nothing || h(iv, ir); w = dbg_wk4(s); x
 dbg_wk4_new!(s, n0::Int) = (w = dbg_wk4(s); w === nothing || (for i in n0+1:s.trees.n; w[i] = s.trees.htimlt[i]; end); nothing)
 dbg_wk4!(s, f, n::Int = variant_maxtre(s.variant)) = (w = dbg_wk4(s); w === nothing || (for i in 1:n; w[i] = f(i); end); nothing)
 
+"STATS sums the cubic and the board feet of the points in WK4 (stats.f:43-44, EQUIVALENCE)."
+dbg_wk4_stats!(s, cf, bf) = (p = variant_maxplt(s.variant); dbg_wk4!(s, i -> i <= p ? get(cf, i, 0f0) : get(bf, i - p, 0f0), 2p))
+
 dbg_lstart(s)::Bool = Int(s.control.cycle) == 0 && dbg_icyc(s) <= 1 && !(_mrep(s).sec !== nothing && (_mrep(s).sec::DbgSections).steps === _DBG_STEPS)
 # IREC2: the dead records of the inventory fill the arrays from MAXTRE (3000, bc 4000, on 6000) downwards, until fvs.f:345
 _dbg_maxtp1(v)::Int = variant_maxtre(v) + 1
@@ -84,7 +87,7 @@ function dbg_sdical!(s, iwho::Int = 0; dead::Bool = false)
     rptl(s, " CALLING CLMAXDEN,", " CURRENT SDI MAXIMUM = ", xmax)
     icyc = dbg_icyc(s)
     m.out = out; m.e[:tr_sdical] = true
-    icyc >= 1 && (xmax = clim_sdical_xmax(s, xmax, Float32(cycle_period_at(s.control, icyc - 1)); icyc = icyc))
+    icyc >= 1 && (xmax = clim_sdical_xmax(s, xmax, Float32(cycle_period_at(s.control, min(icyc, max(Int(s.control.ncycle_eff), 1)) - 1)); icyc = icyc))
     m.e[:tr_sdical] = false
     D && rptl(s, " LEAVING SDICAL, SDI MAXIMUM = ", xmax)
     return

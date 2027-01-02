@@ -151,7 +151,7 @@ function _tr_fmscro(s, i::Int, sp::Int, dbh::Float32, cw, oc, dsnags::Float32, d
     end
     return
 end
-_tr_crownw(s, i::Int) = (t = s.trees; _ffe_crownw(s, i, Int(t.species[i]), t.dbh[i], t.height[i], Int(round(t.crown_pct[i]))))
+_tr_crownw(s, i::Int) = (t = s.trees; _ffe_crownw(s, i, Int(t.species[i]), t.dbh[i], t.height[i], Int(abs(t.crown_pct[i]))))
 _tr_oldcrw(t, i::Int) = (t.ffe_oldcrw0[i], t.ffe_oldcrw[1, i], t.ffe_oldcrw[2, i], t.ffe_oldcrw[3, i], t.ffe_oldcrw[4, i], t.ffe_oldcrw[5, i])
 # fmsadd.f:76
 _tr_fmsadd_head(s, year::Integer, ityp::Int; itrn::Integer = s.trees.n) =
@@ -259,7 +259,7 @@ function _tr_fmfint(s, models, mois, fwind::Float32, dpmod::Float32, ftyp::Int, 
         end
     end
     d || return
-    load === nothing ? (load = get(_mrep(s).e, :tr_fwg, zeros(Float32, 2, 4))) : (_mrep(s).e[:tr_fwg] = load)   # FWG stays without a model
+    load === nothing ? (load = get(_mrep(s).e, :tr_fwg, zeros(Float32, 2, 4))) : one || (_mrep(s).e[:tr_fwg] = load)   # FWG stays without a model; FMCFIR puts it back behind its FM10
     trl(s, "FWG1 = ", ntuple(j -> load[1, j], 4), 0f0, 0f0, 0f0); trl(s, "FWG2 = ", load[2, 1], load[2, 2])
     trl(s, "SXIR=", sxir); trl(s, "SSIGMA=", ssig)
     trf(s, "(' EXIT FMFINT CYCLE = ',I2,' FLAME,BYRAM,HPA=',3E14.7)", dbg_icyc(s), 0.45f0 * fpow(byram / 60f0, 0.46f0), byram, ssig != 0f0 ? sxir * 384f0 / ssig : 0f0)
@@ -272,7 +272,7 @@ function _tr_fmpocr(s, icall::Int, iyr::Int)
     trf(s, "(' ENTERING FMPOCR CYCLE = ',I2,' ITRN=',I5)", dbg_icyc(s), t.n)
     fmicr = length(fs.fmicr) == t.n ? fs.fmicr : nothing; kod = Int(s.plot.user_forest_code)
     for i in 1:t.n
-        h = t.height[i]; sp = Int(t.species[i]); icr = Int(fmicr === nothing ? t.crown_pct[i] : fmicr[i])
+        h = t.height[i]; sp = Int(t.species[i]); icr = Int(fmicr === nothing ? abs(t.crown_pct[i]) : fmicr[i])
         if (fm_canopy_lsw(sp, s.variant) || fs.user.icansp == 1) && icr > 0 && h > fs.user.canmht
             _fm_pocr_lbhpp(sp, s.variant, kod) && continue
             crbot = max(0f0, h * (1f0 - Float32(icr) * 0.01f0)); cw = _tr_crownw(s, i)
@@ -390,7 +390,7 @@ function _tr_pofl_eff(s, iyr::Int, fmd::Int, flame::Float32, sch::Float32, crbur
     dbg(s, "FMEFF") || dbg(s, "FMCONS") || return
     _, _, bcrown = _pofl_fmeff(s, flame, sch, crburn, burnseas, psburn, iyr, cyclen)
     ts = _pofl_tsmoke_base(fs, mois, psburn; so = s.variant isa SouthCentralOregon, activity = iyr - Int(fs.harvyr) <= 5, fmslop = s.plot.slope,
-                           fwind = fwind, depth = depth, cfim = s.control.cfim)
+                           fwind = fwind, cfim = s.control.cfim)
     _tr_fmcons(s, mois, 0, 1, ts + bcrown * _FM_EMFACL[1]); _mrep(s).e[:tr_pbrncr] = bcrown
     return
 end
@@ -613,9 +613,8 @@ function _tr_fmmain(c::StandState, fint::Float32, ini::Bool)::String
     fs = c.fire; t = c.trees; per = Int(cycle_year_at(c.control, Int(c.control.cycle) + 1)) - iyr
     dm && trf(c, "(' IN FMMAIN IFMYR1 IFMYR2 BURNYR ITRN= ',5I5)", iyr, iyr + per - 1, Int(fs.burnyr), t.n)
     if dm
-        for a in ffe_find(c, 2554)
-            p = a.params
-            trf(c, "(' FMORTMLT SET TO',F10.4,' FOR SPECIES I=',I3,' MIND=',F6.2,' MAXD=',F7.1)", p[1], trunc(Int, p[2]), p[3], p[4])
+        for m in sort!(filter(m -> m.kind === :fmort && act_due(c, m.year), c.control.multipliers); by = m -> act_year(c, m.year))
+            trf(c, "(' FMORTMLT SET TO',F10.4,' FOR SPECIES I=',I3,' MIND=',F6.2,' MAXD=',F7.1)", m.value, m.species, m.d1, m.d2)
         end
         trf(c, "(' IN FMMAIN IYR BURNYR= ',2I5)", iyr, Int(fs.burnyr))
     end
@@ -625,9 +624,9 @@ function _tr_fmmain(c::StandState, fint::Float32, ini::Bool)::String
     seam && apply_pileburn!(c)
     lfl = _tr_fmtret(c, iyr, fint)
     seam && (apply_fuelmove!(c); fmfmov_slchng!(c))
-    (seam || first) && (fs.fire_smlg = _small_large_fuel(fs))
+    smlg = _small_large_fuel(fs); (seam || first) && (fs.fire_smlg = smlg)               # SMALL, LARGE as FMFMOV leaves them (fmtret.f:372-389)
     dbg(c, "FMFMO") && trf(c, "(' ENTERING ',A,' CYCLE = ',I2)", "FMFMOV", ic)
-    _tr_fmburn(c, iyr, fint, lfl)
+    fired = _tr_fmburn(c, iyr, fint, lfl)                                 # also a fire that scorches too little for BURNYR (fmburn.f:483)
     c.control.fatal && return String(take!(io))
     ds = dbg(c, "FMSOUT"); vo = _tr_vol_on(c)
     ds && trf(c, "(' ENTERING FMSOUT CYCLE = ',I2,' IYR=',I5)", ic, iyr)
@@ -639,7 +638,7 @@ function _tr_fmmain(c::StandState, fint::Float32, ini::Bool)::String
     _tr_fmpocr(c, 2, iyr)
     burnt = Int(fs.burnyr) == iyr
     burnt && _tr_fmcfmd3(c, iyr)
-    _tr_fmpofl(c, iyr, per, burnt)
+    _tr_fmpofl(c, iyr, per, fired, smlg)
     c.control.fatal && return String(take!(io))
     _tr_fmdout(c, iyr)
     if dbg(c, "FMCHRVOUT")
@@ -687,23 +686,23 @@ function _tr_fmburn(c, iyr::Int, fint::Float32, lfl::Bool)
     d && trf(c, "(' FMBURN, ICOND=',I3,' COVTYP=',I4,' LFLBRN=',L2)", due ? 1 : 0, Int(c.fire.covtyp), lfl)
     if !due || c.fire.covtyp <= 0
         lfl || _tr_fmfout(c, iyr, 0f0, 0, -1, "  NONE  ")
-        return
+        return false
     end
     _tr_pofl_reselects(c) && (_mrep(c).e[:tr_fmd] = _tr_fmd(c, iyr; fire = true))         # FMD of the fire: FMCFMD3 leaves it (vbase/fmcfmd2.f:521-664)
     _maybe_burn!(c, fint; fmcba = false)
-    return
+    return true
 end
-function _tr_fmpofl(c, iyr::Int, per::Int, burnt::Bool)
+function _tr_fmpofl(c, iyr::Int, per::Int, fired::Bool, smlg::NTuple{2,Float32})
     d = dbgr(c, "FMPOFL")
-    d && trf(c, "(' ENTERING FMPOFL CYCLE = ',I2,' IYR=',I5,' FMD=',I4)", dbg_icyc(c), iyr, _tr_pofl_fmd(c, iyr, burnt))
-    r = fmpofl_report(c, iyr; cyclen = per, fire_basis = burnt)
+    d && trf(c, "(' ENTERING FMPOFL CYCLE = ',I2,' IYR=',I5,' FMD=',I4)", dbg_icyc(c), iyr, _tr_pofl_fmd(c, iyr, fired))
+    r = fmpofl_report(c, iyr; cyclen = per, fire_basis = fired)
     r === nothing && return
     dbo = mr_dbonly(c, "POTFIRDB")                                       # DBSKODE 0: the report goes to the database only
     if dbg(c, "FMMOIS") && dbg_icyc(c) == 1                              # the conditions: for the database (:282), then the report (:325)
         for _ in 1:(dbo ? 2 : 4); _tr_fmmois(c); end
     end
     if d && !dbo
-        fs = c.fire; sm, lg = (burnt && fs.fire_smlg[1] >= 0f0) ? fs.fire_smlg : _small_large_fuel(fs)
+        fs = c.fire; sm, lg = smlg
         trf(c, "(' FMPOFL SPEC: ',2I5,2F10.3,F6.1,F5.1,8(1X,I3))", iyr, Int(c.control.ev_x.hab_kodtyp), lg, sm, fs.percov, r.tot_sev,
             ((k <= 4 ? (r.fmod[k], Int(r.fwt[k])) : (0, 0)) for k in 1:r.nfmods)...)
     end
@@ -711,7 +710,7 @@ function _tr_fmpofl(c, iyr::Int, per::Int, burnt::Bool)
 end
 # FMMAIN's FMD where FMPOFL starts: in the variants whose FMCFMD waits for the fire (FMCFMD3 does not call it) it is still 0 without one
 _tr_pofl_reselects(c) = c.fire.user.iflogic == 0 && !c.fire.user.lusrfm && (_pofl_reselect(c.variant) || c.variant isa Ontario)
-_tr_pofl_fmd(c, iyr::Int, burnt::Bool) = _tr_pofl_reselects(c) ? (burnt ? get(_mrep(c).e, :tr_fmd, 0) : 0) : _tr_fmd(c, iyr)
+_tr_pofl_fmd(c, iyr::Int, fired::Bool) = _tr_pofl_reselects(c) ? (fired ? get(_mrep(c).e, :tr_fmd, 0) : 0) : _tr_fmd(c, iyr; fire = fired)
 _tr_fmd(c, iyr::Int; fire::Bool = Int(c.fire.burnyr) == iyr) = (m = tr_sub(x -> tr_mute(() -> select_fuel_models(x, fuel_moisture(1, x.variant); fire_basis = fire, year = iyr, shrub_phase = 1), x), c);
                         isempty(m) ? 0 : Int(m[1][1]))
 # fmdout.f:52-388 and fmcrbout.f:48-128 (its live boles with CARBCALC 0)
@@ -813,7 +812,7 @@ function _tr_fmcrow(s, i::Int, hp::Float32)
         if (ce || _tr_vol_on(s)) && _ffe_uses_fmcrowe(s, sp)
             ce && trf(s, "(' ENTERING FMCROWE')"); m.e[:tr_crowe] = ce
         end
-        r = crown_biomass(s, sp, d, h, Int(t.crown_pct[i]); hp = hp)
+        r = crown_biomass(s, sp, d, h, Int(abs(t.crown_pct[i])); hp = hp)
         delete!(m.e, :tr_crowe)
         r
     end
@@ -863,7 +862,7 @@ end
 function _tr_lift(s, i::Int)::Float32
     t = s.trees; o = t.fm_oldcrl[i]; h = t.height[i]
     y = Float32(cycle_year_at(s.control, Int(s.control.cycle) + 1) - current_cycle_year(s))
-    r = (h - h * Float32(Int(t.crown_pct[i])) / 100f0) - (t.fm_oldht[i] - o)
+    r = (h - h * Float32(Int(abs(t.crown_pct[i]))) / 100f0) - (t.fm_oldht[i] - o)
     return o > 0f0 && r > 0f0 ? (r / o) / y : 0f0
 end
 # fmkill.f:42-97. FMICR is FMMAIN's: the fire's, else the crown ratio itself.
@@ -874,7 +873,7 @@ _tr_fmkill1(s, x...) = dbg(s, "FMKILL") ? tr_sec(() -> _tr_fmkill1!(s, x...), s,
 function _tr_fmkill1!(s, prob, wk2, firkil, fmicr)
     t = s.trees; _tr_fmkill_head(s); delete!(_mrep(s).e, :tr_fmicr)
     for i in 1:min(t.n, length(prob))
-        icr = Int(t.crown_pct[i]); fk = i <= length(firkil) ? firkil[i] : 0f0; fm = i <= length(fmicr) ? Int(fmicr[i]) : icr
+        icr = Int(t.crown_pct[i]); fk = i <= length(firkil) ? firkil[i] : 0f0; fm = i <= length(fmicr) ? Int(fmicr[i]) : abs(icr)
         rpt(s, "(' IN FMKILL(1), I=',I4,' PROB=',F10.4,' FIRKIL=',F10.4,' WK2=',F10.4,' FMICR=',I3,' ICR=',I3)", i, prob[i], fk, wk2[i], fm, icr)
         f = max(fm, 1); f < abs(icr) || continue
         get!(() -> Dict{Int,Int}(), _mrep(s).e, :tr_fmicr)[i] = f            # FMKILL(2) finds this crown; FVSjl shortens it later
@@ -901,7 +900,7 @@ function _tr_fmkill_book!(s, basis, n::Int, firkil, yr, yrdead)
             _tr_fmkill_head(s); ch = get(m.e, :tr_fmicr, Dict{Int,Int}())::Dict{Int,Int}
             for i in 1:n
                 fk = firkil === nothing ? 0f0 : firkil[i]; icr = Int(t.crown_pct[i]); byp = s.fire.crown_bypass
-                fm = length(byp) >= i && byp[i] != 0 ? Int(byp[i]) : max(icr, 1); length(byp) >= i && byp[i] != 0 && (icr = -Int(byp[i]))
+                fm = length(byp) >= i && byp[i] != 0 ? Int(byp[i]) : max(abs(icr), 1); length(byp) >= i && byp[i] != 0 && (icr = -Int(byp[i]))
                 haskey(ch, i) && (fm = ch[i]; icr = -fm)
                 w = max(basis[i], length(t.mort_pa) >= i && firkil !== nothing ? t.mort_pa[i] : basis[i])
                 rpt(s, "(' IN FMKILL(2), I=',I4,' PROB=',F10.4,' FIRKIL=',F10.4,' WK2=',F10.4,' FMICR=',I3,' ICR=',I3)", i, prob[i], fk, w, fm, icr)

@@ -8,11 +8,10 @@
 # Before this port the jl NEWSPRED run itself was off from 2028 (DMTREG pre-TRIPLE, no DMOPQM opacity scaling, no 30-year
 # spin-up, DMINF seeded at init, no MISFIT/DMKTUN/MISDGF/DMOPTS, slope 0, MISMRT not gated by DMFLAG, DMSHAP stand TPA 0,
 # openlibm exp/log/atan/cos) and every tuning keyword except DMAUTO was FVS01-ignored. Each keyword case differs live from
-# `ns` (the same key without the card) except the parse/error cases crthrdbad/opaqbad (ERRGRO 4, model unchanged) and bci
-# (DMBCI agents only act through activity 2010, which no keyword schedules — DMBCA files 2004). DMTABLE (LDETAIL, no
-# consumer), DMBCA and a 0 DMSED (clock seed) have no case; see the port notes in src/variants/britishcolumbia/newspred.jl.
-# Goldens: strict FVSbc_up, cap0, cap01, cap05, cap1, cap15 and bci from the private FVSbc_dmfix (stock traps on DMCAP 0 and dies on DMBCI; docs/
-# FVS_SOURCE_BUGS.md). FVS_TreeList_Metric is compared in test_tiered.jl.
+# `ns` (the same key without the card) except the parse/error cases crthrdbad/opaqbad (ERRGRO 4, model unchanged) and bci (an agent
+# that DMBCA does not apply). bca*: DMBCA applies agents (misin_dmbca_schedule.patch; stock schedules another activity and refuses the card). DMTABLE
+# (LDETAIL, no consumer) and a 0 DMSED (clock seed) have no case; see the port notes in src/variants/britishcolumbia/newspred.jl.
+# Goldens: the corrected reference (test/harness/sweep/reference; docs/FVS_SOURCE_BUGS.md). FVS_TreeList_Metric is compared in test_tiered.jl.
 # Fixtures + generator: test/fixtures/bcdm/make_goldens.py.
 using Test, FVSjl, SQLite, SHA
 
@@ -42,7 +41,7 @@ for l in eachline(joinpath(_BD_DIR, "tables.sha256"))
 end
 const _BD_CASES = sort(unique(first.(collect(keys(_BD_GOLD)))))
 
-@test length(_BD_CASES) == 39
+@test length(_BD_CASES) == 44
 @testset "BC NEWSPRED + DM tuning vs live: $c" for c in _BD_CASES
     d = mktempdir()
     cp(joinpath(@__DIR__, "..", "fixtures", "tiered", "bc", "stands.db"), joinpath(d, "stands.db"))

@@ -38,10 +38,7 @@ function ppin!(P::PpeRun)::Symbol
     while true
         r = read_keyword!(kr; ldebug = false)
         if r.status == KW_EOF
-            if kr.icl1 != 0
-                switch_input!(kr, kr.icl1); kr.icl1 = 0
-                continue
-            end
+            isempty(kr.icl1) || (switch_input!(kr, pop!(kr.icl1)); continue)
             _ppe_eof(P)
         elseif r.status == KW_STOP
             errgro!(ms, 6; irecnt = kr.record_count)
@@ -57,8 +54,8 @@ function ppin!(P::PpeRun)::Symbol
             res isa Symbol && return res
         catch e
             e isa _PpeEnd || rethrow()
-            kr.icl1 == 0 && _ppe_eof(P)                                  # 80
-            switch_input!(kr, kr.icl1); kr.icl1 = 0
+            isempty(kr.icl1) && _ppe_eof(P)                              # 80
+            switch_input!(kr, pop!(kr.icl1))
         end
     end
 end
@@ -553,7 +550,7 @@ function _ppe_flush_unit!(P::PpeRun, u::Int)
 end
 _ppk("ADDFILE") do P, r, k
     r.present[1] || return _ppe_bad(P, r)
-    P.kr.icl1 = P.kr.iread
+    push!(P.kr.icl1, P.kr.iread)
     switch_input!(P.kr, _i1(r))
     pw(P, "(/1X,A8,'   DATA SET REFERENCE NUMBER=',I3)", k, P.kr.iread)
 end

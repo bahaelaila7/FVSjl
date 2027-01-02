@@ -76,7 +76,6 @@ _wc_voleq(kodfor::Int, sp::Int)::String =
 @inline function _wc_geoidx(geosub::AbstractString)::Int
     (length(geosub) == 2 && geosub[1] == '0' && '1' <= geosub[2] <= '8') ? Int(geosub[2] - '0') : 0
 end
-@inline _logit(u::Float64) = dexp(u) / (1.0 + dexp(u))
 
 # f_west.f precision (SHP_W3/W4/W5 are IMPLICIT DOUBLE PRECISION with REAL*4 DBHOB/HTTOT/outputs): the F(·) DATA are
 # REAL*8 D-literals, but the M1-M3 / R25 / R34 DATA are REAL*4, the DMEDIAN power is evaluated in SINGLE precision
@@ -208,32 +207,6 @@ end
     rhlongi = Float32(u9); rhi2 = rhi1 + rhlongi
     rhc = Float32(Float64(rhi2) + Float64(1f0 - rhi2) * dexp(u8) / (1.0 + dexp(u8)))
     ((r1, r2, r3, r4, r5, a3), (rhi1, rhi2, rhc, rhlongi))
-end
-
-# FDBT_C1 (f_west.f:895) — double bark thickness at BH; DBHIB = D − FDBT_C1. JSP 3=DF,4=WH,5=RC.
-function _wc_fdbt_c1(jsp::Int, geosub::AbstractString, d::Float32, h::Float32)::Float32
-    D = Float64(d); H = Float64(h); id = _wc_geoidx(geosub)
-    if jsp == 3
-        dmedian = 0.566*dpow(H-4.5, 0.634 + 0.00074*H); dform = D/dmedian - 1.0
-        ratio = if geosub == "00" || id == 0
-            dexp(-2.4641 + 0.04393*dlog(D) - 0.2922*dform + 0.05964*dform*dlog(D))
-        else
-            roff = (0.0,0.117,0.121,0.133,0.025,0.028,0.088,0.028)[id]
-            dexp(-2.5087 + 0.03600*dlog(D) - 0.4086*dform + 0.10120*dform*dlog(D) + roff)
-        end
-        return Float32(ratio * D)
-    elseif jsp == 4
-        ratio = if geosub == "00" || id == 0
-            0.04504*(1.0 + 0.8307*dexp(-0.2048*D))
-        else
-            roff1 = (0.0,0.118,0.204,0.105,0.058,0.061,0.118,0.071)[id]
-            0.04221*(1.0 + 0.8836*dexp(-0.2145*D))*(1.0 + roff1)
-        end
-        return Float32(ratio * D)
-    else                                          # jsp==5 RC
-        du = max(D, 3.8); ratio = 0.01949*(1.0 + 15.599/du - 29.212/du^2)
-        return Float32(ratio * D)
-    end
 end
 
 # R6 westside log-bucking constants (NVEL mrules.f REGN 6): OPT=23 (full-log-first SEGMNT, ≠ R3's 22),

@@ -140,90 +140,6 @@ function _varmrt_efftr!(efftr, s, ::Ontario, t::TreeList, n::Int, d10::Float32; 
 end
 
 """
-    on_varmrt!(killed, efftr, temwk2, s, t, n, tokill, d10) -> sumkil
-
-Ontario VARMRT (canada/on/varmrt.f): distribute `tokill` TPA across the `n` live records by a
-geometric progression weighted by the Penner individual-tree mortality efficiency EFFTR (18-eqn
-logistic in metric DM/DQM/BALM/SIM, `d10` = the density-loop QMD). Fills `killed[i]` (FVS WK2),
-returns the total killed. Bit-exact vs FVSon_g16.
-"""
-function on_varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32},
-                    temwk2::AbstractVector{Float32}, s::StandState, t::TreeList, n::Int,
-                    tokill::Float32, d10::Float32)
-    p = s.plot
-    fill!(view(killed, 1:n), 0f0)
-    fill!(view(temwk2, 1:n), 0f0)
-    tokill <= 0f0 && return 0f0
-    pass1 = _varmrt_efftr!(efftr, s, Ontario(), t, n, d10)
-    npass = trunc(Int, tokill / pass1) + 1
-    sumkil = 0f0; temkil = tokill; short_v = 0f0; jpass = 0
-    while true
-        jpass += 1
-        jpass > 1 && (temkil = short_v)
-        iswtch = 0; kilal = false
-        temsum = 0f0
-        while true                                   # adjust NPASS into [0.8,1.2] (varmrt.f 105)
-            temsum = 0f0; tparem = 0f0
-            @inbounds for i in 1:n
-                tpalft = t.tpa[i] - killed[i]
-                if tpalft > 0f0
-                    temwk2[i] = -tpalft * (fpowi(1f0 - efftr[i], npass) - 1f0)   # NPASS is INTEGER ⇒ libgcc __powisf2
-                    temsum += temwk2[i]
-                    _varmrt_killable(efftr[i]) && (tparem += tpalft)
-                end
-            end
-            (isfinite(temsum) || npass == 0) || (npass = 0; continue)    # (1-EFFTR)**NPASS overflow (_varmrt_passes)
-            minstp = npass > 50 ? 5 : (npass > 20 ? 2 : 1)
-            if temsum == 0f0                         # guard A (see _varmrt_killall!)
-                tparem > 0f0 && (npass += minstp; iswtch = 2; continue)
-                break
-            end
-            adjust = temkil / temsum
-            if adjust < 0.8f0
-                iswtch == 2 && break
-                st = _varmrt_step_down(temsum, temkil, pass1, minstp, npass)   # varmrt.f:222, patched (0 ⇒ GO TO 110)
-                st == 0 && break
-                npass -= st; iswtch = 1
-                npass <= 0 && break
-                continue
-            elseif adjust > 1.2f0
-                iswtch == 1 && break
-                kilal = _varmrt_killall!(temwk2, efftr, t.tpa, killed, n, temkil, tparem)   # guard B
-                kilal && break
-                npass += _varmrt_step_up(temkil, temsum, pass1, minstp); iswtch = 2
-                continue
-            end
-            break
-        end
-        short_v = 0f0
-        adjust = (temsum == 0f0 || kilal) ? 1f0 : temkil / temsum
-        @inbounds for i in 1:n
-            tpalft = t.tpa[i] - killed[i]
-            tpalft < 0.00001f0 && continue
-            xkill = temwk2[i] * adjust
-            if (t.tpa[i] - killed[i] - xkill) <= 0.00001f0
-                # varmrt.f:246-253: TEMWK2(I)=PROB(I) (the WHOLE PROB, not the PROB−WK2 left), SHORT=SHORT+(XKILL−PROB+
-                # WK2), then WK2=WK2+TEMWK2 ⇒ a record exhausted on a later JPASS ends with WK2 > PROB (UPDATE clamps the
-                # kill to PROB; the FVS_TreeList MortPH and TPAMRT keep the excess).
-                short_v += (xkill - t.tpa[i]) + killed[i]
-                pass1 -= efftr[i]
-                temwk2[i] = t.tpa[i]
-                killed[i] += t.tpa[i]; sumkil += t.tpa[i]
-            else
-                killed[i] += xkill; sumkil += xkill
-            end
-        end
-        (short_v <= 0f0 || kilal) && break
-        npass = _varmrt_passes(short_v, pass1)
-    end
-    return sumkil
-end
-
-# NPASS exponent uses a Float32 power to match gfortran `(1.0-EFFTR)**NPASS` (NPASS is INTEGER in
-# Fortran, so `**` is a whole-number power — but on ont01 the values agree with on_powf; using the
-# integer power `^` is the exact gfortran semantics, so use that instead of on_powf for the base loop).
-
-"""
     mortality!(s, ::Ontario; fint, book_snags) — ON MORTS (canada/on/morts.f).
 """
 function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags::Bool = true)
@@ -291,7 +207,7 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
     end
     # trajectory change since last cycle -> reset (morts.f:300-305)
     # on/morts.f:300 `ICYC.GT.1` — control.cycle is 0-based (ICYC = cycle+1)
-    if Int(ctl.cycle) + 1 > 1 && dens.tpa_mort > 0f0 && abs(tt - dens.tpa_mort) > 1f0
+    if Int(ctl.cycle) + 1 > 1 && abs(tt - dens.tpa_mort) > 1f0
         dens.mort_intercept = 0f0; dens.mort_slope = 0f0
         D && rptl(s, " RESETTING SLOPE,INTERCEPT T,TPAMRT= ", tt, dens.tpa_mort)
     end
@@ -410,7 +326,7 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
         end
         if tn10 >= 0.1f0
             D && dbg_varmrt!(s, s.variant, Vector{Float32}(killed), sumtre, d10cur)
-            on_varmrt!(killed, efftr, temwk2, s, t, n, tokill, d10cur)
+            _varmrt!(killed, efftr, temwk2, s, s.variant, t, n, tokill, d10cur)
         end
 
         # DO 30: survivor TN and D10N (morts.f:647-695)

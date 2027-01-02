@@ -38,9 +38,6 @@ const UT_WEIBC1 = Float32[0,0,1.93832,0.29052,0,0,0,0,0.29052,0.80143,0,0,0,0,0,
 const UT_CRC0   = Float32[6.19911,6.19911,7.46296,7.65751,6.81087,4.01678,6.00567,6.81087,7.65751,6.19911,0,0,0,0,0,0,0,0,0,4.62512,4.62512,0,7.92810,0]
 const UT_CRC1   = Float32[-0.02216,-0.02216,-0.02944,-0.03513,-0.01037,-0.01516,-0.0352,-0.01037,-0.03513,-0.02216,0,0,0,0,0,0,0,0,0,-0.01604,-0.01604,0,-0.06298,0]
 
-# Weibull species (nonzero coeffs) = 1-10,20,21,23; PJ/hardwoods (11-19,22,24) get crown from REGENT (skip).
-@inline _ut_crown_weibull(sp::Int) = sp <= 10 || sp == 20 || sp == 21 || sp == 23
-
 # ===================== small-tree crown dub (ut/dubscr.f) — DBH<1" at LSTART =====================
 # ut/crown.f:220 `IF(D.LT.1.0.AND.LSTART) GO TO 58` routes sub-1" inventory seedlings to label 58 (crown.f:322):
 # sp17 → CL=-0.59373+0.67703·HF; sp18/19/22 → CL=5.17281+0.32552·HF-0.01675·BA; else CALL DUBSCR (logistic on

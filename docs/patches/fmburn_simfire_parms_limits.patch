@@ -1,0 +1,16 @@
+--- a/fire/vbase/fmburn.f
++++ b/fire/vbase/fmburn.f
+@@ -284,9 +284,10 @@
+           SWIND = CPRMS(1)
+           FMOIS = INT(CPRMS(2))
+           ATEMP = INT(CPRMS(3))
+-          MKODE = NINT(CPRMS(4))
+-          PSBURN = CPRMS(5)
+-          BURNSEAS = NINT(CPRMS(6))
++C  THE LIMITS OF **FMIN**, WHICH DOES NOT SEE THE VALUES OF PARMS
++          MKODE = MIN(MAX(NINT(CPRMS(4)),0),1)
++          PSBURN = MIN(MAX(CPRMS(5),0.),100.)
++          BURNSEAS = MIN(MAX(NINT(CPRMS(6)),1),4)
+           ICOND = 1
+   400   CONTINUE
+       ENDIF

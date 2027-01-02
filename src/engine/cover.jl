@@ -413,7 +413,7 @@ end
 # SHRBLAYR (cvin.f opt 4): observed shrub-layer heights/covers → AVGBHT/AVGBPC/NKLASS/
 # SUMCVR, bubble-sorted by decreasing height.  Fields 1,3,5 = heights, 2,4,6 = covers.
 function _cvin_shrblayr!(cal::ShrubCalib, r)
-    cal.lcal1 = true
+    cal.lcal1 = !cal.lcal2              # by species goes first (covr/cvbcal.f:97); docs/patches/cvin_one_calibration_method.patch
     cal.lcalib = true
     getv(i) = (i <= length(r.values) && r.present[i]) ? r.values[i] : 0.0f0
     pres(i) = i <= length(r.present) && r.present[i]
@@ -456,7 +456,7 @@ end
 # SHRUBHT / SHRUBPC (cvin.f opt 5/6): read up to 4 data records, format 8(A4,F6.1); set SHRBHT (isheight) or SHRBPC per
 # species, -99999 for the ones not listed. "-999" ends the data ⇒ true; false when the 4 records (or the file) end without it.
 function _cvin_shrub_species!(s::StandState, cal::ShrubCalib, kr, isheight::Bool)::Bool
-    cal.lcal2 = true
+    cal.lcal2 = true; cal.lcal1 = false
     cal.lcalib = true
     target = isheight ? cal.shrbht : cal.shrbpc
     for _ in 1:4
@@ -634,9 +634,7 @@ function cover_grincr!(cv::CoverState, s::StandState)
     icyc = Int(s.control.cycle) + 1
     cv.grincr_cyc == icyc && return cv                  # the .sum driver runs CUTS ahead of grow_cycle!
     cv.grincr_cyc = icyc
-    t = s.trees; vol = 0.0f0
-    @inbounds for i in 1:t.n; vol += t.tpa[i]*t.cuft_vol[i]; end
-    cv.oldtpa = stand_oldtpa(s); cv.ocvcur = vol; cv.ormsqd = s.plot.qmd; cv.lfire = false
+    cv.oldtpa = stand_oldtpa(s); cv.ocvcur = _ocvcur(s); cv.ormsqd = s.plot.qmd; cv.lfire = false
     return cv
 end
 
@@ -883,60 +881,19 @@ function _cover_stand_header(io, stand_id, mgmt_id, title, s = nothing)
 end
 
 """
-    cover_run_rows!(mem, cv, years)
+    cover_blank_rows!(cv, years)
 
-The CVSUM arrays are one COMMON for the whole run and CVINIT does not clear them. A COVER whose date never comes leaves ICVBGN = 0,
-so CVOUT prints every slot of the stand (cvout.f:86/276/391/512) as the arrays stand: zero, or what an earlier stand of the run put
-there, with this stand's TIMESD when SHRUBS is on. `mem` holds the pre-thin row of each slot; `years` is IOSUM(1,1:NCYC+1).
+A COVER whose date never comes leaves ICVBGN = 0, so CVOUT prints every cycle (cvout.f:86/276/391/512) with the arrays as CVINIT left them: zeros,
+with TIMESD when SHRUBS is on. `years` is IOSUM(1,1:NCYC+1).
 """
-function cover_run_rows!(mem::Dict{Int,CoverRow}, cv::CoverState, years)
-    z16() = zeros(Float32, 16); z12() = zeros(Float32, 12); z11() = zeros(Float32, 11)
-    if cv.icvbgn == 0
-        empty!(cv.rows)
-        for (i, y) in enumerate(years)
-            m = get(mem, i, nothing)
-            m === nothing && (m = CoverRow(i, 1, 0, 0f0, nothing, z16(), z16(), z16(), z16(), z16(), 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0, z11()))
-            sh = m.shrub === nothing ? ShrubRow(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0, zeros(Int, 12), z12(), z12(), z12(), z11(), z11(),
-                                                Int[], Float32[], Float32[], Float32[]) : m.shrub
-            k = length(cv.show); pad(v) = [j <= length(v) ? v[j] : zero(eltype(v)) for j in 1:k]
-            sh = ShrubRow((getfield(sh, f) for f in 1:14)..., m.trsh, pad(sh.indsp), pad(sh.cind), pad(sh.hind), pad(sh.pind))
-            td = i <= length(cv.tsd) && !isnan(cv.tsd[i]) ? cv.tsd[i] : m.timesd
-            push!(cv.rows, CoverRow(i, 1, Int(y), td, sh, (getfield(m, f) for f in 6:19)...))
-        end
-    end
-    for r in cv.rows
-        r.ithn == 1 || continue
-        old = get(mem, r.slot, nothing)
-        sh = r.shrub === nothing && old !== nothing ? old.shrub : r.shrub
-        mem[r.slot] = CoverRow(r.slot, 1, r.year, r.timesd, sh, (getfield(r, f) for f in 6:19)...)
-    end
-    return cv
-end
-
-const ShrubInd = NamedTuple{(:sp, :c, :h, :p),Tuple{Vector{Int},Vector{Float32},Vector{Float32},Vector{Float32}}}
-"SHOWSHRB in /CVCOM/: NSHOW, and INDSP, CIND, HIND, PIND by cycle and thinning."
-mutable struct CoverInd
-    n::Int
-    mem::Dict{Tuple{Int,Int},ShrubInd}
-end
-"""
-    cover_run_ind!(q, cv)
-
-CVINIT sets LSHOW back but not NSHOW (cvinit.f:39), and CVOUT asks for NSHOW (cvout.f:294): behind a stand with SHOWSHRB the later
-stands print that many indicator species, too, as an earlier CVSUM left them for the cycle (cvsum.f:266), or zero.
-"""
-function cover_run_ind!(q::CoverInd, cv::CoverState)
-    isempty(cv.show) || (q.n = length(cv.show))
-    q.n == 0 && return cv
-    for (k, r) in enumerate(cv.rows)
-        sh = r.shrub; sh === nothing && continue
-        if isempty(cv.show)
-            m = get(q.mem, (r.slot, r.ithn), nothing); at(f) = [m === nothing || j > length(m[f]) ? 0 : m[f][j] for j in 1:q.n]
-            sh = ShrubRow((getfield(sh, f) for f in 1:15)..., at(:sp), Float32.(at(:c)), Float32.(at(:h)), Float32.(at(:p)))
-            cv.rows[k] = CoverRow((f == 5 ? sh : getfield(r, f) for f in 1:19)...)
-        else
-            q.mem[(r.slot, r.ithn)] = (sp = sh.indsp, c = sh.cind, h = sh.hind, p = sh.pind)
-        end
+function cover_blank_rows!(cv::CoverState, years)
+    cv.icvbgn == 0 || return cv
+    z(n) = zeros(Float32, n); k = length(cv.show)
+    empty!(cv.rows)
+    for (i, y) in enumerate(years)
+        sh = ShrubRow(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0, zeros(Int, 12), z(12), z(12), z(12), z(11), z(11), zeros(Int, k), z(k), z(k), z(k))
+        td = i <= length(cv.tsd) && !isnan(cv.tsd[i]) ? cv.tsd[i] : 0f0
+        push!(cv.rows, CoverRow(i, 1, Int(y), td, sh, z(16), z(16), z(16), z(16), z(16), 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0, z(11)))
     end
     return cv
 end

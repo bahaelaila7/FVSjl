@@ -53,11 +53,10 @@ end
 const _ONB_ROWS, _ONB_JL = _onb_run("ont_c950"; tl = true)
 const _ONB_LIVE = _onb_live_tl()
 
-# (2) canada/on/varmrt.f:246-253: a record whose adjusted kill would exhaust it gets TEMWK2(I)=PROB(I) — the WHOLE PROB,
-# added to the WK2 it already carries from earlier JPASSes — so WK2 can exceed PROB; SHORT=SHORT+(XKILL−PROB+WK2).
-# The over-kill drives MORTS's survivor sums (TN<0 ⇒ D10N ≤ DIA0 ⇒ stop after one pass), the FVS_TreeList MortPH
-# reports WK2 unclamped, and UPDATE clamps the kill to PROB. jl killed only PROB−WK2 (2014: 852 TPH vs live 948).
-@testset "ON 950-record hyper-dense stand 2014: TPH/MortPH per record == live (VARMRT exhaustion WK2+PROB)" begin
+# (2) canada/on/varmrt.f:246-253: stock FVS gives a record whose adjusted kill would exhaust it TEMWK2(I)=PROB(I), the WHOLE PROB, on
+# top of the WK2 it carries from earlier JPASSes, so that more trees count as dead than there are, and too many stay alive (948 of
+# them in 2014). docs/patches/mortality_limit.patch takes what is left of the record (852). The values are those of FVS with it.
+@testset "ON 950-record hyper-dense stand 2014: TPH/MortPH per record == live (VARMRT: what is left of an exhausted record)" begin
     for col in (:TPH, :MortPH), (k, v) in sort(collect(_ONB_LIVE))
         k[1] == 2014 || continue
         @test (k, col, haskey(_ONB_JL, k) ? _ONB_JL[k][col] : NaN) == (k, col, v[col])
@@ -78,10 +77,10 @@ end
 end
 
 # (3b) The same LTRIP latch when a thin is scheduled: the .sum driver runs CUTS (and its zero-PROB TREDEL) before
-# grow_cycle!, so the GRINCR-entry ITRN must be latched ahead of that call. THINBTA 2014 (940/ha): live does not
+# grow_cycle!, so the GRINCR-entry ITRN must be latched ahead of that call. THINBTA 2014 (840/ha): live does not
 # triple in cycle 2; jl tripled on the post-thin 1544 records (2024: 793 vs live 790 TPH).
 @testset "ON 950-record stand + THINBTA 2014: .sum rows == live (LTRIP ITRN latched before the driver's CUTS)" begin
-    thin = [rpad("THINBTA", 10) * lpad("2014", 10) * lpad("940.0", 10) * lpad("1.0", 10)]
+    thin = [rpad("THINBTA", 10) * lpad("2014", 10) * lpad("840.0", 10) * lpad("1.0", 10)]
     @test first(_onb_run("ont_c950"; extra = thin, ncyc = 3)) == _onb_live_rows("ont_c950_thin")
 end
 

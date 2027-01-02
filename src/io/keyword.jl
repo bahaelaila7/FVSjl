@@ -70,13 +70,6 @@ mutable struct KeywordReader
     units::Dict{Int,String}
     istdat::Int
     unit_pos::Dict{Int,Int}  # lines already read from each unit (REWIND ⇒ 0): PLOTINFO's cards and TREEDATA's records
-    # Root-disease COMMON members that rd/rdinit.f (run per stand, initre.f:188) does NOT reset, so a later stand inherits
-    # them (MEASURED FVSie_up 4-stand keyfile: stands without BBOUT/INFSIMS still write the beetle table/rows and the
-    # inside-center infection file): IBBOUT (rdin.f:2611 BBOUT ⇒ 999; rdbout.f:109 GETLUN keeps it > 0) and ISDOUT
-    # (rdin.f:1096-1100, set only by INFSIMS).
-    rd_ibbout::Bool
-    rd_isdout::Int32
-    rd_imcout::Int32          # IMCOUT (rdin.f:2576 SMCOUT; never reset): RDSOUT's Monte-Carlo spread table unit
     # Blister-rust BLOCK DATA (brblkd*.f) that BRINIT does not reset: BRSS (the last BRSEED), ICFMT (CANFMT), ICIN (CANKDATA).
     br_seed::Float64
     br_icfmt::String          # "" = the BLOCK DATA format
@@ -84,7 +77,7 @@ mutable struct KeywordReader
     rep_state::Any            # the stand being read, when a main report is written (KEYRDR echoes comments on JOSTND)
     name::String              # CKEYFN, the keyword file's name on the report
     iread::Int                # IREAD, the unit `io` reads: IREAD, or the one ADDFILE or CLOSE named
-    icl1::Int                 # ICL1, the unit to go back to at the end of an ADDFILE file (0 = none)
+    icl1::Vector{Int}         # ICL1, the units to go back to at the end of an ADDFILE file
     streams::Dict{Int,IO}     # the units keywords were read from before, each where it stopped
     insect_note::Bool         # LXN_ON (wsbwe/txnote.f): an insect model block of this run has already been read
     bwe_run::Any              # BweRun: what the budworm model keeps from stand to stand
@@ -96,8 +89,8 @@ mutable struct KeywordReader
     dbstk::Any                # COMMON /DBSTK/ (DbStack, debug_trace.jl): GRINIT's DBINIT leaves the names behind ITOP in place
 end
 KeywordReader(io::IO, record_count::Int, heading_done::Bool) =
-    KeywordReader(io, record_count, heading_done, Dict{Int,String}(), 2, Dict{Int,Int}(), false, Int32(0), Int32(0),
-                  55329.0, "", Int32(0), nothing, "", IREAD, 0, Dict{Int,IO}(), false, nothing, Set{String}(), false, 13, Dict{Int,Bool}(), 16, nothing)
+    KeywordReader(io, record_count, heading_done, Dict{Int,String}(), 2, Dict{Int,Int}(),
+                  55329.0, "", Int32(0), nothing, "", IREAD, Int[], Dict{Int,IO}(), false, nothing, Set{String}(), false, 13, Dict{Int,Bool}(), 16, nothing)
 function KeywordReader(io::IO)
     # Normalize line endings to LF so `readline` works for every style FVS accepts: LF (Unix),
     # CRLF (DOS, e.g. snt01.key), AND CR-only (old Mac, e.g. net01.key — 0 newlines, all CR). Without

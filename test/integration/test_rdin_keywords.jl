@@ -110,15 +110,15 @@ _rk_same(a, b) = (sa = _rk_sig(a); sb = _rk_sig(b); sa[1] == sb[1] && sa[2] == s
     @test !occursin(r"\n2002 +\d+ +S ", read(joinpath(_RK_DIR, "ie_i_type.rdout.save"), String)) &&
           occursin(r"\n2002 +\d+ +S ", read(joinpath(_RK_DIR, "ie_i_plant.rdout.save"), String))
     # o_vanish: the P-type area vanishes in 2052 — rdpr.f FORMAT 2199 (area 0, the last spread rate), then RRRATE = 0
-    @test occursin(r"\n2052   110    P   0    0\.00    0\.19\n", read(joinpath(_RK_DIR, "ie_o_vanish.rdout.save"), String))
-    # RRECHO/SMCOUT: the files exist and differ by unit; m_ms's SMCOUT table holds stands A, B and D (IMCOUT persists),
-    # its RRECHO file only stand A's records (IRGEN(7) reset per stand)
+    @test occursin(r"\n2052   110    P   0    0\.00    0\.14\n", read(joinpath(_RK_DIR, "ie_o_vanish.rdout.save"), String))
+    # RRECHO/SMCOUT: the files exist and differ by unit; m_ms's SMCOUT table and RRECHO file hold only stand A, the one that
+    # asks for them (FVS keeps SMCOUT for stands B and D: docs/patches/extension_values_of_earlier_stand.patch)
     @test sort(collect(keys(_RK_UNITS))) == ["bc_o_echom", "em_o_vanish", "ie_m_ms", "ie_o_echo", "ie_o_echou", "ie_o_tiny",
                                             "ie_o_vanish", "kt_o_vanish"]
     for (c, fs) in _RK_UNITS, f in fs
         @test filesize(joinpath(_RK_DIR, "$c.u_$f.save")) > 0
     end
-    @test count("STAND ID=", read(joinpath(_RK_DIR, "ie_m_ms.u_fort.26.save"), String)) == 3
+    @test count("STAND ID=", read(joinpath(_RK_DIR, "ie_m_ms.u_fort.26.save"), String)) == 1
     @test length(readlines(joinpath(_RK_DIR, "ie_m_ms.u_fort.24.save"))) == 7
     @test !_rk_same("ie_k_bb2", "ie_k_wind")
     @test !_rk_same("ie_r_tdead", "ie_r_ctl")

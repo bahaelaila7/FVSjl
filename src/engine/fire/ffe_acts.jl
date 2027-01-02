@@ -186,9 +186,10 @@ function ffe_cycle_acts!(s::StandState)
     _fmusrfm_update!(s)
     # FMBURN calls FMCFMD3, and with FIRECALC 1 that calls FMCFMD2, every cycle, with or without a fire (fmburn.f:246; fmcfmd2.f, which
     # returns before FMODLIST when the user gave the models)
-    fs.user.iflogic == Int32(1) && !fs.user.lusrfm && ffe_fmodlist!(s)
+    _fmodlist_read(fs) && (ev_opeval!(s, :fmcfmd2); ffe_fmodlist!(s))
     return
 end
+_fmodlist_read(fs) = fs.user.iflogic == Int32(1) && !fs.user.lusrfm
 
 # ---------------------------------------------------------------------------------------------------------------------------
 # FUELFOTO photo series (fmphotoval.f, byte-identical in every FVS build): FOTOVAL(1:11) hard + FOTOVALS(1:9) soft tons/ac per (reference, code),

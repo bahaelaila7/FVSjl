@@ -1,0 +1,34 @@
+--- a/vdbsqlite/dbssumry.f
++++ b/vdbsqlite/dbssumry.f
+@@ -500,9 +500,9 @@
+         ColNumber=ColNumber+1
+         iRet = fsql3_bind_int(IoutDBref,ColNumber,IFRTP)
+         ColNumber=ColNumber+1
+-        iRet = fsql3_bind_int(IoutDBref,ColNumber,ISZCL)
+-        ColNumber=ColNumber+1
+-        iRet = fsql3_bind_int(IoutDBref,ColNumber,ISTCL)
++        iRet = fsql3_bind_int(IoutDBref,ColNumber,IOSUM(19,ICYC))
++        ColNumber=ColNumber+1
++        iRet = fsql3_bind_int(IoutDBref,ColNumber,IOSUM(20,ICYC))
+         iRet = fsql3_step(IoutDBref)
+         IF (IHRVC.EQ.0) exit
+         IHRVC    = 2
+--- a/metric/vdbsqlite/dbssumry.f
++++ b/metric/vdbsqlite/dbssumry.f
+@@ -636,11 +636,11 @@
+         iRet = fsql3_bind_double(IoutDBref,ColNumber,DX)
+ 
+         ColNumber=ColNumber+1
+-        iRet = fsql3_bind_int(IoutDBref,ColNumber,IFORTP)
+-        ColNumber=ColNumber+1
+-        iRet = fsql3_bind_int(IoutDBref,ColNumber,ISZCL)
+-        ColNumber=ColNumber+1
+-        iRet = fsql3_bind_int(IoutDBref,ColNumber,ISTCL)
++        iRet = fsql3_bind_int(IoutDBref,ColNumber,IOSUM(18,ICYC))
++        ColNumber=ColNumber+1
++        iRet = fsql3_bind_int(IoutDBref,ColNumber,IOSUM(19,ICYC))
++        ColNumber=ColNumber+1
++        iRet = fsql3_bind_int(IoutDBref,ColNumber,IOSUM(20,ICYC))
+         iRet = fsql3_step(IoutDBref)
+         IF (IHRVC.EQ.0) exit
+         IHRVC    = 2

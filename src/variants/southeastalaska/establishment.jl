@@ -16,7 +16,6 @@
 const AK_ES_MAXTPP = Int[17,30,10,22,21,21,21,10,10,15,15,17,5,0]
 const AK_ES_MAXSPP = Int[4,4,4,5,6,5,6,4,3,4,4,4,3,0]
 const AK_ES_MAXING = Int[3,3,3,3,3,3,3,3,3,3,3,3,3,0]
-const AK_ES_MYHABG = Int[1,1,1,1,2,2,2,2,3,4,5,5,5,5,5,5]
 const AK_ES_MAXPLT = 500
 const AK_ES_REGNBK = 1.0f0            # ak/blkdat.f PDEN REGNBK
 const AK_ES_IDCMP1 = 10000000
@@ -428,7 +427,7 @@ over the records that DENSE saw (st.dense_n, in its IND1 order st.dense_ind1). T
 (esnutr.f:402 ESCPRS), which leaves those common arrays untouched.
 """
 function _ak_dense_stats(s::StandState, st, nofspe::Int)
-    p, t = s.plot, s.trees
+    swap_dense_trees!(s); p, t = s.plot, s.trees
     baaa = zeros(Float32, AK_ES_MAXPLT); ptpaa = zeros(Float32, AK_ES_MAXPLT); prda = zeros(Float32, AK_ES_MAXPLT)
     pccf = zeros(Float32, AK_ES_MAXPLT); over = zeros(Float32, nofspe, AK_ES_MAXPLT)
     let pi_f = p.pi, gross = p.gross_space, xmp = st.xmaxpt
@@ -449,6 +448,7 @@ function _ak_dense_stats(s::StandState, st, nofspe::Int)
             xm > 0f0 && (prda[ip] += (pr * fpow(d / 10f0, 1.605f0) * pi_f / gross) / xm)
         end
     end
+    swap_dense_trees!(s)
     return ppe_baaa!(s, baaa), ptpaa, prda, ppe_pccf!(s, pccf), over
 end
 
@@ -1382,6 +1382,6 @@ function _ak_new_record!(s::StandState, sp::Int, nnid::Int, hht::Float32, prob::
     t.iestat[n] = iestat
     t.tree_id[n] = Int32(AK_ES_IDCMP1 + itmp + n)
     t.sort_key[n] = Float64(n)
-    t.history[n] = Int32(0); t.cut_code[n] = t.stale_cut[n]
+    t.history[n] = Int32(0); t.cut_code[n] = t.stale_cut[n]; t.lbirth[n] = false
     return n
 end

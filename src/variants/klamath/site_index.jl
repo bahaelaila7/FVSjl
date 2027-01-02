@@ -84,7 +84,6 @@ end
 const NC_C6 = Float32[624,647,547,759,588,706,382,759,800,571,759,1052]
 const NC_C5 = Float32[365,561,570,800,515,576,406,785,1000,365,785,1052]
 const NC_FORMAX = 850f0
-const NC_PMSDIU = 85f0
 
 # nc/habtyp.f + nc/ecocls.f + nc/pvref6.f — plant-association (PA) → per-species SDImax. NC's R6 forests
 # (IFOR 4/7) take the ECOCLS PA-specific SDImax; the FIA DB delivers PV_CODE as the ALPHA PA code (e.g.

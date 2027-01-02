@@ -301,8 +301,8 @@ const CONDITIONS = [
     (id = "after_cut", title = "something was cut", keyword = "CUT EQ YES", fields = [fd("share", "At least", "number", 0; unit = "% of the basal area", min = 0, max = 100, help = "0 = any cut.", term = "Basal area")], wait = 0, text = p -> p("share") == 0 ? "CUT EQ YES" : "CUT EQ YES AND ABA LT BBA*$(shown(1 - p("share") / 100))"),
     (id = "every", title = "every few periods", keyword = "MOD(CYCLE, …)", fields = [fd("n", "Every … periods", "number", 2; min = 1, term = "Cycle"), fd("from", "starting with period", "number", 1; min = 1)], wait = 0, text = p -> "CYCLE GE $(shown(p("from"))) AND MOD(CYCLE-$(shown(p("from"))),$(shown(p("n")))) EQ 0"),
     (id = "formula", title = "a condition of your own", keyword = "IF …", fields = [fd("text", "Condition", "formula", "BBA GT 150 AND AGE LT 100"; help = "Any expression of the FVS event monitor.", term = "Event monitor")], wait = 0, text = p -> one_line(p("text")))]
-"BC and ON: these values are not in the units of the results there, and the stocking formula is one for inches and acres."
-const METRIC_CONDITIONS = Dict("rd" => "BRDEN GT" => "BBA/SQRT(BADBH) GT", "sdi" => "BSDI2 GT" => "BSDI2*$_SDI_HA GT", "mai" => "*MAI" => "*MAI*$_M3_HA", "stocked" => "25000*(BADBH+1)" => "$(25000 * _SDI_HA)*(BADBH/2.54+1)")
+"BC and ON: the relative density is not in the unit of the results there, and the stocking formula is one for inches and acres."
+const METRIC_CONDITIONS = Dict("rd" => "BRDEN GT" => "BBA/SQRT(BADBH) GT", "stocked" => "25000*(BADBH+1)" => "$(25000 * _SDI_HA)*(BADBH/2.54+1)")
 
 "Tables and pictures a run can write: name, what it is good for, keywords for the stand, keywords for the DATABASE block."
 const OUTPUTS = [

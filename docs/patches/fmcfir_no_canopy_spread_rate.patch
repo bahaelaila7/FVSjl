@@ -1,0 +1,11 @@
+--- a/fire/base/fmcfir.f
++++ b/fire/base/fmcfir.f
+@@ -84,6 +84,8 @@
+       IF (CBD .LE. 0.0) THEN
+         CFTMP = 'SURFACE'
+         CRBURN = 0.0
++        FIRTYPE = 3
++        RFINAL = SFRATE(FMOIS)
+         OINIT1(FMOIS) = -1.0
+         OACT1(FMOIS) = -1.0
+         RETURN

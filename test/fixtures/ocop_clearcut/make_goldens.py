@@ -1,22 +1,16 @@
 #!/usr/bin/env python3
-"""Regenerate the OC/OP ORGANON clearcut + plant goldens from the strict oracles. Run from anywhere:
-    python3 make_goldens.py [/path/to/oracles]
+"""Regenerate the OC/OP ORGANON clearcut + plant goldens from the corrected FVS (test/harness/sweep/reference). Run from anywhere:
+    python3 make_goldens.py <folder with FVS{op,oc}>
 Writes <case>.sum.save and tables.sha256: one line per case x table with the SHA-256 over the table's rows (FVS_TreeList
 by Year,TreeId,TreeIndex; FVS_StrClass by Year), every column but CaseID; REAL as big-endian IEEE-754 double hex, INTEGER
 decimal, TEXT verbatim, NULL 'N'; fields '|'-joined, rows '\\n'-terminated. test/integration/test_ocop_clearcut.jl hashes
-FVSjl the same way.
-occc2s is a value of the repaired reference (test/harness/sweep/reference; oc_morts_organon_limit)."""
+FVSjl the same way. The live FVS stops at the logarithm of a growth of 0 in opcca0, occca0, opcc2s and occc2s ({oc,op}/dgdriv.f).
+opcc2s, occc2s: two stands in one run, the first with ORGANON in every cycle, the second the stand of opcca0, occca0 (STAND_CN +'Z')."""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
-ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
-DGD = sys.argv[2] if len(sys.argv) > 2 else '/workspace/.fvsup/tmp/dgdlog'
-CASES = {'opccdf': ('FVSop_up', 'op.db'), 'opccrw': ('FVSop_up', 'op.db'), 'occcdf': ('FVSoc_up', 'oc.db'),
-         'occcpp': ('FVSoc_up', 'oc.db'), 'opccmix': ('FVSop_up', 'op.db'), 'occcmix': ('FVSoc_up', 'oc.db'),
-         # ageless stand: the stock oracles SIGFPE at {oc,op}/dgdriv.f ALOG(0) (docs/FVS_SOURCE_BUGS.md); goldens from the
-         # private FVS{op,oc}_dgdfix (one unit, dgdriv.f, rebuilt with the guard; relink sha256-identical to stock first)
-         'opcca0': (DGD + '/FVSop_dgdfix', 'op0.db'), 'occca0': (DGD + '/FVSoc_dgdfix', 'oc0.db'),
-         # two stands in one run: stand A (inventory, no cut) runs ORGANON every cycle, then the ageless stand B (STAND_CN +'Z')
-         # whose EDIT_RUN-error cycles copy back the /ORGANON/ DGRO/HGRO/CR2/MORTEXP stand A left (no per-stand reset)
-         'opcc2s': (DGD + '/FVSop_dgdfix', 'op2s.db'), 'occc2s': (DGD + '/FVSoc_dgdfix', 'oc2s.db')}
+ORA = os.path.abspath(sys.argv[1])
+CASES = {'opccdf': ('FVSop', 'op.db'), 'opccrw': ('FVSop', 'op.db'), 'occcdf': ('FVSoc', 'oc.db'), 'occcpp': ('FVSoc', 'oc.db'),
+         'opccmix': ('FVSop', 'op.db'), 'occcmix': ('FVSoc', 'oc.db'), 'opcca0': ('FVSop', 'op0.db'), 'occca0': ('FVSoc', 'oc0.db'),
+         'opcc2s': ('FVSop', 'op2s.db'), 'occc2s': ('FVSoc', 'oc2s.db')}
 TABLES = [('FVS_TreeList', 'StandID,Year,TreeId,TreeIndex'), ('FVS_StrClass', 'StandID,Year')]
 
 def build_2s(here, base, ageless, out):

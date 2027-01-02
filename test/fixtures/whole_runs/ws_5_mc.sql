@@ -1,0 +1,1 @@
+update FVS_TREEINIT_COND set SPECIES='475' where SPECIES in ('818','805','807','839','631','137')

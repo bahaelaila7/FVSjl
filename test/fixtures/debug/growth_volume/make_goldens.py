@@ -18,7 +18,7 @@ ORACLE = os.environ.get('FVS_ORACLES', '/workspace/.fvsup/oracles')
 GUARDED = os.environ.get('FVS_GUARDED', '/workspace/.fvsup/tmp/rep1228')
 # PFCOMP2 (ak/dgf.f) and CON (canada/bc/htgf.f, version 3) are printed before any statement sets them; the repaired reference
 # (test/harness/sweep/reference) has 0 there, as FVSjl has. The other lines of both reports are those of the stock programs.
-REPAIRED = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/ref11')
+REPAIRED = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/refG')
 PRIVATE = {'ie_jb': GUARDED + '/FVSie_vol', 'ie_jb2': GUARDED + '/FVSie_vol', 'sn_ck3': GUARDED + '/FVSsn_vol'}
 
 def key(src, v, cyc, ncyc, names):

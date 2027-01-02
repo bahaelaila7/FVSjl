@@ -22,7 +22,9 @@ const DM_SUPRSD = 3
 const DM_ACTIVE = 4
 const DM_DEAD   = 5
 const DM_NPOOL  = 5
-const DM_MAXDMR = 6          # DMR (dwarf-mistletoe rating) classes 0..6
+# With a biological control agent (DMBCI) each record has DMINF_BC behind these pools: the four living ones, suppressed by agent L.
+_dm_npool(ms) = any(!=(0), ms.bcspp) ? DM_NPOOL + 4 * DM_MAXBC : DM_NPOOL
+@inline _dm_bcpool(k::Int, l::Int) = DM_NPOOL + 4 * (l - 1) + k
 const DM_BPCNT  = DM_CRTHRD + 1   # crown-third breakpoints (4): top, 2 dividers, bottom
 
 # --- DMCOM.F77 spatial-grid PARAMETERs (MESH geometry) ---
@@ -177,6 +179,7 @@ struct DMActivity
     p1::Float32
     p2::Float32
     seq::Int32
+    p3::Float32
 end
 
 const DM_MAXBC = 5          # DMCOM MAXBC: max biological-control agents
@@ -194,7 +197,6 @@ mutable struct MistletoeState <: AbstractMistletoeState
     active::Bool                       # MISTOE keyword seen (DM extension on)
     newmod::Bool                       # NEWSPRED — use the NISI spatial spread model (misin.f opt 12)
     prtmis::Bool                       # MISTPRT — emit the DM reports (misin.f opt 6)
-    dmrmin::Float32                    # DMRMIN (MISCOM): min DBH (in) for the DMR/DMI statistics — 0 (canada/newmist/misin0.f never sets it); MISTPRT field 1 cm×CMtoIN
     dmalph::Float32                    # DMALPH like-class autocorrelation decay (dminitbc.f -0.50; DMAUTO act 2009 → DMOPTS)
     dmbeta::Float32                    # DMBETA unlike-class decay (dminitbc.f 0.0; DMAUTO)
     dmclmp::Float32                    # DMCLMP clumping (variance/mean) for the neighbour PDF (DMINIT 1.0; DMCLUMP act 2008 / DMOPTS plot variance)
@@ -244,7 +246,7 @@ function MistletoeState()
         ltrx[i, 1, 1, 1] = 0f0; ltrx[i, 1, 2, 1] = 0f0; ltrx[i, 1, 1, 2] = 1f0; ltrx[i, 1, 2, 2] = 1f0
         ltrx[i, 2, 1, 1] = 0f0; ltrx[i, 2, 2, 1] = 1f0; ltrx[i, 2, 1, 2] = 1f0; ltrx[i, 2, 2, 2] = 0f0
     end
-    ms = MistletoeState(false, false, false, 0f0, -0.50f0, 0.0f0, 1.0f0,
+    ms = MistletoeState(false, false, false, -0.50f0, 0.0f0, 1.0f0,
                         copy(DM_DMDMR), copy(DM_OPAQ), zeros(Float32, sp), 0.20f0, ltrx, ltnp,
                         zeros(Int32, sp), fill(1f0, sp), fill(1f0, sp), fill(1f0, sp), fill(Int32(4), sp),
                         fill(3f0, sp), fill(0.08f0, sp), zeros(Float32, sp), false, false, false,
@@ -295,7 +297,6 @@ end
 end
 # DMRNSD (dmrann.f:67-76): LSET=.FALSE. resets the stream to the saved seed DMSS (dminitbc.f:281); LSET=.TRUE. (DMSED,
 # metric/newmist/misin.f:657) odd-ifies the REAL seed (AMOD(SEED,2.0).EQ.0 ⇒ +1) and stores it in DMSS and DMS0.
-dm_rnsd_reset!(ms::MistletoeState) = (ms.dms0 = Float64(ms.dmss); ms)
 function dm_rnsd_set!(ms::MistletoeState, seed::Float32)
     (rem(seed, 2f0) == 0f0) && (seed += 1f0)
     ms.dmss = seed; ms.dms0 = Float64(seed); ms
@@ -313,8 +314,7 @@ end
 # --- DMNDMR (dmndmr.f) — recompute each tree's DMR (dwarf-mistletoe rating 0..6) from the
 # infection pools after a spread cycle. Per crown third: x = ACTIVE + SUPRSD + DEAD infection;
 # rating k = 2 if x>2, else INT(x) with a stochastic +1 (DMRANN draw ≤ frac). DMR = Σ over the
-# 3 thirds (so 0..6, Hawksworth). Biocontrol pools (DMINF_BC, MISBCI) are omitted — they stay 0 in FVS too: DMCYCL
-# applies biocontrol from activity 2010, which no keyword schedules (DMBCA files 2004; see dm_cycl! below). Stochastic (fractional rounding). Runs after the spread core each cycle.
+# 3 thirds (so 0..6, Hawksworth). Stochastic (fractional rounding). Runs after the spread core each cycle.
 # Grow the DM per-tree arrays to the current tree count `n` (the treelist expands between cycles via
 # tripling/regen, but dm_init! only sized to the inventory count). The PERSISTENT infection state
 # (dmr + dminf pools) is preserved for the existing records + zero-filled for new ones; the per-cycle
@@ -350,7 +350,7 @@ function _dm_ensure_capacity!(ms::MistletoeState, n::Int)
     old = length(ms.dmr)
     if old < n
         d = zeros(Int32, n); @inbounds d[1:old] .= ms.dmr; ms.dmr = d
-        inf = zeros(Float32, n, DM_CRTHRD, DM_NPOOL); @inbounds inf[1:old, :, :] .= ms.dminf; ms.dminf = inf
+        inf = zeros(Float32, n, DM_CRTHRD, size(ms.dminf, 3)); @inbounds inf[1:old, :, :] .= ms.dminf; ms.dminf = inf
     end
     # pbrkpt is PERSISTENT across cycles (holds last cycle's breakpoints for DMNTRD), so preserve
     # existing rows + zero-fill the new (tripled/regen) records — MISPUTZ zeros PBRKPT for offspring,
@@ -395,7 +395,7 @@ function dm_tdel!(s::StandState, iv::Integer, ir::Integer)
     for (k, src) in ((iv, iv), (ir, ir))
         k > n && continue
         ms.dmr[k] = s.trees.dmr[src]
-        @inbounds for j in 1:DM_CRTHRD, p in 1:DM_NPOOL; ms.dminf[k, j, p] = 0f0; end
+        @inbounds for j in 1:DM_CRTHRD, p in axes(ms.dminf, 3); ms.dminf[k, j, p] = 0f0; end
         k <= size(ms.brkpnt, 1) && (ms.brkpnt[k, :] .= 0f0)
         k <= size(ms.pbrkpt, 1) && (ms.pbrkpt[k, :] .= 0f0)
     end
@@ -429,7 +429,9 @@ function dm_ndmr!(s::StandState)
     @inbounds for i in 1:n
         rate = 0
         for j in 1:DM_CRTHRD
-            x = ms.dminf[i, j, DM_ACTIVE] + ms.dminf[i, j, DM_SUPRSD] + ms.dminf[i, j, DM_DEAD]
+            x = ms.dminf[i, j, DM_ACTIVE] + ms.dminf[i, j, DM_SUPRSD]
+            size(ms.dminf, 3) > DM_NPOOL && for l in 1:DM_MAXBC; x = x + ms.dminf[i, j, _dm_bcpool(DM_ACTIVE, l)] + ms.dminf[i, j, _dm_bcpool(DM_SUPRSD, l)]; end
+            x += ms.dminf[i, j, DM_DEAD]
             if x > 2f0
                 k = 2
             else
@@ -651,10 +653,37 @@ end
 # LastYr = IFINT, plus the 30-year spin-up on the first entry (ZPDn, :258-262). Each year, per species with trees and
 # each of its records × crown third (:338-563): New=(NewSpr+NewInt)/TVol (DMTINY if TVol≤DMTINY); Imm→Lat (·1/DMFLWR),
 # Lat/Spr→Act (·FProp), Act→Spr (·BProp); ·DMSURV; Imm+=New; DMCAP saturation x = New'/xNow rescales every pool; at
-# year Spin of the spin-up the pools are rescaled to xOriginal/xNow. The biocontrol terms (BCMORT/BCSUPP from activity
-# 2010, DMINF_BC) are exact no-ops: no keyword schedules 2010 (DMBCA schedules 2004 in metric/newmist/misin.f:1414), so
-# BCMORT = BCSUPP = 1−EXP(0) = 0 and DMINF_BC stays 0.
-function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int, s = nothing)
+# year Spin of the spin-up the pools are rescaled to xOriginal/xNow. An agent of biological control (DMBCI) applied in a year
+# (DMBCA, activity 2010; misin_dmbca_schedule.patch) kills a part of each pool and suppresses another, which comes back with
+# the agent's half-life.
+"""
+    _dm_bc_apply!(bm, bs, acts, ms, shade, iyr) -> Bool
+
+The applications of year `iyr` (dmcycl.f:288-332): `bm[pool, band]`, the share of a species' mistletoe killed, `bs[pool, band, agent]` the share
+suppressed, by species. The strength of an application falls off from its height with the shade of the bands between.
+"""
+function _dm_bc_apply!(bm, bs, acts, ms::MistletoeState, shade, iyr::Int)
+    any(a -> a[1] == iyr, acts) || return false
+    fill!(bm, 0f0); fill!(bs, 0f0); att = zeros(Float32, DM_MXHT)
+    for (d, _, a) in acts
+        d == iyr || continue
+        l = unsafe_trunc(Int, a.p1); 1 <= l <= DM_MAXBC || continue
+        sp = Int(ms.bcspp[l]); 1 <= sp <= size(bm, 3) || continue
+        x = max(0f0, a.p2); h = clamp(1 + unsafe_trunc(Int, clamp(a.p3, 0f0, Float32(DM_MXHT * DM_MESH)) / Float32(DM_MESH)), 1, DM_MXHT)
+        att[h] = 1f0
+        for v in h+1:DM_MXHT; att[v] = att[v-1] * (1f0 - shade[v-1]); end
+        for v in h-1:-1:1; att[v] = att[v+1] * (1f0 - shade[v+1]); end
+        for v in 1:DM_MXHT, k in 1:4
+            bm[k, v, sp] += att[v] * x * flog(max(DM_TINY, 1f0 - ms.bcmort[l, k] / 100f0))
+            bs[k, v, l, sp] += att[v] * x * flog(max(DM_TINY, 1f0 - ms.bcsuprs[l, k] / 100f0))
+        end
+    end
+    lo = flog(DM_TINY)
+    map!(v -> 1f0 - fexp(max(lo, v)), bm, bm); map!(v -> 1f0 - fexp(max(lo, v)), bs, bs)
+    return true
+end
+
+function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int, s = nothing, shade = nothing)
     tr = s !== nothing && dbg(s, "DMCYCL")
     n = size(ms.dminf, 1)
     maxsp = size(isct, 1)
@@ -684,7 +713,12 @@ function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int, s = nothing)
     end
     spin = !ms.zpdn
     lasty = spin ? lastyr + DM_SPIN : lastyr
+    bc = s !== nothing && size(ms.dminf, 3) > DM_NPOOL
+    acts = bc ? _dm_acts_due(s, ms, 2010; date = true) : Tuple{Int,Int,DMActivity}[]; iy0 = s === nothing ? 0 : Int(current_cycle_year(s))
+    bm = zeros(Float32, 4, DM_MXHT, bc ? maxsp : 0); bs = zeros(Float32, 4, DM_MXHT, DM_MAXBC, bc ? maxsp : 0)
+    p = zeros(Float32, 4); sup = zeros(Float32, 4, DM_MAXBC); back = zeros(Float32, 4, DM_MAXBC); now = zeros(Float32, 4, DM_MAXBC)
     @inbounds for m in 1:lasty                    # DO M = 1,LastYr (year loop is OUTERMOST in FVS)
+        app = bc && _dm_bc_apply!(bm, bs, acts, ms, shade, iy0 + m - 1 - (spin ? DM_SPIN : 0))
         for ispc in 1:maxsp
             i1 = isct[ispc, 1]; i1 == 0 && continue
             i2 = isct[ispc, 2]
@@ -700,6 +734,20 @@ function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int, s = nothing)
                     imm = ms.dminf[i, j, DM_IMMAT]; lat = ms.dminf[i, j, DM_LATENT]
                     spr = ms.dminf[i, j, DM_SUPRSD]; act = ms.dminf[i, j, DM_ACTIVE]
                     ded = ms.dminf[i, j, DM_DEAD]
+                    ks = ka = 0f0
+                    if bc
+                        iht = clamp(trunc(Int, (ms.brkpnt[i, j] + ms.brkpnt[i, j+1]) / 2f0) + 1, 1, DM_MXHT)
+                        fill!(sup, 0f0)
+                        if app                                                          # killed, then suppressed by each agent in turn
+                            ks = spr * bm[DM_SUPRSD, iht, ispc]; ka = act * bm[DM_ACTIVE, iht, ispc]
+                            p[1] = imm * (1f0 - bm[DM_IMMAT, iht, ispc]); p[2] = lat * (1f0 - bm[DM_LATENT, iht, ispc]); p[3] = spr - ks; p[4] = act - ka
+                            for l in 1:DM_MAXBC, k in 1:4; sup[k, l] = p[k] * bs[k, iht, l, ispc]; p[k] -= sup[k, l]; end
+                            imm = p[1]; lat = p[2]; spr = p[3]; act = p[4]
+                        end
+                        for l in 1:DM_MAXBC, k in 1:4
+                            now[k, l] = ms.dminf[i, j, _dm_bcpool(k, l)]; back[k, l] = now[k, l] * (1f0 - ms.bchflf[l, k])
+                        end
+                    end
                     immlat = imm * fp2
                     latact = lat * fprop[i, j]
                     spract = spr * fprop[i, j]
@@ -707,26 +755,38 @@ function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int, s = nothing)
                     imm -= immlat; lat -= latact; spr -= spract; act -= actspr
                     lat += immlat; spr += actspr
                     act += latact; act += spract
+                    bc && for l in 1:DM_MAXBC
+                        imm += back[1, l]; lat += back[2, l]; spr += back[3, l]; act += back[4, l]
+                        for k in 1:4; now[k, l] = (now[k, l] - back[k, l] + sup[k, l]) * sps; end
+                    end
+                    app && (ded += ks; ded += ka)
                     imm *= sps; lat *= sps; spr *= sps; act *= sps; ded *= sps
                     imm += New
                     xnow = act + spr
                     xprv = ms.dminf[i, j, DM_ACTIVE] + ms.dminf[i, j, DM_SUPRSD]
+                    bc && for l in 1:DM_MAXBC
+                        xnow = xnow + now[4, l] + now[3, l]; xprv = xprv + ms.dminf[i, j, _dm_bcpool(DM_SUPRSD, l)] + ms.dminf[i, j, _dm_bcpool(DM_ACTIVE, l)]
+                    end
                     newsat = dm_pushback(cap, xprv, xnow)
                     x = xnow > DM_TINY ? newsat / xnow : 1f0
                     tr && _tr_dmcycl2(s, newsat, xnow, x)
                     imm *= x; lat *= x; spr *= x; act *= x; ded *= x
+                    bc && (now .*= x)
                     x = 1f0
                     if m == DM_SPIN && spin
                         xnow = act + spr
+                        bc && for l in 1:DM_MAXBC; xnow = xnow + now[4, l] + now[3, l]; end
                         x = xnow > DM_TINY ? xorig[i, j] / xnow : 1f0
                     end
                     ms.dminf[i, j, DM_IMMAT] = imm * x; ms.dminf[i, j, DM_LATENT] = lat * x
                     ms.dminf[i, j, DM_SUPRSD] = spr * x; ms.dminf[i, j, DM_ACTIVE] = act * x
                     ms.dminf[i, j, DM_DEAD] = ded * x
+                    bc && for l in 1:DM_MAXBC, k in 1:4; ms.dminf[i, j, _dm_bcpool(k, l)] = now[k, l] * x; end
                 end
             end
         end
     end
+    bc && _dm_acts_done!(ms, DMActivity[x[3] for x in acts])
     ms.zpdn = true
     tr && rpt(s, "('DMCYCL-999: leaving sub')")
     return ms
@@ -791,8 +851,7 @@ const BC_MIS_PMC = reshape(Float32[
 # By locating where each PREVIOUS breakpoint now lies among the CURRENT breakpoints, the infection density
 # is re-apportioned. GATED to cyc≥2 (ms.ntdn) — the first DMTREG entry has no previous breakpoint yet
 # (dmtreg.f:261). Uses ms.pbrkpt (last cycle's BrkPnt) vs the current ms.brkpnt (dm_fbrk! this cycle).
-# `Mult` scales density down as the crown ENLARGES (fixed infection count spread over more crown). BC has
-# no biocontrol pools (DMINF_BC stays zero, see above) so only the DMINF DEAD_BC pools (1:DM_NPOOL) are remapped.
+# `Mult` scales density down as the crown ENLARGES (fixed infection count spread over more crown).
 # Deterministic (no RNG). A tripled/regen record has pbrkpt≡0 ⇒ Σpbrkpt==0 ⇒ it is skipped (no remap the
 # cycle it is born — MISPUTZ zeros its PBRKPT), exactly as the Fortran GOTO 100 divide-by-zero guard.
 function dm_ntrd!(s::StandState)
@@ -800,9 +859,9 @@ function dm_ntrd!(s::StandState)
     (ms === nothing || !_dm_newsi(s, ms)) && return s
     t = s.trees; n = t.n
     n == 0 && return s
-    TINY = 1.0f-25
-    oldval = zeros(Float32, DM_CRTHRD, DM_NPOOL)
-    newval = zeros(Float32, DM_CRTHRD, DM_NPOOL)
+    TINY = 1.0f-25; np = size(ms.dminf, 3)
+    oldval = zeros(Float32, DM_CRTHRD, np)
+    newval = zeros(Float32, DM_CRTHRD, np)
     pb = ms.pbrkpt; bp = ms.brkpnt; inf = ms.dminf
     @inbounds for u in 1:n
         # Compressed/newborn record ⇒ previous breakpoints all zero ⇒ remap meaningless (÷0 guard).
@@ -813,7 +872,7 @@ function dm_ntrd!(s::StandState)
         x == 0f0 && continue
         # Mult ≈ crown-growth density scalar: oldCrownLen / newCrownLen (top − bottom breakpoint).
         mult = (pb[u, 1] - pb[u, DM_BPCNT]) / (bp[u, 1] - bp[u, DM_BPCNT])
-        for i in 1:DM_CRTHRD, v in 1:DM_NPOOL
+        for i in 1:DM_CRTHRD, v in 1:np
             oldval[i, v] = inf[u, i, v] * mult
             newval[i, v] = 0f0
         end
@@ -828,23 +887,23 @@ function dm_ntrd!(s::StandState)
             end
             if k > 0
                 if pb[u, i+1] >= bp[u, k+1]
-                    for v in 1:DM_NPOOL
+                    for v in 1:np
                         newval[k, v] += oldval[i, v]
                     end
                 else
                     wt = (pb[u, i] - bp[u, k+1]) / (pb[u, i] - pb[u, i+1])
-                    for v in 1:DM_NPOOL
+                    for v in 1:np
                         oldval[i, v] > TINY && (newval[k, v] += oldval[i, v] * wt)
                     end
                     if k < DM_CRTHRD
-                        for v in 1:DM_NPOOL
+                        for v in 1:np
                             oldval[i, v] > TINY && (newval[k+1, v] += oldval[i, v] * (1f0 - wt))
                         end
                     end
                 end
             end
         end
-        for i in 1:DM_CRTHRD, v in 1:DM_NPOOL
+        for i in 1:DM_CRTHRD, v in 1:np
             inf[u, i, v] = newval[i, v]
         end
     end
@@ -856,7 +915,7 @@ end
 # inventory falls in cycle 1); a date ≤ 0 is copied into EVERY cycle at IY(ICYC) with a sequence number after the dated
 # activities (opexpn.f:47-67 / :70-160). OPFIND order: date, then sequence. MEASURED FVSbc_dbfix YSM029-265: DMCLUMP and
 # DMAUTO dated 0 change the run (jl had treated date 0 as never due).
-function _dm_acts_due(s::StandState, ms::MistletoeState, code::Integer)
+function _dm_acts_due(s::StandState, ms::MistletoeState, code::Integer; date::Bool = false)
     icyc = Int(s.control.cycle) + 1
     yr = Int(current_cycle_year(s))
     due = Tuple{Int, Int, DMActivity}[]
@@ -871,7 +930,7 @@ function _dm_acts_due(s::StandState, ms::MistletoeState, code::Integer)
         end
     end
     sort!(due; by = x -> (x[1], x[2]))
-    return DMActivity[x[3] for x in due]
+    return date ? due : DMActivity[x[3] for x in due]
 end
 _dm_acts_done!(ms::MistletoeState, due) = filter!(a -> a.date <= 0 || !(a in due), ms.acts)   # OPDONE (a date ≤ 0 recurs)
 
@@ -1071,7 +1130,7 @@ function dm_tregro!(s::StandState, lastyr::Int)
     end
 
     # --- DMCYCL + DMNDMR (DMTREG:509-510) ---
-    dm_cycl!(ms, isct, ind1, lastyr, s)
+    dm_cycl!(ms, isct, ind1, lastyr, s, shade)
     dm_ndmr!(s)
     # DMMDMR(DMRATE, IMIST) (canada/newmist/mistoe.f:253): IMIST = DMRATE — the DMR the base MISDGF/MISHGF/MISMRT read.
     @inbounds for i in 1:n
@@ -1310,8 +1369,8 @@ const _DM_TUNE_KEYWORDS = Set(["DMCRTHRD", "DMSED", "DMOPAQ", "DMKTUNE", "DMSTUN
 _dm_f(rec, k) = k <= length(rec.values) ? Float32(rec.values[k]) : 0f0
 _dm_p(rec, k) = k <= length(rec.present) && rec.present[k]
 _dm_idt(rec) = _dm_p(rec, 1) ? Int32(trunc(_dm_f(rec, 1))) : Int32(1)     # IDT=1; IF(LNOTBK(1)) IDT=IFIX(ARRAY(1))
-_dm_push_act!(ms::MistletoeState, idt, code, p1, p2) =
-    push!(ms.acts, DMActivity(Int32(idt), Int32(code), Float32(p1), Float32(p2), Int32(length(ms.acts) + 1)))
+_dm_push_act!(ms::MistletoeState, idt, code, p1, p2, p3 = 0f0) =
+    push!(ms.acts, DMActivity(Int32(idt), Int32(code), Float32(p1), Float32(p2), Int32(length(ms.acts) + 1), Float32(p3)))
 
 # SPDECD(1,…) then the misin.f `IF (ISPL.EQ.-1) GOTO 50` / `IF (ISPL.GE.0.AND.ISPL.LE.MAXSP) … ELSE KEYDMP; WRITE 8000;
 # ERRGRO(4)` pattern of options 15-19/21/22/28: SPDECD's own −999 (it already raised ERRGRO 4) is not −1, so it reaches the
@@ -1331,9 +1390,7 @@ _dm_setsp!(v::AbstractVector, isp::Int, x) = (isp > 0 ? (v[isp] = x) : fill!(v, 
 # except these, which have no observable effect in the linked BC source (MEASURED vs FVSbc_up, YSM029-265: .sum and the DM
 # tables equal the plain NEWSPRED run):
 #  - DMTABLE (opt 25) sets LDETAIL, which no routine in FVSbc_sourceList reads.
-#  - DMBCA (opt 30) is always refused with FVS25 (below).
-#  - DMBCI (opt 29) loads the agent tables; they act only through activity 2010, so the run is unchanged once the stock
-#    echo crash is fixed (docs/FVS_SOURCE_BUGS.md). The three supplemental records ARE consumed (case bci).
+#  - DMBCI (opt 29) only loads an agent's tables; DMBCA (opt 30) applies the agent.
 #  - DMSED 0 asks GETSED for a clock seed, so two runs differ, in FVS and here.
 #  - DMCAP far below the pool magnitude (DMCAP 1 on YSM029-265) drives the pools out of REAL*4 range: stock traps at
 #    dmcycl.f:510, the guarded FVSbc_dmfix at dmadlv.f:283 (IFld 1.5E38 + Loss 1.07E38); no finite reference exists.
@@ -1427,9 +1484,11 @@ function kw_dmtune!(s::StandState, rec, kr, kw::AbstractString)
     elseif kw == "DMBCI"
         _kw_dmbci!(s, ms, rec, kr)
     elseif kw == "DMBCA"
-        # opt 30 (:1407-1438) tests IPRMPT, which this MISIN never sets: stock takes the "PARMS out of place" branch for
-        # every card (MEASURED FVSbc_up and FVSbc_dmfix, in four positions of the block), so the card has no effect.
-        rpt_keydmp(s, kr, rec); errgro!(s, 25)
+        # opt 30 (:1377-1423): agent, strength, height in m; each blank field has a default and each value is put inside its limits
+        q(n, lo, hi, def) = _dm_p(rec, n) ? min(hi, max(lo, _dm_f(rec, n))) : def
+        top = Float32(DM_MXHT * DM_MESH); idt = _dm_idt(rec)
+        a = trunc(q(2, 1f0, Float32(DM_MAXBC), 1f0)); b = q(3, 0f0, 20f0, 1f0); c = q(4, 0f0, top, top)
+        _dm_push_act!(ms, idt, 2010, a, b, c); op_new!(s, idt, 2010, (a, b, c)); xw(s, :misin, 3010, rec.name, idt, Int(a), b, c)
     end
     return
 end
@@ -1500,8 +1559,7 @@ end
 
 # DMBCI (opt 29, :1352-1393): agent I = field 1 (1..MAXBC), host species by SPDECD(2); when valid, three records
 # READ(IREAD,'(4F10.0)') of Mort% / Suppression% / half-life years (IRECNT advanced), each bounded, HfLf=EXP(LOG(.5)/Yr);
-# else KEYDMP + ERRGRO 4 and the records are left to the keyword reader. Only DMCYCL's biocontrol terms read BC(I), which
-# stay zero (no activity 2010 is ever scheduled) — inert for every output.
+# else KEYDMP + ERRGRO 4 and the records are left to the keyword reader. DMCYCL uses them where DMBCA applies the agent.
 function _kw_dmbci!(s::StandState, ms::MistletoeState, rec, kr)
     lok = _dm_p(rec, 1)
     i = unsafe_trunc(Int, _dm_f(rec, 1))
@@ -1526,14 +1584,12 @@ end
 
 function kw_mistprt!(s::StandState, rec)
     s.control.mistprt_on = true                             # misin.f opt 6: PRTMIS ⇒ by-DBH-class DM report (FVS_DM_Sz_Sum)
-    given = rec.present[1] && rec.values[1] >= 0f0          # misin.f:383, metric/newmist/misin.f:416 (·CMtoIN)
-    if s.variant isa BritishColumbia
-        ms = _dm_state!(s); ms.prtmis = true
-        given && (ms.dmrmin = Float32(rec.values[1]) * BC_CMtoIN)
-    elseif given
-        s.control.dmrmin = Float32(rec.values[1])
+    bc = s.variant isa BritishColumbia
+    bc && (_dm_state!(s).prtmis = true)
+    if rec.present[1] && rec.values[1] >= 0f0               # misin.f:383, metric/newmist/misin.f:416 (·CMtoIN)
+        s.control.dmrmin = Float32(rec.values[1]) * (bc ? BC_CMtoIN : 1f0)
     end
-    xe(s, :misin, 620, rec.name, s.variant isa BritishColumbia ? _dm_state!(s).dmrmin * IN_TO_CM : s.control.dmrmin)
+    xe(s, :misin, 620, rec.name, s.control.dmrmin * (bc ? IN_TO_CM : 1f0))
     return
 end
 
@@ -1548,7 +1604,7 @@ function dm_init!(s::StandState)
     (ms === nothing || !_dm_newsi(s, ms)) && return s
     t = s.trees; n = t.n
     ms.dmr = zeros(Int32, n)
-    ms.dminf = zeros(Float32, n, DM_CRTHRD, DM_NPOOL)
+    ms.dminf = zeros(Float32, n, DM_CRTHRD, _dm_npool(ms))
     ms.newspr = zeros(Float32, n, DM_CRTHRD)
     ms.newint = zeros(Float32, n, DM_CRTHRD)
     ms.brkpnt = zeros(Float32, n, DM_BPCNT)

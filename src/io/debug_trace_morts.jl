@@ -64,7 +64,7 @@ function dbg_varmrt!(s, v, wk2::Vector{Float32}, tokill::Float32, efftr_args...)
             tpa[i] - wk2[i] < 0.00001f0 && continue
             x = tw[i] * adj
             if tpa[i] - wk2[i] - x <= 0.00001f0
-                tw[i] = v isa Ontario ? tpa[i] : tpa[i] - wk2[i]
+                tw[i] = tpa[i] - wk2[i]
                 rptl(s, " SHORT,I,XKILL,PROB,WK2= ", short, i, x, tpa[i], wk2[i])
                 short += x - tpa[i] + wk2[i]
                 rptl(s, " SHORT= ", short); pass1 -= e[i]

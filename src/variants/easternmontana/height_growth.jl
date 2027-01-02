@@ -252,8 +252,8 @@ function em_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
         cap = ctl.sp_size_cap[5, 4]
         # :394-396 / :409-411 (the lower copy scales before its 0.1 floor), then :403-406 / :418-421 SIZCAP against
         # the height of its record (FVS reads HT(ITFN), not written yet: docs/patches/htgf_size_cap_copies.patch)
-        stash.htgU[i] = htgf_cap(ni_copy_htg(stash.dgU[i], con, hdgcof, 0.4809f0, scale, xht, true), t.height[i], cap)
-        stash.htgL[i] = htgf_cap(ni_copy_htg(stash.dgL[i], con, hdgcof, 0.4809f0, scale, xht, false), t.height[i], cap)
+        stash.htgU[i] = htgf_cap(ni_copy_htg(stash.dgU[i], con, hdgcof, 0.4809f0, scale, xht), t.height[i], cap)
+        stash.htgL[i] = htgf_cap(ni_copy_htg(stash.dgL[i], con, hdgcof, 0.4809f0, scale, xht), t.height[i], cap)
         stash.htg_copy[i] = true
     end
     return s

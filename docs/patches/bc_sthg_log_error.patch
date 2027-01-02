@@ -1,0 +1,14 @@
+diff --git a/canada/bc/regent.f b/canada/bc/regent.f
+--- a/canada/bc/regent.f
++++ b/canada/bc/regent.f
+@@ -1544,6 +1544,9 @@
+           IF (LV2ATV) THEN
+             HTGR = HTGR1*EXP(ZZRAN*HSIGMA)
+-          ELSE
++          ELSEIF (STG%EXPMLT(ISPC) .GT. 0.0) THEN
+             HTGR = MAX(0.0, HTGR1 + ZZRAN*STG%SD(ISPC))
++          ELSE
++C           THE OTHER MODELS PREDICT LN(HEIGHT GROWTH); SO DOES THEIR SD
++            HTGR = HTGR1*EXP(ZZRAN*STG%SD(ISPC))
+           ENDIF
+ C----------

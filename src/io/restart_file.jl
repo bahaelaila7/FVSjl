@@ -30,7 +30,11 @@ function restart_passed!(ses, code::Int)
     l = ses.run.s.control.cut_log; length(r.stumps) < length(l) && resize!(r.stumps, length(l)); copyto!(r.stumps, l); return
 end
 "Before the end of the stand: ESOUT and GENPRT print the scratch files and delete them."
-restart_ends!(ses) = (ses.fvsfile.reading && (restart_tables!(ses.run); _drop_scratch(ses.run)); ses.fvsfile.nrpts = 0; nothing)
+function restart_ends!(ses)
+    r = ses.fvsfile
+    r.reading ? (restart_tables!(ses.run); _drop_scratch(ses.run)) : r.write && !ses.firstWrite && _take_scratch!(ses.run, r.nrpts)
+    r.nrpts = 0; return
+end
 
 "Models with a state that PUTSTD does not store."
 const _RST_LOST = (:dfb => "Douglas-fir beetle", :dftm => "Douglas-fir tussock moth", :mpb => "mountain pine beetle", :wsbwe => "western spruce budworm", :wwpb => "westwide pine beetle",
@@ -45,6 +49,8 @@ function putstd_fvs!(ses, code::Int, year::Int)
     for (f, name) in _RST_LOST
         getfield(K.s, f) === nothing || println(" The restart file of FVS has no place for the ", name, " model: a run that goes on from it is without that model.")
     end
+    c = K.s.control
+    c.lsprut && any(!=(_NO_STUMP), c.cut_log) && println(" The restart file of FVS has no place for cut stumps: in a run that goes on from it those of this cycle do not sprout.")
     _flush_out!(ses)
     write_common(io, common_of(K, code, n)); flush(io); _put_scratch(K, K.base, n)
     ses.fvsfile.nrpts = n + length(get(_mrep(K.s).e, :gen, ()))

@@ -1,0 +1,43 @@
+--- a/canada/bc/dgf.f
++++ b/canada/bc/dgf.f
+@@ -2185,6 +2185,19 @@
+         DO I = 1,MAXSP
+ cccc          LLTDGOK(I) = .FALSE.
+           DGCON(I)  = 0.0
++C
++C         A SPECIES WITHOUT COEFFICIENTS FOR THIS SITE UNIT HAS ZEROS, ALSO
++C         WHEN A STAND BEFORE THIS ONE HAD COEFFICIENTS FOR IT.
++C
++          DGCCF1(I)  = 0.0
++          DGLD1(I)   = 0.0
++          DGBAL1(I)  = 0.0
++          DGCR1(I)   = 0.0
++          DGDSQ1(I)  = 0.0
++          DGDBAL1(I) = 0.0
++          DGDBAL2(I) = 0.0
++          ATTEN(I)   = 0.0
++          SMCON(I)   = 0.0
+           IP = IPOS(I)
+           JP = JPOS(I)
+ 
+--- a/canada/bc/regent.f
++++ b/canada/bc/regent.f
+@@ -2055,6 +2055,18 @@
+         DO I = 1,MAXSP
+           IPOS(I)   = 0
+           STG%FIT(I) = .FALSE.
++C
++C         NO COEFFICIENTS OF THE STAND BEFORE, NOT EVEN ITS STANDARD DEVIATION
++C
++          STG%CON(I)    = 0.0
++          STG%LNHT(I)   = 0.0
++          STG%HT(I)     = 0.0
++          STG%CCF(I)    = 0.0
++          STG%BAL(I)    = 0.0
++          STG%EXPMLT(I) = 0.0
++          STG%HCCFL(I)  = 0.0
++          STG%CCFSL(I)  = 0.0
++          STG%SD(I)     = 0.0
+         ENDDO
+         PAT2 = BEC%PrettyName
+ 

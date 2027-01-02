@@ -307,6 +307,7 @@ function _organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int =
     fscale = fint/5f0
     yrscale = fint/5f0                               # SCALE=FINT/YR (htgf.f:63, regent.f:197), YR=5 for the ORGANON variants
     # oc/dgdriv.f:463 CALL CLGMULT(WK4) ⇒ :536 DDS=EXP(WK2+XDGROW)·WK4 for EVERY tree (ORGANON-folded or native).
+    dbg_any(s) && dbg_parms_at!(s, :dgdriv)                 # MULTS(1, …)
     s.climate === nothing || clim_acts!(s, 2803)            # CLGMULT's GROWMULT cards (clgmult.f:36-49), before growth
     cw = climate_growth_wk4!(s, Float32(current_cycle_year(s)) + fint / 2f0)
     dbg_any(s) && _tr_clgmult(s, Float32(current_cycle_year(s)) + Float32(fint) / 2f0, cw)
@@ -549,12 +550,10 @@ function mortality!(s::StandState, ::OregonCoast; fint::Float32 = 5f0, book_snag
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, killed, Float32(current_cycle_year(s)) + fint / 2f0, fint)
     # FIXMORT (oc/morts.f:808), after ORGANON's kill as after FVS's own, on the pre-UPDATE DBH
-    if !isempty(s.control.fixmort_events)
-        dend = length(d0v) == n ? t.dbh[1:n] : Float32[]
-        isempty(dend) || copyto!(t.dbh, 1, d0v, 1, n)
-        apply_fixmort!(s, killed, n, fint)
-        isempty(dend) || copyto!(t.dbh, 1, dend, 1, n)
-    end
+    dend = length(d0v) == n ? t.dbh[1:n] : Float32[]
+    isempty(dend) || copyto!(t.dbh, 1, d0v, 1, n)
+    apply_fixmort!(s, killed, n, fint)
+    isempty(dend) || copyto!(t.dbh, 1, dend, 1, n)
     # MISMRT (gradd.f:96 MISTOE → mistoe.f:522 → mismrt.f:185-191, misintoc.f APMC) MAX-combines the dwarf-mistletoe
     # kill WK2=MAX(WK2,PROB·rate) on the pre-UPDATE DBH (the OC DG driver grew DBH inline; a cycle that triples does it after TRIPLE).
     if _ie_mis_variant(s.variant) && _dm_effects_on(s) && any(i -> t.dmr[i] > 0, 1:n)

@@ -313,6 +313,8 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_dvee.jl")    # R9 DVEE VOLUME/BFVOLUME METHC/METHB 5|9 (tables A-F, R9_EQN map, BFPFLG, HT2TD) + forkod geo / sitset ≤0 vs FVS{cs,ls,ne}_up
     include("integration/test_east_ulp.jl")   # eastern 1-ULP: essprt.f CS 52 / NE 81 left-to-right PREM*1./(…), cs/ne regent.f (D*BARK)**2.0 powf vs FVS{cs,ne}_up
     include("integration/test_westvol.jl") # western VOLUME/BFVOLUME per-species merch standards (NATCRS CF/BF calls, BFMIND/BFTOPD gates + clamp, CFTOPK/BFTOPK, BC CFVOL) vs FVS{v}_up
+    include("integration/test_point_ba.jl")   # a point that a thinning has emptied has no basal area; CI, PN, WC against the corrected FVS
+    include("integration/test_event_fire.jl")   # SIMFIRE and PILEBURN by a card, by an event before the cuts and by one behind them: one result; a list that cannot be computed: no fire
     include("integration/test_act_dates.jl")   # dates on keyword cards: 1-40 is a cycle number, any other a year (opexpn.f:40-44), vs live
     include("integration/test_addfile.jl")  # ADDFILE with a unit number vs FVSsn_up
     include("integration/test_kw_numeric.jl")  # ADDFILE with a unit number vs FVSsn_up
@@ -320,11 +322,12 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_stagnation.jl")  # CR/TT/UT SDIMAX field 7 ISTAGF + DGF DSTAG (QMD/SDICAL RELSDI; LSTART IMC-7 dead) on DG/HTG vs FVS{ut,tt,cr}_up
     include("integration/test_dbssql.jl")  # DBS user SQL SQLIN/SQLOUT (dbsin.f 16/3, DBSIN_GETCMD, DBSEXECSQL, DBSPRSSQL, acts 101/102) vs FVSsn_up
     include("integration/test_dbs_timing.jl")  # DBS per-table write timing: dated SQLOUT snapshots of every table (phase 1/2, FMMAIN EVTSTV(IYR), stand 2) vs FVSsn_up/FVSie_up
+    include("integration/test_database_cards_per_stand.jl")   # the table cards of DATABASE are valid for their own stand: the second stand of a run = alone
     include("unit/test_dbs_unusable.jl")       # a text file or a read-only folder as output database: the run goes on without tables
     include("integration/test_table_columns.jl")   # names, order and types of the columns of every FVS_* table vs FVS{v}_up; the FVS_BM_* tables vs their CREATE statements
     include("integration/test_dbsql.jl")   # StandSQL/TreeSQL: %token% substitution, empty queries, %Stand_CN%, GRINIT slope/aspect without a stand row vs FVS<v>_up
     include("integration/test_plotdata.jl")   # per-plot slope/aspect/habitat/topography/site prep: DB tree rows, TREEDATA field 2, PLOTINFO cards → ESPLT2 → ESTAB + FVS_Regen_HabType/SitePrep; SETSITE habitats (ITYPE 17) vs FVS<v>_up
-    include("integration/test_tt_pp_height.jl")   # TT ponderosa pine height loss under dense stands (tt/regent.f:753): stock, and the guarded build where stock stops (HT <= 0 at cwcalc.f:1767)
+    include("integration/test_tt_pp_height.jl")   # TT ponderosa pine under dense stands: no loss of height
     include("integration/test_report.jl")  # the whole main report (.out), line by line, vs live FVS{v}_up: 423 cases over 22 variants
     include("integration/test_regdb.jl")   # DBS FVS_Regen_SitePrep/HabType/Tally[_Metric]/Sprouts[_Metric] (ESTAB/ESUCKR reports) + FVS_Summary2[_Metric|_East_Metric] vs FVS{ie,em,kt,ci,ak,tt,ut,sn,ls,ne,cs,bc,on}_up
     include("unit/test_estab_minplots.jl")        # ESTAB-packet MINPLOTS (esin.f MINREP → DUPNPT plot replication) — parse+clamp + bit-exact DUPNPT-scaled ESAVE draw chain vs live FVSie
@@ -429,7 +432,8 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_cmdline.jl")              # command line, stop points 1-7 and restart (cmdline.f, fvs.f) vs FVS{ie,sn,cs,bc}_up
     include("integration/test_stand_second_read.jl")    # stand data read twice, the second time without the habitat (dbsstandin.f:577) vs FVS{ie,bm,pn,wc}_up
     include("integration/test_point_status.jl")         # SETPTHIN / THINPT: status and place in the activity summary vs FVS{ie,bm}_up
-    include("integration/test_sweep_trial.jl")          # 216 stands on which the sweep trial found a fault, every table and output file, vs FVS{v}_up or the repaired reference
+    include("integration/test_sweep_trial.jl")          # 260 stands on which the sweep trial found a fault, every table and output file, vs FVS{v}_up or the repaired reference
+    include("integration/test_summary2_rows.jl")        # FVS_Summary2: each row belongs to its year (last row = a run with one cycle more, classes = FVS_Summary)
     include("integration/test_restart_fvs.jl")          # restart files exchanged with the Fortran programs, both ways, 24 variants (pg/putstd.f, getstd.f)
     include("integration/test_ci_stocktally_live.jl")  # CI stocked tally: STOCKADJ on IFORCD forests 117/402/412 (+ 413/414 controls) vs FVSci_up: .sum + TreeList/Summary SHA-256
     include("integration/test_ak_xstore_live.jl")      # AK cross-stand XSTORE (ak/estab.f:1121-1122): no-stock TALLYONE skips the draw write; continuation reads the previous stand's vs FVSak_up

@@ -40,17 +40,19 @@ const wsbwe_pow = powf
 end
 @inline wsbwe_ifix(x::Float32) = trunc(Int, x)   # Fortran IFIX (truncate toward zero)
 
-"The locals that keep their values between calls, in one process: bwep1.f, bwep3.f, BWENOR (bwewea.f)."
-Base.@kwdef mutable struct BweRun
-    head1::Bool = true; head3::Bool = true                                # HEADER
-    lyrcur::Int = 0; lstage::Int = 0; lspec::Int = 0; lsize::Int = 0      # bwep1.f
-    lastyr::Int = 0; iyr::Int = 0                                         # bwep3.f
-    iset::Bool = false; gset::Float32 = 0f0                               # BWENOR
+"Which of the tables of BWOUTPUT 1 to 7 have their heading: it is written once in a run."
+struct BweRun
+    head::Vector{Bool}
 end
+BweRun() = BweRun(fill(false, 7))
 
 "The commons BWESTD, BWECOM, BWECM2 and BWEBOX as far as they live from cycle to cycle (bweint.f sets the start values)."
 Base.@kwdef mutable struct BweCom
     run::BweRun = BweRun()
+    # the locals of bwep1.f (the row before; 0: none), bwep3.f and BWENOR (bwewea.f). Each stand starts anew (BWEINT, docs/patches/insects_wsbwe.patch).
+    lyrcur::Int = 0; lstage::Int = 0; lspec::Int = 0; lsize::Int = 0
+    first3::Bool = true; lastyr::Int = 0; iyr::Int = 0
+    iset::Bool = false; gset::Float32 = 0f0
     # stand and foliage (BWESIT, BWEDR)
     folpot::Array{Float32,3} = zeros(Float32, 6, 9, 4); foladj::Array{Float32,3} = zeros(Float32, 6, 9, 4)
     fnew::Matrix{Float32} = zeros(Float32, 9, 6); fold1::Matrix{Float32} = zeros(Float32, 9, 6)
@@ -284,10 +286,11 @@ function kw_wsbwe!(s::StandState, rec, kr::KeywordReader)
             f = rec80(); f === nothing && break
             kr.record_count += 1
             v[1] > 0f0 || (bweerr!(s, kr, 4); continue)
-            is = trunc(Int, v[3]) + 1                               # bwein.f:390 tests IS.GE.0.OR.IS.LE.3: never an error
+            is = trunc(Int, v[3]) + 1
+            1 <= is <= 4 || (bweerr!(s, kr, 4); continue)           # bwein.f:390 (bwe_open_status.patch)
             is == 4 && (is = 5)
-            ok = myopen!(kr, _ifix(v[1]), String(rstrip(f[1:40])), 1 <= is <= 5 ? is : 1)
-            e(340, nm, _ifix(v[1]), v[2] == 0f0 ? "ZERO" : "NULL", rpad(get(("UNKNOWN", "NEW", "OLD", "", "FRESH"), is, ""), 7),
+            ok = myopen!(kr, _ifix(v[1]), String(rstrip(f[1:40])), is)
+            e(340, nm, _ifix(v[1]), v[2] == 0f0 ? "ZERO" : "NULL", rpad(("UNKNOWN", "NEW", "OLD", "", "FRESH")[is], 7),
               v[4] > 0f0 ? trunc(Int, v[4]) : 80, f)
             ok || rpt(s, "(/,T12,'********   OPEN FAILED   ********')")
         elseif n == 3                                               # CLOSE
@@ -706,7 +709,6 @@ const WSBWE_FOLWTXb=Float32[0.0,1.0,6.0,50.0]; const WSBWE_FOLWTY=Float32[1.0,1.
 const WSBWE_FOLDVX=Float32[0.0,1.0,6.0,50.0]; const WSBWE_FOLDVY=Float32[1.0,1.0,1.1,1.1]
 const WSBWE_DISPMX=Float32[1000.0,400.0,0.0,0.0]; const WSBWE_DISPMY=Float32[.20,.20,.40,.40]
 const WSBWE_OBPHX=Float32[0.0,1.0,6.0,50.0]
-const WSBWE_OBPHAS=reshape(Float32[0.0,0.13,0.128, 0.0,0.375,0.364],(3,2))
 const WSBWE_DISPDR=Float32[.20,.15,.10,.08,.06,.04,.01,.01,.01]
 const WSBWE_PRATE=Float32[-0.071,-0.071,-0.071,-0.039,-0.039,-0.071,-0.039,-0.039,-0.039]
 const WSBWE_ANT_BD=Float32[.40,.60,.80,.10,.30,.60,.10,.10,.30]
@@ -764,20 +766,20 @@ end
 end
 
 """
-    wsbwe_est!(hist, aprbyr, ifhost, icumyr, iyr)
+    wsbwe_est!(hist, aprbyr, ifhost, bwtpha, icumyr, iyr)
 
 FVS `BWEEST`, called by BWECUP after BWEDR for every year: a year in which some host size class kept less than 90% of its whole-crown new
 foliage goes into IBWHST (/ESWSBW/), the budworm windows the establishment model reads (`es_estime`) and the ESTAB keyword BUDWORM also
 fills. The year extends the window that ended the year before, else it opens one (20 at most; then the window that ended first is
-overwritten). A size class without trees has APRBYR = 0 (BWEINT), so a host missing from one of the three classes always counts.
+overwritten). A size class without trees does not count (bwe_empty_class_defoliated.patch).
 """
-function wsbwe_est!(hist::Vector{NTuple{2,Int32}}, aprbyr::Array{Float32,4}, ifhost, icumyr::Int, iyr::Int)
+function wsbwe_est!(hist::Vector{NTuple{2,Int32}}, aprbyr::Array{Float32,4}, ifhost, bwtpha, icumyr::Int, iyr::Int)
     icumyr >= 1 || return nothing
     xxx = 1f0
     for ihost in 1:6
         ifhost[ihost] == 1 || continue
         for iszi in 1:3
-            xxx = min(xxx, aprbyr[ihost, iszi, 2, icumyr])
+            bwtpha[ihost, iszi] > 0f0 && (xxx = min(xxx, aprbyr[ihost, iszi, 2, icumyr]))
         end
     end
     xxx < 0.90f0 || return nothing
@@ -1064,7 +1066,7 @@ function wsbwe_dr!(s::StandState, w::WsbweState, IYRCUR::Int)
     wsbwe_dam!(s, w, IYRCUR, TOTP, TOTR)
     if !w.defol_now && w.lcalbw && IYRCUR >= w.iyrst                    # bwedr.f:253: the budworm's years in the activity list
         db && rptl(s, "IN BWEDR: OPNEW 2150 YR=", IYRCUR)
-        i = op_new!(s, IYRCUR, 2150); i > 0 && (_opcom(s).iact[i, 4] = IYRCUR)
+        i = op_new!(s, IYRCUR, 2150); i > 0 && _op_mark!(_opcom(s), i, IYRCUR)
     elseif db && !w.defol_now && w.krecvr != 0
         rptl(s, "IN BWEDR: OPNEW 2154 YR=", IYRCUR)
     end
@@ -1260,7 +1262,7 @@ function wsbwe_cup!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractV
         db && rptl(s, "IN BWECUP: CALL BWEDR")
         wsbwe_dr!(s, ww, yr)
         db && rptl(s, "IN BWECUP: CALL BWEEST")
-        wsbwe_est!(s.estab.bw_hist, ww.aprbyr, c.ifhost, Int(ww.icumyr), yr)
+        wsbwe_est!(s.estab.bw_hist, ww.aprbyr, c.ifhost, c.bwtpha, Int(ww.icumyr), yr)
     end
     PRBIO = ww.prbio; PEDDS = c.pedds; PEHTG = c.pehtg; AVYRMX = c.avyrmx; IFHOST = c.ifhost
     # bwepdm.f:719-736: SDEF = Σ CDEF·BWTPHA / Σ BWTPHA over the hosts with IFHOST = 1 (0 when ≤ 0.0001 trees): EVSET4(5,SDEF), BW%STND
@@ -1319,7 +1321,7 @@ function wsbwe_cup!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractV
             MFM = 10.0f0 - Float32(wsbwe_ifix((((PRBIO[ihost,IC2,1]*0.25f0)+(PRBIO[ihost,IC2,2]*0.25f0)+
                     (PRBIO[ihost,IC2,3]*0.25f0)+(PRBIO[ihost,IC2,4]*0.25f0))*10.0f0)+0.5f0))
             ITR = Int(t.trunc[i]); NRM = Int(t.norm_ht[i])
-            PCTK = ITR > 0 ? Float32(ITR ÷ NRM) : 0.0f0    # PCTK = ITRUNC(I)/NORMHT(I), an integer division
+            PCTK = ITR > 0 && NRM > 0 ? 1.0f0 - Float32(ITR) / Float32(NRM) : 0.0f0    # the share of the height lost before (bwe_earlier_topkill.patch)
             if dp
                 rptl(s, "IN BWEPDM: ICRC1=", ICRC1); rptl(s, "IN BWEPDM: MFT=", MFT, " PRBIO=", PRBIO[ihost, ICRC1, :])
                 rptl(s, "IN BWEPDM: MFM=", MFM, " PRBIO=", PRBIO[ihost, IC2, :]); rptl(s, "IN BWEPDM: CURRENT PCTK=", PCTK, " LTOPK=", true)

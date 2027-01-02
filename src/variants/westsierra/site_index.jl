@@ -38,7 +38,6 @@ const WS_FOR_RESERV = Dict{Int,Int}(
     7835=>9, 7847=>11, 7849=>11, 7850=>8, 7851=>8, 7852=>8, 7853=>8, 7854=>8, 7855=>8, 7856=>8, 7857=>8,
     7858=>8, 7859=>11, 7860=>8, 7861=>8, 7862=>8, 7863=>11, 7865=>8, 7866=>11, 7867=>8)
 const WS_GRINIT_IFOR = 6          # ws/grinit.f IFOR=6 (517 Tahoe): the value FORKOD keeps when no code matches
-const WS_GRINIT_TLAT = 39f0       # ws/grinit.f TLAT=39.
 
 # ws/forkod.f:95-123, at each FORKOD of the run: a code with a district sets TLAT, so a later LATITUDE of the stand table (dbsstandin.f:578) or LOCATE
 # card replaces it. The stand table calls FORKOD with region, forest and district, and then with LOCATION; a code of 3 digits leaves TLAT alone.

@@ -133,9 +133,8 @@ function bm_sichg(isisp::Integer, ssite::Float32)
 end
 
 # bm/htcalc.f — height (HGUESS) at age AG on species ISPC's site curve, given site index SINDX.
-# 18 curves verbatim. ★ CASE(3) DF carries a Fortran ** precedence bug in the LAST term:
-# term B = (1-EXP(..))**0.966998  (correct), term C = 1-EXP(..)**0.966998  (EXP raised first) —
-# replicated faithfully (bm/htcalc.f:69-70).
+# 18 curves. CASE(3), Douglas-fir, as published (Cochran 1979, PNW-251): FVS has the exponent of the last term inside the
+# parenthesis (htcalc_douglas_fir_exponent.patch, docs/FVS_SOURCE_BUGS.md).
 function bm_htcalc(sindx::Float32, ispc::Integer, ag::Float32)::Float32
     # bm/htcalc.f with gfortran's REAL arithmetic throughout: EXP/ALOG = expf/logf (src/core/fmath.jl), REAL**REAL = powf
     # (fpow), REAL**INTEGER = libgcc __powisf2 (_ec_powi), Fortran left-to-right grouping. Julia's native exp/log and
@@ -148,12 +147,8 @@ function bm_htcalc(sindx::Float32, ispc::Integer, ag::Float32)::Float32
         return 4.5f0 + 1.46897f0*ag + 0.0092466f0*ag*ag - 0.00023957f0*_ec_powi(ag, 3) +
                1.1122f-6*_ec_powi(ag, 4) + (sindx - 4.5f0)*q - 73.57f0*q
     elseif ispc == 3
-        # DF — faithful precedence bug: term C uses EXP(..)**p (not (1-EXP)**p).
-        fl = flog(ag)
-        termB = -0.2828f0 + 1.87947f0*fpow(1.0f0 - fexp(-0.022399f0*ag), 0.966998f0)
-        termC = -0.2828f0 + 1.87947f0*(1.0f0 - fpow(fexp(-0.022399f0*ag), 0.966998f0))
-        return 4.5f0 + fexp(-0.37496f0 + 1.36164f0*fl - 0.00243434f0*_ec_powi(fl, 4)) -
-               79.97f0*termB + (sindx - 4.5f0)*termC
+        fl = flog(ag); b = -0.2828f0 + 1.87947f0*fpow(1.0f0 - fexp(-0.022399f0*ag), 0.966998f0)
+        return 4.5f0 + fexp(-0.37496f0 + 1.36164f0*fl - 0.00243434f0*_ec_powi(fl, 4)) - 79.97f0*b + (sindx - 4.5f0)*b
     elseif ispc == 4
         fl = flog(ag)
         x2 = -0.30935f0 + 1.2383f0*fl + 0.001762f0*_ec_powi(fl, 4) - 5.4f-6*_ec_powi(fl, 9) +

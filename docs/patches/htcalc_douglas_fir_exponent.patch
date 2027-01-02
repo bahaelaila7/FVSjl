@@ -1,0 +1,33 @@
+--- a/bm/htcalc.f
++++ b/bm/htcalc.f
+@@ -67,7 +67,7 @@
+      &         - 0.00243434*(ALOG(AG))**4)
+      &         - 79.97*(-0.2828 + 1.87947*
+      &         (1.0 - EXP(-0.022399*AG))**0.966998) + (SINDX - 4.5)*
+-     &         (-0.2828 + 1.87947*(1.0 - EXP(-0.022399*AG)**0.966998))
++     &         (-0.2828 + 1.87947*(1.0 - EXP(-0.022399*AG))**0.966998)
+         IF(DEBUG)WRITE(JOSTND,*)' HTCALC DF HGUESS= ',HGUESS
+ C----------
+ C GRAND FIR USE COCHRAN PNW 252
+--- a/ec/htcalc.f
++++ b/ec/htcalc.f
+@@ -105,7 +105,7 @@
+         HGUESS=4.5 + EXP(-0.37496 + 1.36164*ALOG(AG) - 0.00243434*
+      &         (ALOG(AG))**4) - 79.97*(-0.2828 + 1.87947*(1.0 - 
+      &         EXP(-0.022399*AG))**0.966998) + (SINDX - 4.5)*
+-     &         (-0.2828 + 1.87947*(1.0 - EXP(-0.022399*AG)**0.966998))
++     &         (-0.2828 + 1.87947*(1.0 - EXP(-0.022399*AG))**0.966998)
+         IF(DEBUG)WRITE(JOSTND,*)' HTCALC DF HGUESS = ',HGUESS
+ C----------
+ C SILVER FIR, SURROGATE IS WHITE FIR USE COCHRAN PNW 252
+--- a/so/htcalc.f
++++ b/so/htcalc.f
+@@ -48,7 +48,7 @@
+      &          - 0.00243434*(ALOG(AG))**4)
+      &          - 79.97*(-0.2828 + 1.87947*(1.0 - EXP(-0.022399*AG))
+      &          **0.966998) + (SINDX - 4.5)*(-0.2828 + 1.87947*(1.0 - 
+-     &          EXP(-0.022399*AG)**0.966998))
++     &          EXP(-0.022399*AG))**0.966998)
+         IF(DEBUG)WRITE(JOSTND,*)' HTCALC DF/OS HGUESS= ',HGUESS
+ C------
+ C WHITE FIR USE COCHRAN PNW 252. THIS EQUATION IS ALSO USED IN FOR

@@ -8,6 +8,7 @@ cards/<cards>.txt ahead of PROCESS, and writes <case>.gold: the number of lines 
 run-time error inside the trace (then only the lines up to there count), and the first 8 digits of the SHA-256 of every 100 lines.
 
 cases.txt: case | variant | key file below test/fixtures | cycle of the DEBUG card (- = all) | NUMCYCLE | cards (- = none) | names
+ak_fix and ie_fix come from the program of clean.sh (test/harness/sweep/reference), in which every local starts at 0: the trace of FIXMORT prints locals that nothing has set.
 The Julia test builds the same key file and applies the same `norm`: keep the two alike.
 """
 import hashlib, os, re, shutil, subprocess, sys, tempfile
@@ -16,7 +17,7 @@ ORACLE = os.environ.get('FVS_ORACLES', '/workspace/.fvsup/oracles')
 
 # canada/on/crown.f stops at its own FORMAT 9030, metric/base/cwidth.f at a PRM(5) that nothing sets: programs built with docs/patches/debug_on_crown_9030.patch
 # and other cases meet faults that FVSjl does not have: all cases run in the repaired reference (test/harness/sweep/reference)
-REPAIRED = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/ref11')
+REPAIRED = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/refG')
 
 def key(src, cyc, ncyc, cards, names):
     s = open(os.path.join(FIX, src), encoding='latin1').read().replace('\r', '').replace('@OUT@', 'out.db').replace('@DB@', 'stands.db')

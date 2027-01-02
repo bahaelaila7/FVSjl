@@ -1,0 +1,11 @@
+--- a/rd/rdtreg.f
++++ b/rd/rdtreg.f
+@@ -131,6 +131,8 @@
+             LBORAX(2) = .FALSE.
+          ENDIF
+ 
++      ELSE
++         LBORAX(2) = .FALSE.
+       ENDIF
+  
+       IF (ITRN .LE. 0) GOTO 9999

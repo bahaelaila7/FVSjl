@@ -48,7 +48,6 @@ function es_pasmax_xcsmax(excess::Real, pasmax::Real)
     return xcsmax, ibrkup
 end
 
-const _ES_MINREP = 50          # MINREP: target plot replication (esinit.f) — the DEFAULT for
                                # Establishment.minrep (state.jl); the live value is per-stand via the
                                # MINPLOTS keyword (esin.f opt 20), read at both idup call sites as est.minrep.
 
@@ -740,8 +739,6 @@ function regen_rpt_emit!(s::StandState)
     prbstk = if fam === :estb || fam === :ak
         p = r.sumprb / r.dupnpt                              # SUMPRB=SUMPRB/DUPNPT
         s.estab.stoadj < 0.0001f0 ? 0f0 : p
-    elseif met && !c.ev_x.sumprb_set
-        0f0                                                  # metric/strp/estab.f:779: SUMPRB keeps 0 until a species has trees
     else
         1.1f0
     end
@@ -771,7 +768,6 @@ function regen_rpt_emit!(s::StandState)
     acr = 0.4046945f0; ftm = 0.3048f0                       # METRIC.F77 ACRtoHA, FTtoM
     for i in eachindex(r.tottpa)
         (r.tottpa[i] <= 0f0 && r.bestpa[i] <= 0f0 && r.pastpa[i] <= 0f0) && continue
-        met && (prbstk = 1.1f0; c.ev_x.sumprb_set = true)
         aveht = r.sumpx[i] / (r.sumpi[i] + 0.00001f0)
         r.bestpa[i] < 0.5f0 && (aveht = 0f0)
         totpct = (r.tottpa[i] / ttp) * 100f0
@@ -1286,7 +1282,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                            ((Float32(per) - 5f0) / Float32(per)) * s.plot.at_avg_ht
                     hg5, _ = _rg_smhgdg(s.variant, sp, 1f0, 0.1f0, 0.5f0, 0f0, 0f0, si, avht)   # PN: no DF King SI
                     hht_wc = 1f0 + hg5
-                    per < 5 && (hht_wc *= Float32(per) / 5f0)
+                    per < 5 && (hht_wc = hht_wc * Float32(per) / 5f0)          # essubh.f:86 from left to right
                     hht_wc
                 end
             elseif s.variant isa Olympic
@@ -1301,7 +1297,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                            ((Float32(per) - 5f0) / Float32(per)) * s.plot.at_avg_ht
                     hg5, _ = op_smhgdg(sp, 1f0, 0.1f0, 0.5f0, 0f0, 0f0, avht, si)
                     hht_op = 1f0 + hg5
-                    per < 5 && (hht_op *= Float32(per) / 5f0)
+                    per < 5 && (hht_op = hht_op * Float32(per) / 5f0)          # essubh.f:86 from left to right
                     hht_op
                 end
             elseif s.variant isa SouthCentralOregon
@@ -1416,7 +1412,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                     t.diam_growth[n] = 0f0; t.ht_growth[n] = 0f0
                     t.old_crown_pct[n] = 0f0; t.old_random[n] = 0f0
                     t.dg_prev[n] = 0f0; t.wk1[n] = 0f0; t.mort_pa[n] = 0f0; t.dmr[n] = Int32(0)
-                    dbg_any(s) && _tr_misput(s, true)     # MISPUTZ(ITRN,0)
+                    T === nothing ? dbg_any(s) && _tr_misput(s, true) : (T.nnew += 1)     # MISPUTZ(ITRN,0)
                 end
                 t.tree_id[n]     = Int32(10000000 + (Int(s.control.cycle) + 1) * 10000 + n)   # IDTREE=IDCMP1+ICYC*10000+ITRN (estab.f:164-165,1440) ⇒ TreeList "ES" id
                 # IMC (TreeVal): estb/estab.f:1385-1386 — 1, but 2 for a planted tree NOT ranked best (NOTE≠1) while
@@ -1529,6 +1525,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 t.trunc[n]       = Int32(0)
                 t.defect[n]      = Int32(0); t.special[n] = Int32(0)
                 t.cut_code[n]    = t.stale_cut[n]      # KUTKOD(ITRN) is not set: the slot's old code
+                t.lbirth[n]      = false               # its age was not read with the tree
                 t.cull[n]        = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)
                 zero_prev!(t, n); zero_fiavbc_bio!(t, n)   # estab.f:1216-1224 / esuckr.f: ABVGRD_BIO … FOLI_CARB, CARB_FRAC = 0
                 t.sort_key[n]    = Float64(n)
@@ -2353,6 +2350,27 @@ function esnutr_tally_ntodo(s::StandState)::Int
 end
 
 """
+    estab_dense_snap(s, order; ov = nothing) -> EstabDenseSnap
+
+The tree list as the DENSE of gradd.f:192 saw it, in its IND1 `order`, for the establishment: kept ahead of ESCPRS, which merges records without a new DENSE
+(esnutr.f:391), and of a change that the caller of the API makes at stop point 6 (swap_dense_trees!). `ov`: BA, AVH and RMSQD, if they are known.
+"""
+function estab_dense_snap(s::StandState, order::Vector{Int32}; ov = nothing)::EstabDenseSnap
+    t = s.trees; n = t.n
+    ebau = Float32[]
+    s.variant isa Northeast && (ebau = zeros(Float32, 50); ne_badist!(ebau, s))
+    ptba = Float32[]
+    if s.variant isa Olympic
+        pb0 = copy(s.density.point_ba); bal0 = copy(s.density.point_bal)
+        point_basal_area!(s); ptba = copy(s.density.point_ba)
+        copyto!(s.density.point_ba, pb0); copyto!(s.density.point_bal, bal0)
+    end
+    return EstabDenseSnap(order, t.dbh[1:n], t.tpa[1:n], t.plot_id[1:n], t.species[1:n],
+                          ov === nothing ? stand_ba(s) : ov.ba, ov === nothing ? stand_top_height(s) : ov.avh,
+                          ov === nothing ? stand_qmd(s) : ov.qmd, ebau, ptba)
+end
+
+"""
     esnutr_escprs!(s) -> Bool
 
 esnutr.f:389-391 (estb :391, strp :311, ak :402), after the tally's OPDONE and just before CALL ESTAB:
@@ -2365,19 +2383,8 @@ function esnutr_escprs!(s::StandState; ov = nothing)::Bool
     maxtre = variant_maxtre(s.variant)
     Float32(s.trees.n) > Float32(maxtre) * 0.7f0 || return false
     esnutr_tally_ntodo(s) > 0 || return false
-    t = s.trees; n = t.n
-    ebau = Float32[]
-    s.variant isa Northeast && (ebau = zeros(Float32, 50); ne_badist!(ebau, s))
-    ptba = Float32[]
-    if s.variant isa Olympic
-        pb0 = copy(s.density.point_ba); bal0 = copy(s.density.point_bal)
-        point_basal_area!(s); ptba = copy(s.density.point_ba)
-        copyto!(s.density.point_ba, pb0); copyto!(s.density.point_bal, bal0)
-    end
-    _o = isempty(s.estab.dense_ind1) ? collect(_ind1_order(s)) : copy(s.estab.dense_ind1)   # the gradd.f:192 IND1
-    s.estab.dense_snap = EstabDenseSnap(_o, t.dbh[1:n], t.tpa[1:n], t.plot_id[1:n], t.species[1:n],
-                                        ov === nothing ? stand_ba(s) : ov.ba, ov === nothing ? stand_top_height(s) : ov.avh,
-                                        ov === nothing ? stand_qmd(s) : ov.qmd, ebau, ptba)
+    s.control.ev_x.api_trees === nothing &&
+        (s.estab.dense_snap = estab_dense_snap(s, isempty(s.estab.dense_ind1) ? collect(_ind1_order(s)) : copy(s.estab.dense_ind1); ov = ov))
     escprs!(s, trunc(Int, Float32(maxtre) * 0.4f0); debug = dbg(s, "ESNUTR"))
     return true
 end

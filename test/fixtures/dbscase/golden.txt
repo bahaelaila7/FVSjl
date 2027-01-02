@@ -1,20 +1,20 @@
 bc_early|rc|20
 bc_early|tables|FVS_Cases,FVS_Error,FVS_InvReference
-bc_early|FVS_Cases|||NONE||bc_early|c5208b2a1ff19f3a|BC|
+bc_early|FVS_Cases||PROBE1|NONE||bc_early|4026000000000000|BC|grpA, grpB
 bc_early|FVS_Error||FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   2                                                                                                                                                                                                 
 bc_early|FVS_Error|PROBE1|FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.PLOT COUNT=  11; NONSTOCKABLE COUNT=   1                                                                                                                            
 bc_early_plots|rc|20
 bc_early_plots|tables|FVS_Cases,FVS_Error,FVS_InvReference
-bc_early_plots|FVS_Cases|||NONE||bc_early_plots|c5208b2a1ff19f3a|BC|
+bc_early_plots|FVS_Cases||PROBE1|NONE||bc_early_plots|401c000000000000|BC|grpA, grpB
 bc_early_plots|FVS_Error||FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   2                                                                                                                                                                                                 
 bc_early_plots|FVS_Error|PROBE1|FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.PLOT COUNT=  11; NONSTOCKABLE COUNT=   1                                                                                                                            
 bc_first|rc|20
 bc_first|tables|FVS_Cases,FVS_Error,FVS_InvReference
-bc_first|FVS_Cases||PROBE1|ABCD|a probe title|bc_first|c5208b2a1ff19f3a|BC|grpA, grpB
+bc_first|FVS_Cases||PROBE1|ABCD|a probe title|bc_first|4026000000000000|BC|grpA, grpB
 bc_first|FVS_Error|PROBE1|FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.PLOT COUNT=  11; NONSTOCKABLE COUNT=   1                                                                                                                            
 bc_late|rc|10
 bc_late|tables|FVS_Cases,FVS_Error,FVS_InvReference
-bc_late|FVS_Cases||PROBE1|ABCD|a probe title|bc_late|c5208b2a1ff19f3a|BC|grpA, grpB
+bc_late|FVS_Cases||PROBE1|ABCD|a probe title|bc_late|4026000000000000|BC|grpA, grpB
 bc_late|FVS_Error|PROBE1|FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.PLOT COUNT=  11; NONSTOCKABLE COUNT=   1                                                                                                                            
 ie_early|rc|10
 ie_early|tables|FVS_Cases,FVS_Error,FVS_InvReference

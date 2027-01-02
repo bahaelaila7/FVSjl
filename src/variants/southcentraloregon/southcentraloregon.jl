@@ -32,15 +32,6 @@ mort_ri_scale(::SouthCentralOregon) = 0.5f0   # background half-rate (so/morts.f
 const SO_RNG_SEED = 55329.0f0            # so/blkdat.f DATA S0/55329D0/,SS/55329./ (same as CA)
 
 # so/blkdat.f JSP/FIAJSP/PLNJSP (33 species, SORNEC order).
-const SO_JSP = String[
-    "WP","SP","DF","WF","MH","IC","LP","ES","SH","PP","WJ","GF","AF","SF","NF","WB","WL",
-    "RC","WH","PY","WA","RA","BM","AS","CW","CH","WO","WI","GC","MC","MB","OS","OH"]
-const SO_FIA = String[
-    "119","117","202","015","264","081","108","093","021","122","064","017","019","011","022","101","073",
-    "242","263","231","352","351","312","746","747","768","815","920","431","475","478","299","998"]
-const SO_PLANTS = String[
-    "PIMO3","PILA","PSME","ABCO","TSME","CADE27","PICO","PIEN","ABSH","PIPO","JUOC","ABGR","ABLA","ABAM","ABPR","PIAL","LAOC",
-    "THPL","TSHE","TABR2","ALRH2","ALRU2","ACMA3","POTR5","POBAT","PREM","QUGA4","SALIX","CHCHC4","CELE3","CEMOG","2TN","2TB"]
 
 """
     so_grinit!(s)

@@ -53,47 +53,15 @@ const BM_BCR9  = Float32[-.000053,-.000053,.000022,.000022,.000022,0.0,-.000053,
 const BM_BCR10 = Float32[.014098,.014098,-.013115,-.013115,-.013115,0.0,.014098,-.013115,-.013115,.014098,.014098,.014098,0.0,0.0,-.013115,0.0,.014098,0.0]
 const BM_DUBSD = Float32[.5000,.5000,.6957,.6957,.6957,0.200,.6124,.6957,.6957,.4942,.5000,.5000,2.0426,1.9658,.9310,0.500,.4942,0.500]
 
-# so/adjmai.f ADJMAI — adjusted MAI site-index polynomial (10 eq-groups keyed by FIA site-species code).
-# maical.f: ISPNUM maps BM species idx 1-18 → FIA code for the site-index lookup; RMAI capped at 128.
+# maical.f: ISPNUM maps BM species idx 1-18 → FIA code for the site-index lookup of ADJMAI (the shared `_adjmai`).
 const _BM_ISPNUM = Int32[119,117,202,15,264,101,108,93,21,122,101,101,101,42,746,746,122,746]
-const _BM_ADJ_ISP = Int32[19,41,42,71,81,94,95,242,263,264,98,298, 101,103,108,109,120,124, 119, 116,117,122, 201,202, 73, 92,93, 11,15,17,19,20,21,22, 211,212]
-const _BM_ADJ_IMAP = Int32[fill(Int32(1),12); fill(Int32(2),6); Int32(3); fill(Int32(4),3); fill(Int32(5),2); Int32(6); fill(Int32(7),2); fill(Int32(9),7); fill(Int32(10),2)]
-
-@inline function _bm_adjmai_group(grp::Integer, si::Float32)::Float32
-    a = 0f0
-    if grp == 1;      si < 33f0 && return 0f0; a = -63.689706f0 + 1.9402941f0*si
-    elseif grp == 2;  si < 11f0 && return 0f0; a = -12.0388f0 + 1.18672f0*si
-    elseif grp == 3;  a = 5.972615f0 + 1.857675f0*si
-    elseif grp == 4;  a = 2.305357f0 + 0.033890056f0*si + 0.0090108543f0*(si*si)             # adjmai.f:50 C*SINDEX**2
-    elseif grp == 5;  si < 29f0 && return 0f0; a = -10.303313f0 + .032929911f0*si + .012207163f0*(si*si) + (-.00003543129f0*(si*si*si))   # adjmai.f:54-55
-    elseif grp == 6;  si < 11f0 && return 0f0; a = -6.0892857f0 + .45178571f0*si + .014464286f0*(si*si)
-    elseif grp == 7;  si < 10f0 && return 0f0; a = -18.4f0 + 1.92f0*si
-    elseif grp == 8;  si < 32f0 && return 0f0; a = -53.892857f0 + 1.7178571f0*si
-    elseif grp == 9;  a = -4.89001f0 + 311.29546f0*((fexp((si/170f0-1f0)^3/0.343f0)-0.055f0)/0.95f0)   # adjmai.f:70 EXP = expf
-    elseif grp == 10; si < 62f0 && return 0f0; a = 157.94643f0 - 1.78125f0*si + .014330357f0*(si*si)
-    end
-    a < 0f0 && (a = 0f0)                                  # ADJMAI = ADJMAI*POINTS/10 (POINTS=10 ⇒ ×1), floored 0
-    return a
-end
-
-# so/adjmai.f:71 searches the first 32 of the 36 codes only (021, 022, 211, 212 are not found): docs/patches/so_adjmai_search_end.patch.
-@inline function bm_adjmai(inspec::Integer, sindex::Real)::Float32
-    si = Float32(sindex)
-    inspec >= 300 && return _bm_adjmai_group(8, si)
-    grp = 0
-    @inbounds for i in eachindex(_BM_ADJ_ISP)
-        if inspec == _BM_ADJ_ISP[i]; grp = Int(_BM_ADJ_IMAP[i]); break; end
-    end
-    grp == 0 && return 0f0
-    return _bm_adjmai_group(grp, si)
-end
 
 # maical.f RMAI — stand-scalar adjusted MAI for the site species (default DF/idx3; SITEAR default 140), capped 128.
 @inline function bm_rmai(p)::Float32
     isisp = Int(p.site_species); isisp == 0 && (isisp = 3)
     (isisp < 1 || isisp > 18) && (isisp = 3)
     sssi = p.sp_site_index[isisp]; sssi == 0f0 && (sssi = 140f0)
-    rmai = bm_adjmai(_BM_ISPNUM[isisp], sssi)
+    rmai = _adjmai(_BM_ISPNUM[isisp], sssi, 10f0)
     rmai > 128f0 && (rmai = 128f0)
     return rmai
 end

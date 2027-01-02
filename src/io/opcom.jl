@@ -249,7 +249,7 @@ function op_copy!(s, iactk::Integer, y1::Integer, y2::Integer)
         i = Int(o.iopsrt[ii])
         (Int(o.iact[i, 1]) == iactk && Int(o.idate[i]) == y1 && o.iact[i, 4] >= 0) || continue
         k = o.imgl
-        o.iopsrt[k] = k; o.idate[k] = y2; o.iseq[k] = k; o.phase[k] = (Int32(0), Int32(0))
+        o.iseqdn += 1; o.iopsrt[k] = k; o.idate[k] = y2; o.iseq[k] = o.iseqdn; o.phase[k] = (Int32(0), Int32(0))      # docs/patches/opcopy_running_number.patch
         for c in 1:5; o.iact[k, c] = o.iact[i, c]; end
         o.iact[k, 4] = 0; o.imgl += 1
     end
@@ -398,12 +398,3 @@ function op_parms!(s, args, vals)
     return
 end
 
-"""
-OPNEW does not set ISEQ (what OPSORT sorts activities of one date on) and no routine clears it between stands, so an activity that a model
-files during the run (the budworm's years, bwedr.f:255) sorts by what the stand before left in its place, 0 in a first stand.
-"""
-function op_carry_iseq!(s::StandState, prev::StandState)
-    o = _opcom(s); q = _opcom(prev); (o === nothing || q === nothing) && return
-    k = o.imgl; k <= length(o.iseq) && copyto!(o.iseq, k, q.iseq, k, length(o.iseq) - k + 1)
-    return
-end

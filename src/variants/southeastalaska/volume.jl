@@ -62,16 +62,10 @@ end
 # The cubic/board merch tops are OUTSIDE-bark diameters converted to the inside-bark profile via ·bark
 # (bark = DBHIB/DBHOB from FDBT_AK), matching CI's validated FW2 merch (cr_fw2_vol topd·bark). Bucking
 # uses the Region-10 NUMLOG/SEGMNT rules (mrules.f REGN.EQ.10).
-const _AK_VOL_DBHMIN = 9.0f0   # min DBH for cubic merch (cfvol.f:150 D<DBHMIN ⇒ not merch)
-const _AK_VOL_TOPD   = 7.0f0   # cubic merch top diameter (outside bark)
-const _AK_VOL_SCFMIND = 9.0f0  # min DBH for board feet
-const _AK_VOL_SCFTOPD = 7.0f0  # board merch top diameter (outside bark)
 const _AK_VOL_STUMP = 1.0f0
-const _AK_VOL_MINLEN = 8.0f0
 const _AK_VOL_MAXLEN = 16.0f0
 const _AK_VOL_MERCHL = 8.0f0
 const _AK_VOL_TRIM = 0.5f0
-const _AK_VOL_OPT = 23
 const _AK_VOL_EVOD = 2
 
 # NVEL region the AK volume driver hands VOLINIT (fvsvol.f:89-95): IREGN = KODFOR/100 (KODFOR ≤ 10000), FORST =

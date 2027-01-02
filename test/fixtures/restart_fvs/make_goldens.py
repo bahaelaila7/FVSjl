@@ -29,7 +29,7 @@ def tables(db):
     if not os.path.exists(db): return {}
     c = sqlite3.connect(db)
     return {t: table_hash(c, t) for t in sorted({r[0] for r in c.execute("select name from sqlite_master where type='table'")} - {'FVS_Cases'})}
-def mask(t): return '\n'.join(re.sub(r'\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (ON \()?[0-9a-f]{8}| \d{8}(?= +\d+ *$)', '#', l).rstrip() for l in t.split('\n'))
+def mask(t): return '\n'.join(re.sub(r'\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (ON \()?[0-9a-f]{8}| \d{8}(?= +\d+ *$)|(?<=ENTERING FMPOFL CYCLE =  \d IYR= \d{4} FMD=)[* \d]{4} *$', '#', l).rstrip() for l in t.split('\n'))
 def rd(f): return mask(open(f, errors='replace').read()) if os.path.exists(f) else ''
 def gz(name, b):
     with open(f'{here}/{name}.gz', 'wb') as f:
@@ -41,6 +41,7 @@ def goes_on(td, v, st):
     d = tempfile.mkdtemp(dir=td); shutil.copy(st, f'{d}/st.fvs'); shutil.copy(f'{td}/s.db', f'{d}/s.db')
     return run(d, v, '--restart=st.fvs'), rd(f'{d}/s.out'), rd(f'{d}/s.sum'), tables(f'{d}/out.db')
 
+WHOLE = 'bm_crnmult_62038'     # FVS forgets a CRNMULT that it carried out before the stop, FVSjl keeps it: summary of the run without a stop
 ONLY = re.compile(os.environ.get('CASES', '.')); keep = set(); cases = []; root = os.environ.get('WORK') or tempfile.mkdtemp(); T = f'{here}/../tiered'
 for l in open(f'{here}/cases.in'):
     if l[0] == '#' or not l.strip(): continue
@@ -67,7 +68,14 @@ for case, td, v, code in cases:
     assert rc in (0, 10, 20, 30) and os.path.getsize(st) > 1000, (case, rc)
     a = goes_on(td, v, st); b = goes_on(td, v, f'{td}/st_jl.fvs')
     assert a[0] in (0, 10, 20), (case, a[0]); assert a == b, (case, [x == y for x, y in zip(a, b)])
-    gz(case + '.fvs', open(st, 'rb').read()); gz(case + '.out', a[1].encode()); gz(case + '.sum', a[2].encode())
+    gz(case + '.fvs', open(st, 'rb').read())
+    if case == WHOLE:
+        w = f'{td}/whole'; shutil.rmtree(w, ignore_errors=True); os.mkdir(w)
+        for f in ('s.key', 's.db', 's.tre'): os.path.exists(f'{td}/{f}') and shutil.copy(f'{td}/{f}', w)
+        assert run(w, v, '--keywordfile=s.key') in (0, 10); a = (a[0], None, rd(f'{w}/s.sum'), {})      # its tables also have the cycles before the stop
+        assert a[2] != b[2], 'the stop does not show'
+    else: gz(case + '.out', a[1].encode())
+    gz(case + '.sum', a[2].encode())
     tab += [f'{case} {t} {h}' for t, h in a[3].items()]; shutil.copy(st, f'{td}/st.fvs'); print(case, a[0], len(a[3]), 'tables', flush=True)
 order = [f'{c[0]}_{c[2]}_{c[3]}{c[4]}' for c in (l.split() for l in open(f'{here}/cases.in') if l[0] != '#' and l.strip())]
 def renew(f, new):

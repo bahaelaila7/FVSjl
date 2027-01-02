@@ -48,26 +48,13 @@ const _CFIM_ATTEN = 0.02
     cfim_init!(c, v)
 
 canada/fire/bc/fmvinit.f:428-451 for BC. ON links fire/ls/fmvinit.f, which does not know CFIM: its COMMON keeps the zeros of
-the load, so USECFIM without CFIMCALC has a time step of 0 and no iterations (the canopy ignites only when the flame touches it),
-and what a stand sets stays for the stands after it (`cfim_carry!`).
+the load, so USECFIM without CFIMCALC has a time step of 0 and no iterations (the canopy ignites only when the flame touches it).
 """
 function cfim_init!(c::CfimState, v::AbstractVariant)
     v isa BritishColumbia || return c
     c.bd = 80f0; c.dc = 300f0
     c.input[17] = 398f0; c.input[16] = 3092f0; c.input[19] = 5401f0; c.input[21] = 0.00074f0; c.input[23] = 0.10f0
     c.input[7] = 1f0; c.input[8] = 150f0; c.input[9] = 8f0
-    return c
-end
-
-"What the stand before leaves: the C++ static x2 in both builds, and in ON all of /CFIMCOM/ that this stand's keywords did not set."
-function cfim_carry!(c::CfimState, p::CfimState, v::AbstractVariant)
-    c.x2 = p.x2; c.nfmods = p.nfmods; c.tp = p.tp; c.listed = p.listed
-    v isa Ontario || return c
-    if !c.set_use
-        c.on = p.on; c.bd = p.bd; c.dc = p.dc
-        for i in (16, 17, 19, 21, 23); c.input[i] = p.input[i]; end
-    end
-    c.set_calc || (for i in 7:9; c.input[i] = p.input[i]; end)
     return c
 end
 
@@ -78,7 +65,7 @@ function cfim_usecfim!(c::CfimState, r)
         r.present[i] && (p[i] = Float32(r.values[i]))
         p[i] < 0f0 && (p[i] = 0f0)
     end
-    c.on = true; c.set_use = true
+    c.on = true
     c.bd = p[1]; c.dc = p[2]
     c.input[17] = p[3]; c.input[16] = p[4]; c.input[19] = p[5]; c.input[21] = p[6]; c.input[23] = p[7]
     return c
@@ -92,7 +79,6 @@ function cfim_cfimcalc!(c::CfimState, r)
         p[i] < 1f0 && (p[i] = 1f0)
         c.input[6 + i] = p[i]
     end
-    c.set_calc = true
     return c
 end
 
@@ -443,15 +429,15 @@ function _cfim_vegas!(w::_CfimVegas, q::_CfimRun, dxp::Float64, ran::Vector{Floa
 end
 
 """
-    cfim_driver(input, fuel1, x2; ran) -> NamedTuple
+    cfim_driver(input, fuel1, x2 = 4; ran) -> NamedTuple
 
 CFIM_DRIVER for one fuel model: `input` = CFIM_INPUT(1:25), `fuel1` = FMINFO(1), its 1-hour fuel load (tons/acre); no other
 fuel-model value reaches a result (the BEHAVE spread rate, its fireline intensity and the burn-out time reaction_time are
-computed and then replaced). Returns the ignition `flag`, `ibyram` (W/m), `taur` (s), `ros` (m/s), `flamedepth`, `flameheight`,
-`flamelength` (m), the last particle temperature `tp` (NaN if no particle was heated) and the `x2` the next call starts from. The
-heating goes on after the ignition, as in FVS: CFIMdebug.txt shows the last temperature.
+computed and then replaced). Returns the ignition `flag`, `ibyram` (kW/m), `taur` (s), `ros` (m/s), `flamedepth`, `flameheight`,
+`flamelength` (m), the last particle temperature `tp` (that of the air if no particle was heated) and the path length `x2` (m) of the plume,
+which grows by 2 m until the plume clears the canopy base. FVS never sets it back (docs/patches/cfim_plume_path_start.patch). The heating goes on after the ignition, as in FVS: CFIMdebug.txt shows the last temperature.
 """
-function cfim_driver(input::Vector{Float32}, fuel1::Float32, x2::Float64; ran::Vector{Float64} = _CFIM_RAN)
+function cfim_driver(input::Vector{Float32}, fuel1::Float32, x2::Float64 = 4.0; ran::Vector{Float64} = _CFIM_RAN)
     d(i) = Float64(input[i])
     u10 = d(1); ta = d(3); sh = d(4); alpha = d(5); igtemp = d(6); tstep = d(7); iters = unsafe_trunc(Int, input[8]); xstart = d(9)
     hc = d(18); cbh = d(20); diameter = d(21); fmc = d(22); len = d(23); rho_can = d(24); surfuel = d(25)
@@ -472,10 +458,10 @@ function cfim_driver(input::Vector{Float32}, fuel1::Float32, x2::Float64; ran::V
     flamedepth = ros * taur
     flameheight = umid > 0.0 ? ibyram / (385.0 * umid) : flamelength   # calm: live stops (0 divisor); an upright flame is as high as long
     res(flag, tp, x2) = (; flag, ibyram, taur, ros, flamedepth, flameheight, flamelength, tp, x2)
-    flameheight >= cbh && return res(1, NaN, x2)       # the flame touches the canopy
+    flameheight >= cbh && return res(1, ta, x2)        # the flame touches the canopy
     # No flame depth (nothing to burn on the ground, a negative consumption or no wind): live divides 0/0 in the plume, a SIGFPE
     # in the shipped build; without the trap every temperature is NaN and the canopy does not ignite.
-    flamedepth > 0.0 || return res(0, NaN, x2)
+    flamedepth > 0.0 || return res(0, ta, x2)
     a600 = (igtemp - ta) / (maxflm - ta)
     ig = -_c_sqrt(-1.0 * dpow(8.0, 2.0) * dlog(a600))
     decay = (-1.0 * dlog(a600)) / (taur + ig)
@@ -516,7 +502,7 @@ function _cfim_list!(c::CfimState, r)
         c.listed || print(io, "wind\t slope\t temp\t StandHeight\t", "Moisture\t "^4, "Moisture\t", "CanBaseHt\t FMC\t SurfFuel\t",
                           "Tp\t flag\t Byram\t taur\t ROS\t", "flamedepth\t flameheight\t FlameLength\n")
         for i in (1:4..., 11:15..., 20, 22, 25); @printf(io, "%f\t", Float64(p[i])); end
-        @printf(io, "%f\t%d\t%f\t%f\t%f\t%f\t%f\t%f\n", c.tp, r.flag, r.ibyram, r.taur, r.ros, r.flamedepth, r.flameheight, r.flamelength)
+        @printf(io, "%f\t%d\t%f\t%f\t%f\t%f\t%f\t%f\n", r.tp, r.flag, r.ibyram, r.taur, r.ros, r.flamedepth, r.flameheight, r.flamelength)
     end
     c.listed = true
     return
@@ -528,9 +514,9 @@ end
     fmcfim!(s, models, mois, uwind, actcbh, avh, atemp) -> (byram, flame, canburn, ros)
 
 FMCFIM: CFIM for each weighted fuel model; `uwind` = the 20-ft wind (mi/h), `actcbh` the canopy base (ft, -1 = none, which any
-flame reaches). Returns what replaces FMFINT's results: Byram's intensity, which leaves CFIM in W/m and is only divided by
-MtoFT although FMBURN and FMPOFL go on with it as Btu/ft/min, the flame HEIGHT (ft) in place of the flame length, the ignition
-flag (any fuel model) and the rate of spread (ft/min).
+flame reaches). Returns what replaces FMFINT's results: Byram's intensity (Btu/ft/min), the flame length (ft), the ignition flag
+(any fuel model) and the rate of spread (ft/min). FVS converts the intensity as if it were Btu/m/min and takes the flame height
+for the length (bc_cfim_units.patch).
 """
 function fmcfim!(s, models, mois::AbstractMatrix{Float32}, uwind::Float32, actcbh::Integer, avh::Float32, atemp::Float32)
     dbgr(s, "FMCFIM") && trf(s, "(' FMCFIM cycle=',i2,' iyr=',i5)", dbg_icyc(s), Int(current_cycle_year(s)))
@@ -550,15 +536,14 @@ function fmcfim!(s, models, mois::AbstractMatrix{Float32}, uwind::Float32, actcb
     for (fm, w) in models
         (fm == 0 || w <= 0f0) && continue
         load = fmgfmv(s, fm, mois)[1]
-        r = cfim_driver(p, load[1, 1] * 43560f0 / 2000f0, c.x2)
-        c.x2 = r.x2; isnan(r.tp) || (c.tp = r.tp)
+        r = cfim_driver(p, load[1, 1] * 43560f0 / 2000f0)
         _cfim_list!(c, r)
         canburn == 0 && (canburn = r.flag)
-        flame = flame + Float32(r.flameheight) * w
+        flame = flame + Float32(r.flamelength) * w
         byram = byram + Float32(r.ibyram) * w
         ros = ros + Float32(r.ros) * w
     end
-    return (; byram = byram / mtoft, flame = flame * mtoft, canburn, ros = ros / 0.00508f0)
+    return (; byram = byram / 3.461469f0 * 60f0, flame = flame * mtoft, canburn, ros = ros / 0.00508f0)
 end
 
 """

@@ -13,7 +13,6 @@
 # =============================================================================
 
 # fmpofl.f:118-119 SWIND = INT(PREWND(IDPL)); POTF* keyword overrides (fs.params.potf) replace the defaults.
-const _POFL_FOLMC = 100f0                         # fminit.f:150 FOLMC (foliar moisture, %)
 
 """
     _pofl_fmfint(s, models, mois, fwind, dpmod) -> NamedTuple
@@ -133,7 +132,6 @@ function _pofl_fmcfir(s::StandState, models, mois::AbstractMatrix{Float32}, f, s
         for (a, b) in (("SFRATE(FMOIS) = ", f.sfrate), ("SFRATE(2) = ", sfr2), ("RACT = ", ract), ("RINIT1 = ", rinit1), ("CRBURN = ", crburn)); trl(s, a, b); end
         trf(s, "(' FMCFIR FMOIS=',I2,' CFTMP=',A,' OINIT1=',F13.3,' OACT1=',F13.3,' RFINAL=',F13.3)", fmois, rpad(cftype, 8), oinit, oact, rfinal)
     end
-    s.control.ev_x.firtype = cftype == "PASSIVE" ? 2 : cftype == "SURFACE" ? 3 : 1
     return (; cftype, crburn, oinit, oact, rfinal)
 end
 
@@ -160,7 +158,7 @@ function _pofl_fmeff(s::StandState, flame::Float32, sch::Float32, crburn::Float3
         fmprob = t.tpa[i]; d = t.dbh[i]
         if lpsburn && fmprob > 0f0
             # FMEFF CRL = HT·FMICR/100 (fmeff.f:167): after a burn FMICR is the fire-shortened crown (FMKILL hands it back later)
-            icr = length(fs.fmicr) == t.n ? Int(fs.fmicr[i]) : Int(t.crown_pct[i])
+            icr = length(fs.fmicr) == t.n ? Int(fs.fmicr[i]) : Int(abs(t.crown_pct[i]))
             csv = crown_volume_scorched(sch, t.height[i], icr)
             sp = Int(t.species[i])
             pmort = fire_tree_mortality(coef, sp, d, flame, csv, s.variant)
@@ -202,8 +200,8 @@ end
 # PLVBRN·FLIVE·EMFACL for herb and shrub one at a time — the pools are not touched. PBRNCR·EMFACL(4) is added by
 # `_pofl_smoke` once FMEFF has produced PBRNCR (the FMMAIN seam), and PSMOKE·P2T is what DBSFMPF reports.
 function _pofl_tsmoke_base(fs, mois::AbstractMatrix{Float32}, psburn::Float32; so::Bool = false, activity::Bool = false,
-                           fmslop::Float32 = 0f0, fwind::Float32 = 0f0, depth::Float32 = 0f0, cfim = nothing)::Float32
-    pr0, _ = fmcons_prburn(fs, mois; so = so, activity = activity, fmslop = fmslop, fwind = fwind, depth = depth, cfim = cfim)
+                           fmslop::Float32 = 0f0, fwind::Float32 = 0f0, cfim = nothing)::Float32
+    pr0, _ = fmcons_prburn(fs, mois; so = so, activity = activity, fmslop = fmslop, fwind = fwind, cfim = cfim)
     m4 = mois[1, 4]
     im = m4 <= 0.20f0 ? 3 : m4 <= 0.375f0 ? 2 : 1
     ts = 0f0
@@ -247,16 +245,16 @@ function _pofl_fmptrh(s::StandState, year::Integer, flm1::Float32, flm2::Float32
     t = s.trees; mxi = t.n
     (mxi <= 0 || (flm1 <= 0f0 && flm2 <= 0f0)) && return (0f0, 0f0)
     prb = t.tpa; ht = t.height
-    cbh = Float32[ht[i] * (1f0 - (Float32(t.crown_pct[i]) * 0.01f0)) for i in 1:mxi]
+    cbh = Float32[ht[i] * (1f0 - (Float32(abs(t.crown_pct[i])) * 0.01f0)) for i in 1:mxi]
     indx = zeros(Int, max(mxi, 30))
     rdpsrt!(mxi, cbh, view(indx, 1:mxi), true)
     saved = rannget(s.rng)
     for _ in 1:mod(Int(year), 10); rann!(s.rng); end
     avht = 0f0; ssum = 0f0
-    lim, cap = _metric_variant(s.variant) ? (40.47f0, 40.57f0) : (40f0, 40f0)          # metric/fire/vbase/fmpofl.f:674-677 (BC, ON)
+    lim = _metric_variant(s.variant) ? 40.47f0 : 40f0          # trees per acre: 100 per hectare in BC and ON (metric_fmpofl_top_height.patch)
     @inbounds for i in 1:mxi                                                           # record order
         p = prb[i]
-        ssum + p > lim && (p = cap - ssum)
+        ssum + p > lim && (p = lim - ssum)
         ssum = ssum + p
         avht = avht + ht[i] * p
         ssum >= lim && break
@@ -389,7 +387,6 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         kept = _on_pofl_models(fs, Int(year)); isempty(kept) && (kept = nothing)
     end
     sc = Vector{Any}(undef, 2)
-    rfin = s.control.ev_x.rfinal                     # FFE COMMON RFINAL: FMCFIR sets it only past its CBD>0 return
     rfk = Float32[0f0, 0f0]
     for (k, fmois) in enumerate((1, 3))
         pc = fs.params.potf[k]
@@ -412,7 +409,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
                  kept !== nothing ? kept :
                  (_pofl_reselect(s.variant) || base_models === nothing) ?
                  select_fuel_models(s, mois; fire_basis = fire_basis, year = year,
-                                    shrub_phase = fire_basis ? 2 : 1, actcbh = cf.actcbh) : base_models   # post-burn FMCFMD3 (fmmain.f:190) = call 2
+                                    shrub_phase = Int(fs.burnyr) == Int(year) ? 2 : 1, actcbh = cf.actcbh) : base_models   # only FMCFMD3 after a fire (fmmain.f:190) is call 2, not after burned piles
         end
         fs.swind = swind_save; fs.burnseas = seas_save
         if tr
@@ -438,10 +435,8 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         if ci !== nothing                              # FMCANC replaces FMCFIR's crown fire; no torching / crowning index
             cfir = (; fmcanc(cf.cbd, ci.canburn, ci.ros, fwind, mois[1, 1]; fuel = cs.input[25], tcload = Float32(cf.tcload))..., oinit = -1f0, oact = -1f0)
             tr && _tr_fmcanc(s, fmois, cf.cbd, cfir)
-            rfin = cfir.rfinal                         # set whatever CBD is
         end
-        (!east && cf.cbd > 0f0) && (rfin = cfir.rfinal)
-        rfk[k] = rfin
+        rfk[k] = cfir.rfinal
         if cfir.crburn > 0f0                                                           # fmpofl.f:188-196
             finten = (f.hpa + cf.tcload * 7744.8f0 * cfir.crburn) * cfir.rfinal / 60f0
             flb = 0.45f0 * fpow(finten, 0.46f0)
@@ -455,23 +450,23 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         end
         if k == 2                                       # EXPOSR stays in FMCOM for a later fire that does not carry
             _, prduf = fmcons_prburn(fs, mois; so = s.variant isa SouthCentralOregon, activity = Int(year) - Int(fs.harvyr) <= 5,
-                                     fmslop = s.plot.slope, fwind = fwind, depth = f.depth, cfim = cs)
+                                     fmslop = s.plot.slope, fwind = fwind, cfim = cs)
             fs.exposr_last = (prduf < 10f0 ? 0f0 : (-8.98f0 + 0.899f0 * prduf)) * psburn / 100f0
         end
         sc[k] = (; surf, pflam, sch, crburn = cfir.crburn, burnseas, psburn, cftype = cfir.cftype, oinit = cfir.oinit,
                  oact = cfir.oact, tsbase = _pofl_tsmoke_base(fs, mois, psburn; so = s.variant isa SouthCentralOregon,
                                            activity = Int(year) - Int(fs.harvyr) <= 5,    # fmcons.f:121 (IYR-HARVYR)
-                                           fmslop = s.plot.slope, fwind = fwind, depth = f.depth, cfim = cs),
+                                           fmslop = s.plot.slope, fwind = fwind, cfim = cs),
                  bcrown0 = _pofl_bcrown_cwd2b(fs, cfir.crburn, psburn), models = collect(models), prewnd,
                  sfrate = f.sfrate, sxir = f.sxir,
-                 cfim = ci === nothing ? nothing : (; ros = ci.ros * 0.3048f0, byram = ci.byram / 0.3048f0, fcls = cfir.fcls),   # PROS, PBYRAM, PFCLS
+                 cfim = ci === nothing ? nothing : (; ros = ci.ros * 0.3048f0, byram = ci.byram / 60f0 * 3.461469f0, fcls = cfir.fcls),   # PROS, PBYRAM, PFCLS
                  potemp, mois)
     end
     # DBSFMPF gets the severe models copied up to NFMODS (fmpofl.f:230-236) but the whole common FMOD for the moderate ones.
     mw(m) = (ntuple(i -> i <= length(m) ? Int(m[i][1]) : 0, 4),
              ntuple(i -> i <= length(m) ? Float64(unsafe_trunc(Int, m[i][2] * 100f0 + 0.5f0)) : 0.0, 4))
     smod, swt = mw(filter(x -> x[2] > 1f-6, sc[1].models)); fmod, fwt = mw(sc[2].models)
-    s.control.ev_x.rfinal = rfin
+    s.control.ev_x.rfinal = rfk[2]                   # a restart file has it
     cmois = (sc[1].mois, sc[2].mois)      # FVS_PotFire_Cond; metric FMPOFL (:324): docs/patches/metric_fmpofl_cond_moisture.patch
     row = (; surf_sev = sc[1].surf, surf_mod = sc[2].surf, tot_sev = sc[1].pflam, tot_mod = sc[2].pflam,
             type_sev = sc[1].cftype, type_mod = sc[2].cftype, ptorch_sev = 0f0, ptorch_mod = 0f0,

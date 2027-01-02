@@ -125,7 +125,7 @@ function dbg_crown!(s, sdiac::Float32, lstart::Bool)
         (v isa _CRV_BA && !(v isa EasternMontana)) || rpt(s, "(' ENTERING SUBROUTINE CROWN  CYCLE =',I5)", ic)
         si = p.sp_site_index
         k = v isa CentralIdaho ? (13, 11) : v isa InlandEmpire ? (18, 13) : (0, 0)
-        k[1] > 0 && rptl(s, " SITEAS,RMAIAS,SITELM,RMAILM= ", si[k[1]], min(_adjmai(746, si[k[1]], 10f0), 128f0), si[k[2]], _adjmai(101, si[k[2]], 10f0))
+        k[1] > 0 && rptl(s, " SITEAS,RMAIAS,SITELM,RMAILM= ", si[k[1]], min(_adjmai(746, si[k[1]], 10f0), 128f0), si[k[2]], min(_adjmai(101, si[k[2]], 10f0), 128f0))
         v isa _CRV_BA && rpt(s, "(' IN CROWN, BA=',F7.3,'  RELDEN=',F7.3,'  RELDM1=',F7.3)", p.basal_area, p.relative_density, lstart ? s.calib.cratet_reldm1 : p.relative_density_prev)
     end
     v isa CentralRockies && dbg_badist!(s, "CROWN", lstart && length(s.calib.cratet_wk3) == n ? s.calib.cratet_wk3 : t.dbh)

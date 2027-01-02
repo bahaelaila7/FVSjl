@@ -82,7 +82,7 @@ FVS still has its values of what the file does not store.
 function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun; case::Int = 1, prev::Union{Nothing,StandState} = nothing, stumps::Vector{CutRecord} = CutRecord[])::KeyRun
     v = lowercase(variant_code(variant))
     kr = KeywordReader(IOBuffer(join(_in_order(() -> stand_cards(c, v), c), '\n') * "\n")); kr.name = _keyfn(r.stem)
-    rd = StandReader(kr, r.stem2, variant, true, nothing, true, case - 1, false, (r.date, r.time), UInt8[], Int32(0))
+    rd = StandReader(kr, r.stem2, variant, true, nothing, true, case - 1, false, (r.date, r.time), UInt8[], Int32(0), nothing)
     lists = ListUnits(kr, r.stem); lists.base = r.stem2
     K = KeyRun(rd, lists, r.key, r.stem, r.stem, :mainout; date = r.date, time = r.time); K.case = case - 1; K.prev = prev
     run_next!(K) === :stand || error("restart file: the stand cannot be made")
@@ -389,9 +389,12 @@ function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
         push!(e.rows, r); e.cur = _ev_iosum_cur(r); _ev_scan_uses!(s); (x.ev_tstv[" TPROB"], x.ev_tstv[" BA"]) = (tpa, ba)
     end
     x.ev_x.fmmain_cycle = Int32(code >= 5 ? ic - 1 : ic - 2)                             # FIRE is that of the last FMMAIN
+    # The dub flag of a CRNMULT (crown.f ICFLG, a local variable): CRATET's CROWN, where it did its work, ran only with a crown missing. In the first cycle its cards are then done; later they are done anyway.
+    acts = c[:IACT]; s.control.crn_lstart_pass = !(ic == 1 && code <= 6) || any(i -> acts[i, 1] == 81 && acts[i, 4] != 0, axes(acts, 1))
+    crn_lstart_species!(s)
     # PARMS( ) of an activity FVS takes later in the cycle (opget.f): FVSjl has their values earlier.
     code >= 2 && (x.acts.grincr_cycle = ic - 1; ev_opeval!(s, :grincr); x.acts.grincr_cycle = ic; ev_opeval!(s, :cut))
-    code >= 4 && ev_opeval!(s, :mult); code >= 5 && (ev_opeval!(s, :fmmain); ev_opeval!(s, :gradd))
+    code >= 4 && ev_opeval!(s, :mult); code >= 5 && (ev_opeval!(s, :fmmain); s.fire !== nothing && _fmodlist_read(s.fire) && ev_opeval!(s, :fmcfmd2); ev_opeval!(s, :gradd))
     run.fire_now = code >= 3 && _ffe_kill_due(s) && per > 1
     clear = rem !== nothing && rem.tpa > 0f0 && m.after[3] == 0f0 && m.after[5] == 0f0 && (s.control.zeide_sdi ? val(c, :SDIAC2) : val(c, :SDIAC)) == 0f0
     for (k, f) in enumerate(_RST_TR); run.s2tr[k] = val(c, f); end

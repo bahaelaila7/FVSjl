@@ -53,7 +53,7 @@ const _RST_MAP = let m = Tuple{Symbol,Char,Symbol}[]
         'k' => "AA ht_dbh_aa  IABFLG ht_dbh_iabflg  ATTEN atten  DGCON dg_const  SIGMA sigma  VARDG vardg  VMLT vmlt  WCI dg_cor_goal
                 COR dg_cor  HCOR htg_cor_small   SMCON sm_const  ISTAGF istagf",
         'd' => "SLPMRT mort_slope  CEPMRT mort_intercept  TPAMRT tpa_mort  PTBAA point_ba  PTBALT point_bal  PCCF point_ccf  PTPA point_tpa
-                SDIAC sdiac  ATSDIX atsdix  BTSDIX btsdix  TPROB tprob",
+                SDIAC sdiac  ATSDIX atsdix  TPROB tprob",
         'e' => "IDSDAT idsdat  NTALLY ntally  LAUTAL lautal  LINGRW lingrw  THRES1 thres1  THRES2 thres2  STOADJ stoadj  MINREP minrep
                 KDTOLD kdtold  INADV inadv  NSTORE es_nstore  PNN es_pnn  CONFID pasmax  ZMECH zmech  ZBURN zburn  XSTORE es_xstore  ESDRAW es_seed",
         'h' => "IPINFO ipinfo  NPTIDS nptids  IPTIDS iptids  PSLO pslo  PASP pasp  IPHAB iphab  IPHYS iphys  IPPREP ipprep",
@@ -177,7 +177,7 @@ function _common_of(K::KeyRun, code::Int, nrpts::Int)::FvsCommon
         for (i, y) in ((9, r.rem_tpa), (10, r.rem_cuft), (11, r.rem_mcuft), (12, r.rem_bdft)); q[i] == 0f0 && (q[i] = Float32(y)); end
         q[9] = max(q[9], 0.01f0)
     end
-    code == 7 && s.variant isa BritishColumbia && (_w_bec!(c, s); setval!(c, :DMRMIN, 0f0))                    # misin0.f sets DMRMIN later
+    code == 7 && s.variant isa BritishColumbia && _w_bec!(c, s)
     code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v))
     _w_reports!(c, K, nrpts)                                                         # at stop point 7: the reports the keywords have asked for (GETID in fmin.f)
     _w_fire!(c, K, code); _w_tstv4!(c, s, code); _w_keys!(c, K, code); _w_rd!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, K, code); _w_econ!(c, s); _w_organon!(c, s, code); _w_ak!(c, s); _w_svs!(c, s, code)
@@ -423,6 +423,9 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
             q = dt.dbh[i]; ip = Int(dt.plot_id[i]); (q >= lim && 1 <= ip <= length(a)) || continue
             b = 0.005454154f0 * (q * (q * dt.tpa[i])); a[ip] += b * pi / gr; o[dt.species[i], ip] += b * pi / gr
         end
+    end
+    if code in (3, 4) && Int(s.control.cycle) > 0                                   # the last DENSE: after the cuts, or that of before them
+        for (f, z) in zip((:RMSQD, :TPROB, :BA, :AVH, :RELDEN), m.ontrem > 0f0 ? m.after : m.before); setval!(c, f, z); end
     end
     now = (val(c, :RMSQD), val(c, :TPROB), val(c, :BA), val(c, :AVH), val(c, :RELDEN))
     bef = m.before; aft = code in (3, 4) ? now : m.ontrem > 0f0 ? m.after : m.before

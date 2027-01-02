@@ -137,7 +137,7 @@ function _cuts_entry_order(t::TreeList)
 end
 
 "FMICR of record `i`: ICR (fmmain.f:111), after a burn the crown that the fire has left (fmeff.f:513). FMSSTAGE gets it (sstage.f:138)."
-fm_icr(s::StandState, i::Int) = s.fire !== nothing && length(s.fire.fmicr) == s.trees.n ? s.fire.fmicr[i] : s.trees.crown_pct[i]
+fm_icr(s::StandState, i::Int) = s.fire !== nothing && length(s.fire.fmicr) == s.trees.n ? s.fire.fmicr[i] : abs(s.trees.crown_pct[i])
 
 # Build the working tree list (live, HT>0, raw PROB, per-tree crown area) and the canopy
 # stratification (sstage.f:166-465): up to 3 height-gap strata, each with its cover range
@@ -163,7 +163,7 @@ function _ss_strata(s::StandState; thresh = s.control.strclass_thresh, after_cut
     data = (; n, ht, dbh, tpa, crarea32, species, icr, cccoef)
     n == 0 && return (data..., ord = Int[], strata = NTuple{4,Int}[], oks = Bool[],
                       covers = Float64[], nstr = 0, tprob = 0.0, cover = 0.0)
-    tprob = isnan(tprobac) ? sum(tpa) : Float64(tprobac)    # sstage.f:476: DENSE's TPROB, which a fire does not change (`tprobac`)
+    tprob = Float64(isnan(tprobac) ? stand_oldtpa(s) : tprobac)    # sstage.f:476: DENSE's TPROB, which a fire does not change (`tprobac`)
     # INDEX: trees by height descending — RDPSRT(NTREES,HT,INDEX,.FALSE.) (sstage.f:269), the Quickersort tie
     # order (not a stable sort): equal-height records' order feeds the SSTGHP 95%-cover cutoff / PCTILE window.
     ord = collect(1:n); rdpsrt!(n, ht, ord, false)
@@ -226,11 +226,7 @@ function structure_class(s::StandState; thresh = s.control.strclass_thresh, afte
     # (`ffe`) takes SDIAC / ATSDIX as GRINCR stored them after this cycle's cuts, before any fire (sstage.f:149-151).
     # MEASURED FVScr_up 31673493010690 2003: after the SIMFIRE XSDI is still 463.3. TPROB is DENSE's in the same way.
     kept = ffe && s.density.sdi_cycle == s.control.cycle
-    # The last report (fvs.f:450-459) has a new SDIBC but still the BTSDIX of the last cycle's GRINCR. MEASURED FVSne NE-1-64 2082: 184.3
-    # against 0.30 x 615.2, not x 613.0 => class 1.
-    last = !ffe && !after_cuts && s.control.cycle >= s.control.ncycle_eff && s.density.btsdix > 0f0
-    sdimx = kept ? s.density.atsdix : last ? s.density.btsdix : sdical_xmax(s)
-    last || ffe || after_cuts || (s.density.btsdix = sdimx)
+    sdimx = kept ? s.density.atsdix : sdical_xmax(s)
     xsdi = kept ? s.density.sdiac : stand_sdi_reineke(s)
     ssdbh = Float64(th[2]); sawdbh = Float64(th[3]); pctsmx = Float64(th[6])
     st = _ss_strata(s; thresh = thresh, after_cuts, tprobac = kept ? s.density.tprobac : NaN32, ffe)

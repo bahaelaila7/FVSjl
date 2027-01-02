@@ -69,9 +69,7 @@ end
     kt_triple_htg!(s, stash; scale)
 
 kt/htgf.f:139-161 (LTRIP): each tripled copy gets its own large-tree HTG from the COPY's spread DG,
-`EXP(CON+HDGCOF·ALOG(DG(copy)))+BIAS` with the central record's CON. The two copies differ in one detail that is
-reproduced as written: the upper copy (ITFN) is floored at 0.1 and then scaled by SCALE·XHT, the lower copy
-(ITFN+1) is scaled first and floored after. Neither copy gets MISHGF. height_growth! only computes the central
+`EXP(CON+HDGCOF·ALOG(DG(copy)))+BIAS` with the central record's CON, at least 0.1 ft in 10 years. Neither copy gets MISHGF. height_growth! only computes the central
 HTG, so without this both copies inherited it (ktt01 2000: tree 1 LP copies HTG 6.180/6.180 vs live 5.184/7.371).
 Deterministic (no draw). Small trees are overwritten afterwards by REGENT (is_small), as in FVS.
 """
@@ -95,8 +93,8 @@ function kt_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
         cap = ctl.sp_size_cap[sp, 4]
         # htgf.f:141-143 / :152-154, each capped (:147-150 / :158-161) against
         # the height of its record (FVS reads HT(ITFN), not written yet: docs/patches/htgf_size_cap_copies.patch)
-        htgU[i] = htgf_cap(ni_copy_htg(dgU[i], con, hdgcof, KT_HTBIAS, scale, xht, true), t.height[i], cap)
-        htgL[i] = htgf_cap(ni_copy_htg(dgL[i], con, hdgcof, KT_HTBIAS, scale, xht, false), t.height[i], cap)
+        htgU[i] = htgf_cap(ni_copy_htg(dgU[i], con, hdgcof, KT_HTBIAS, scale, xht), t.height[i], cap)
+        htgL[i] = htgf_cap(ni_copy_htg(dgL[i], con, hdgcof, KT_HTBIAS, scale, xht), t.height[i], cap)
         htg_copy[i] = true
     end
     return s

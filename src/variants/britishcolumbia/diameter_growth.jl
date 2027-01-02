@@ -29,12 +29,10 @@ function bc_dgcons!(s::StandState)
     @inbounds for sp in 1:nspecies(BritishColumbia())
         ip, jp = bc_resolve_ipjp(sp, series, zone)
         if ip < 1 || jp < 1
-            # dgf.f:2187-2191: DGCON(I)=0.0, then GOTO 11 — ATTEN and the /DGCOEFFS/ slopes keep what the last DGCONS
-            # (an earlier stand of the run, V2 or V3) stored: c.atten / c.bc_dg_ip are carried by run_keyfile (0 fresh).
-            c.dg_const[sp] = 0f0
+            # dgf.f:2187-2191 GOTO 11: no coefficients, all 0 (docs/patches/bc_site_unit_coefficients.patch)
+            c.dg_const[sp] = 0f0; c.atten[sp] = 0f0
             continue
         end
-        c.bc_dg_ip[sp] = Int32(ip)                                  # dgf.f:2207-2214 DGCCF1…DGDBAL2 = ZNKONST(IP)
         dgcon = bc_dgcon(ip, jp, Float32(elev), asp, slope; wp = sp == 1)
         (s.control.dg_cor2_on && s.control.dg_cor2[sp] > 0f0) && (dgcon += flog(s.control.dg_cor2[sp]))
         c.dg_const[sp] = dgcon
@@ -53,19 +51,16 @@ function dgf!(s::StandState, ::BritishColumbia)
     inICH = occursin("ICH", zone); inIDF = occursin("IDF", zone)
     nsp = nspecies(BritishColumbia())
     # DGCONS populates DGCCF1 and the slope arrays only for a species with BOTH a ZNKONST and an SSKONST block
-    # (dgf.f:2194 GOTO 11); the others run with what /DGCOEFFS/ holds — the block an earlier stand of the run loaded
-    # (c.bc_dg_ip, carried by run_keyfile), else zeros (BC_ZN_ZERO): every species of an SBS/SBPS stand.
+    # (dgf.f:2194 GOTO 11); the others run with zeros (BC_ZN_ZERO): every species of an SBS/SBPS stand.
     ip = zeros(Int, nsp); dgccf1 = zeros(Float32, nsp)
     @inbounds for sp in 1:nsp
         i, j = bc_resolve_ipjp(sp, series, zone)
-        (i > 0 && j > 0) || (i = Int(c.bc_dg_ip[sp]))
-        i > 0 || continue
+        (i > 0 && j > 0) || continue
         ip[sp] = i
         dgccf1[sp] = BC_ZNKONST[i].CCFA
     end
-    dds_prev = c.bc_dgf_dds                     # DGF's SAVEd local DDS (-fno-automatic) as the last call left it
     D = dbg(s, "DGF")
-    @inbounds for i in species_major_order(s)   # DO 20 ISPC / DO 10 I3=I1,I2 (IND1) — the order the stale DDS follows
+    @inbounds for i in species_major_order(s)   # DO 20 ISPC / DO 10 I3=I1,I2 (IND1)
         d = t.dbh[i]
         d <= 0f0 && continue
         sp = Int(t.species[i])
@@ -82,9 +77,8 @@ function dgf!(s::StandState, ::BritishColumbia)
         cr  = Float32(t.crown_pct[i]) * 0.01f0
         # crown caps in ICH/IDF for HW/BL/EP-OH (dgf.f:1925-1935)
         ((sp == 5 && inICH) || ((sp == 11 || sp == 15) && (inICH || inIDF))) && (cr = min(0.8f0, cr))
-        wk2[i] = dds_prev = bc_v3_dds(sp, ip[sp], zone, d, bal, cr, conspp, bc_bratio(sp), dds_prev)
+        wk2[i] = bc_v3_dds(sp, ip[sp], zone, d, bal, cr, conspp, bc_bratio(sp))
         D && rpt(s, _F_DGF_CCF, i, sp, d * 2.54f0, bal, cr, relden, ba, wk2[i])          # dgf.f:2000: D in cm, BAL in m2/ha
     end
-    c.bc_dgf_dds = dds_prev
     return s
 end

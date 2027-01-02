@@ -1,6 +1,6 @@
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  23:20:45
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:01
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -199,7 +199,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1       0    0     0     0.0 201 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  23:20:45
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:01
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -382,7 +382,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1       0    0     0     0.0 201 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  23:20:45
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:01
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -565,7 +565,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1       0    0     0     0.0 201 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  23:20:45
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:01
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -613,7 +613,7 @@ KEYWORD    PARAMETERS:
  ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  23:20:45
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:01
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -630,7 +630,7 @@ KEYWORD    PARAMETERS:
  ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  23:20:45
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:01
 
  NOTE:  PROCESSING STAND NUMBER:    1 STAND ID: S248112                     MGMT ID (AS INPUT): NONE
         PPE STAND WEIGHTING FACTOR:   0.1100000E+02
@@ -650,10 +650,10 @@ STAND ID: S248112                       MGMT ID: NONE     STAND A
          NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
-1990  60   536  77  184 109  63  5.1  1624  1102  5567   500  1044   565  3003  23   40  27  63 10.7      10   28     1    18.4 201 23
-2000  70    36  28   48  33  80 12.0   857   814  4004     0     0     0     0  28   48  33  80 12.0      10   32     1    19.7 201 14
-2010  80    35  35   57  39  95 13.4  1166  1117  5701     0     0     0     0  35   57  39  95 13.4      10   39     1    21.0 201 14
-2020  90    35  42   66  46 107 14.9  1546  1489  7859     0     0     0     0  42   66  46 107 14.9       0    0     0    22.8 201 14
+1990  60   536  77  184 109  63  5.1  1624  1102  5567   500  1044   565  3003  23   40  27  63 10.7      10   29     1    18.4 201 23
+2000  70    36  28   48  33  80 12.0   858   825  4082     0     0     0     0  28   48  33  80 12.0      10   32     1    19.9 201 14
+2010  80    35  35   57  39  95 13.4  1169  1123  5740     0     0     0     0  35   57  39  95 13.4      10   39     1    21.1 201 14
+2020  90    35  42   66  46 108 14.9  1550  1491  7874     0     0     0     0  42   66  46 108 14.9       0    0     0    22.8 201 14
 
 
 
@@ -678,7 +678,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  23:20:45
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:01
 
  NOTE:  PROCESSING STAND NUMBER:    2 STAND ID: S248112                     MGMT ID (AS INPUT): NONE
         PPE STAND WEIGHTING FACTOR:   0.1100000E+02
@@ -698,10 +698,10 @@ STAND ID: S248112                       MGMT ID: NONE     STAND B
          NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
-1990  60   536  77  184 109  63  5.1  1624  1102  5567   500  1044   565  3003  23   40  27  63 10.7      10   28     1    18.4 201 23
-2000  70    36  28   48  33  80 12.0   857   814  4004     0     0     0     0  28   48  33  80 12.0      10   32     1    19.7 201 14
-2010  80    35  35   57  39  95 13.4  1166  1117  5701     0     0     0     0  35   57  39  95 13.4      10   39     1    21.0 201 14
-2020  90    35  42   66  46 107 14.9  1546  1489  7859     0     0     0     0  42   66  46 107 14.9       0    0     0    22.8 201 14
+1990  60   536  77  184 109  63  5.1  1624  1102  5567   500  1044   565  3003  23   40  27  63 10.7      10   29     1    18.4 201 23
+2000  70    36  28   48  33  80 12.0   858   825  4082     0     0     0     0  28   48  33  80 12.0      10   32     1    19.9 201 14
+2010  80    35  35   57  39  95 13.4  1169  1123  5740     0     0     0     0  35   57  39  95 13.4      10   39     1    21.1 201 14
+2020  90    35  42   66  46 108 14.9  1550  1491  7874     0     0     0     0  42   66  46 108 14.9       0    0     0    22.8 201 14
 
 
 
@@ -726,7 +726,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  23:20:45
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:01
 
  NOTE:  PROCESSING STAND NUMBER:    3 STAND ID: S248112                     MGMT ID (AS INPUT): NONE
         PPE STAND WEIGHTING FACTOR:   0.1100000E+02
@@ -746,10 +746,10 @@ STAND ID: S248112                       MGMT ID: NONE     STAND C
          NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
-1990  60   536  77  184 109  63  5.1  1624  1102  5567   500  1044   565  3003  23   40  27  63 10.7      10   28     1    18.4 201 23
-2000  70    36  28   48  33  80 12.0   857   814  4004     0     0     0     0  28   48  33  80 12.0      10   32     1    19.7 201 14
-2010  80    35  35   57  39  95 13.4  1166  1117  5701     0     0     0     0  35   57  39  95 13.4      10   39     1    21.0 201 14
-2020  90    35  42   66  46 107 14.9  1546  1489  7859     0     0     0     0  42   66  46 107 14.9       0    0     0    22.8 201 14
+1990  60   536  77  184 109  63  5.1  1624  1102  5567   500  1044   565  3003  23   40  27  63 10.7      10   29     1    18.4 201 23
+2000  70    36  28   48  33  80 12.0   858   825  4082     0     0     0     0  28   48  33  80 12.0      10   32     1    19.9 201 14
+2010  80    35  35   57  39  95 13.4  1169  1123  5740     0     0     0     0  35   57  39  95 13.4      10   39     1    21.1 201 14
+2020  90    35  42   66  46 108 14.9  1550  1491  7874     0     0     0     0  42   66  46 108 14.9       0    0     0    22.8 201 14
 
 
 
@@ -774,7 +774,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  23:20:45
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    01-01-2027  21:18:01
 
 
                                        COMPOSITE YIELD STATISTICS
@@ -784,10 +784,10 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
           TREES TOTAL MERCH MERCH TREES TOTAL MERCH MERCH ACRE     HT  PRD ACC MOR SAMPLE OF AREA  MGMT
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
- 1990  60   536  1624  1102  5567   500  1044   565  3003   23  27  63  10  28   1     33 1.000000 NONE
- 2000  70    36   857   814  4004     0     0     0     0   28  33  80  10  32   1     33 0.000000 NONE
- 2010  80    35  1166  1117  5701     0     0     0     0   35  39  95  10  39   1     33 0.000000 NONE
- 2020  90    35  1546  1489  7859     0     0     0     0   42  46 107   0   0   0     33 0.000000 NONE
+ 1990  60   536  1624  1102  5567   500  1044   565  3003   23  27  63  10  29   1     33 1.000000 NONE
+ 2000  70    36   858   825  4082     0     0     0     0   28  33  80  10  32   1     33 0.000000 NONE
+ 2010  80    35  1169  1123  5740     0     0     0     0   35  39  95  10  39   1     33 0.000000 NONE
+ 2020  90    35  1550  1491  7874     0     0     0     0   42  46 108   0   0   0     33 0.000000 NONE
 
 ********   FVS06 ERROR:  KEYWORD RECORD WAS INCORRECTLY READ. RECORDS READ=  72
 

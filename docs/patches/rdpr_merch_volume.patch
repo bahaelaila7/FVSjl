@@ -1,0 +1,11 @@
+--- a/rd/rdpr.f
++++ b/rd/rdpr.f
+@@ -210,7 +210,7 @@
+      &                 (PAREA(IRRSP) + 1.0E-9)
+                BAPA  = BAPA + TCLAS * (3.14159 * (DBH(I) / 24.0)**2) /
+      &                 (PAREA(IRRSP) + 1.0E-9)
+-               CFVPA = CFVPA + TCLAS * WK1(I) / (PAREA(IRRSP) + 1.0E-9)
++               CFVPA = CFVPA + TCLAS * MCFV(I) / (PAREA(IRRSP) + 1.0E-9)
+ 
+   750       CONTINUE
+   800    CONTINUE

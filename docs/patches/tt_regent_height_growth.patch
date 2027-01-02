@@ -1,0 +1,64 @@
+--- a/tt/regent.f
++++ b/tt/regent.f
+@@ -677,6 +677,7 @@
+         IF(.NOT.LSKIPH)SCALE2 = YR/FLOAT(NTYR)
+       END SELECT
+ C
++      XRHGRO=XRHMLT(ISPC)
+       XRDGRO=XRDMLT(ISPC)
+       XMX=XMAX(ISPC)
+       XMN=XMIN(ISPC)
+@@ -731,10 +732,8 @@
+         HTG(I)=0.0
+         HTGR=HK-H
+       ENDIF
+-      IF(CIVAR)THEN
+-        HTGR1=HK-H
+-        IF (HTGR1.LT.0.0) HTGR1=0.0
+-      ENDIF
++      HTGR1=HK-H
++      IF(CIVAR .AND. HTGR1.LT.0.0) HTGR1=0.0
+ C----------
+ C  DRAW RANDOM INCREMENT GIVEN EXPECTED VALUE, HTGR, AND STD. DEV.,
+ C  HSIGMA.  BOUND DRAW TO (-1.5*SD < ZZRAN < 1.0*SD); IF TRIPLING,
+@@ -750,7 +749,7 @@
+           ZZRAN=0.0
+           IF (DGSD.GE.1.0) ZZRAN = BACHLO(0.0,1.0,RANN)
+           IF((ZZRAN .GT. 0.5) .OR. (ZZRAN .LT. -2.0)) GO TO 920
+-          HTGR = (HTGR +ZZRAN*0.1*SCALE)*XRHGRO * CON
++          HTGR = HTGR1 +ZZRAN*0.1*SCALE
+           IF(DEBUG)WRITE(JOSTND,*)'CI SECTION K,ZZRAN,XRHGRO,SCALE,',
+      &    'CON,HTGR= ',K,ZZRAN,XRHGRO,SCALE,CON,HTGR  
+ C
+@@ -761,18 +760,19 @@
+           ZZRAN=0.0
+           IF (DGSD.GE.1.0) ZZRAN = BACHLO(0.0,1.0,RANN)
+           IF((ZZRAN .GT. 0.5) .OR. (ZZRAN.LT.-2.0)) GOTO 919
+-          IF(DEBUG)WRITE(JOSTND,9984) HTGR,ZZRAN,XRHGRO,WK4(I)
++          IF(DEBUG)WRITE(JOSTND,9984) HTGR1,ZZRAN,XRHGRO,WK4(I)
+  9984     FORMAT('IN REGENT 9984 FORMAT',4(F10.4,2X))
+           SELECT CASE (ISPC)
+           CASE(4,11,12,14)
+-            HTGR = (HTGR +ZZRAN*0.1*(FLOAT(NTYR)/10.))*XRHGRO
++            HTGR = (HTGR1 +ZZRAN*0.1*(FLOAT(NTYR)/10.))*XRHGRO
+           CASE(15,18)
+-            HTGR = (HTGR +ZZRAN*0.2*(FLOAT(NTYR)/10.))*XRHGRO*WK4(I)
++            HTGR = (HTGR1 +ZZRAN*0.2*(FLOAT(NTYR)/10.))*XRHGRO*WK4(I)
+           CASE(13,16)
+-            HTGR = (HTGR +ZZRAN*0.1*(FLOAT(NTYR)/10.))*XRHGRO
++            HTGR = (HTGR1 +ZZRAN*0.1*(FLOAT(NTYR)/10.))*XRHGRO
+           END SELECT
+           IF(DEBUG)WRITE(JOSTND,*)'UT SECTION K,ZZRAN,XRHGRO,',
+      &    'HTGR= ',K,ZZRAN,XRHGRO,HTGR
++        ENDIF
+ C----------
+ C THIS CHECK ADDED BY DIXON 3/4/09 TO PREVENT NEGATIVE HEIGHT GROWTH
+ C MAY NEED A MORE ELEGANT FIX AT SOME POINT; BUT IT WORKS.
+@@ -783,7 +783,6 @@
+      &      'TO 0.1 FOOT'
+           ENDIF       
+ C----------
+-        ENDIF
+       ENDIF
+ C----------
+ C  COMPUTE WEIGHTS FOR THE LARGE AND SMALL TREE HEIGHT INCREMENT

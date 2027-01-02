@@ -1,7 +1,8 @@
 # The event monitor in the metric builds (ON, BC link metric/base/evldx.f) vs FVS with the repairs of docs/patches, value-for-value over the
 # whole FVS_Compute table (golden.txt from make_goldens.py):
-#  * every stand variable is converted at load by its TSTV slot (÷ACRtoHA, ·FT3pACRtoM3pHA, ·FT2pACRtoM2pHA, ·FTtoM, ·INtoCM —
-#    quirks kept: LAT ÷ACRtoHA, ACCF/ASDI unconverted), and the MCFV/SCFV volume totals are 0 (never loaded by the metric vols.f);
+#  * every value and every function result is in metric units (EV_VALUE_UNITS, EV_FUNCTION_UNITS). metric/base/evldx.f converts 23 values (BSCUFT, ASCUFT and RSCUFT are always 0) and
+#    the kinds 1 and 2 of SNAGS and ACORNS wrongly or not at all: docs/patches/metric_evldx_units.patch. on_units/bc_units use each of them in a
+#    COMPUTE and in an IF that decides differently without the correction;
 #  * a number in an expression is a PARMS constant from the top of the pool (code ≥ 7000). metric/base/evldx.f:77 refuses it, a fault
 #    that docs/patches/metric_evldx_constants.patch and FVSjl repair: the functions of on_vars/bc_vars and the IF conditions of
 #    on_fn/bc_fn have numbers in them;
@@ -23,7 +24,7 @@ _emm_field(v) = (v === missing || v === nothing) ? "N" : bytes2hex(reinterpret(U
         isempty(strip(l)) && continue
         push!(get!(gold, split(l)[1], String[]), l)
     end
-    for case in ("on_vars", "bc_vars", "on_fn", "bc_fn", "on_ffe", "bc_ffe", "ls_ffe", "bc_v2hit", "bc_v2def")
+    for case in ("on_vars", "bc_vars", "on_fn", "bc_fn", "on_ffe", "bc_ffe", "on_units", "bc_units", "ls_ffe", "bc_v2hit", "bc_v2def")
         v = split(case, "_")[1]
         mktempdir() do dir
             v2 = get(Dict("bc_v2hit" => "kamdk03", "bc_v2def" => "neldef"), case, "")      # V2 stands: ../bcv2sei, the bc_ffe probe

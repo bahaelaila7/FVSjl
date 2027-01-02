@@ -149,8 +149,8 @@ function ci_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
         cap = ctl.sp_size_cap[sp, 4]
         # :488-490 / :504-506 (both copies floor first), capped (:495-498 / :511-514) against
         # the height of its record (FVS reads HT(ITFN), not written yet: docs/patches/htgf_size_cap_copies.patch)
-        htgU[i] = htgf_cap(ni_copy_htg(dgU[i], con, hdgcof, CI_HTBIAS, scale, xht, true), t.height[i], cap)
-        htgL[i] = htgf_cap(ni_copy_htg(dgL[i], con, hdgcof, CI_HTBIAS, scale, xht, true), t.height[i], cap)
+        htgU[i] = htgf_cap(ni_copy_htg(dgU[i], con, hdgcof, CI_HTBIAS, scale, xht), t.height[i], cap)
+        htgL[i] = htgf_cap(ni_copy_htg(dgL[i], con, hdgcof, CI_HTBIAS, scale, xht), t.height[i], cap)
         htg_copy[i] = true
     end
     return s

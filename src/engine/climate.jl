@@ -389,9 +389,11 @@ DE* attributes + LDMORT gate — chunk-M2; the viability path drives the warming
 # terms are set on a bare stand too (live FVS_Climate: PP ViabMort 0.245 on a bare 1994 stand). The zero-tree return
 # of each mortality! routes through here.
 function _clim_mort_empty!(s::StandState, fint::Real)
+    bc = dbg_any(s) && s.variant isa BritishColumbia && dbg(s, "MORTS"); bc && rptl(s, "IN MORTS: CALLING CLMORTS")
     dbg_any(s) && _tr_clmorts_off(s)
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, Float32[], Float32(current_cycle_year(s)) + Float32(fint) / 2f0, fint)
+    bc && rptl(s, "IN MORTS: RETURNED CLMORTS")
     apply_fixmort!(s, Float32[], 0, Float32(fint))            # nothing to kill, but a FIXMORT due in this cycle is done
     return s
 end
@@ -567,9 +569,10 @@ function clim_sdical_xmax(s::StandState, xmax::Real, fint::Real; icyc::Integer =
     c = s.climate
     (c === nothing || !c.active) && return Float32(xmax)
     dbg_any(s) && _tr_clmaxden_head(s, Int(icyc), Float32(xmax))
-    clim_acts!(s, 2804)                                               # before the ICYC test (clmaxden.f:36-49)
+    after = 0 < s.control.ncycle_eff < icyc                           # the last row: no cycle follows, docs/patches/fvs_last_row_sdimax.patch
+    after || clim_acts!(s, 2804)                                      # before the ICYC test (clmaxden.f:36-49)
     icyc <= 1 && return Float32(xmax)
-    cy = Float32(round(Int, cyear) + div(round(Int, fint), 2))
+    cy = Float32(round(Int, cyear) + (after ? 0 : div(round(Int, fint), 2)))
     x = Float32(xmax) * clim_maxden_mult(s, cy, c.mxdenmult)
     dbg_any(s) && haskey(_mrep(s).e, :tr_cmd) && _tr_clmaxden_end(s, pop!(_mrep(s).e, :tr_cmd), x)
     return x
@@ -579,6 +582,16 @@ end
 function sdical_xmax(s::StandState)::Float32
     c = s.climate; x = stand_sdimax(s); (c === nothing || !c.active) && return x
     return clim_sdical_xmax(s, x, cycle_period_at(s.control, clamp(Int(s.control.cycle), 0, max(Int(s.control.ncycle_eff) - 1, 0))))
+end
+
+"""
+TPROB, TMAXTRS (the most trees at this mean diameter) and PTREES (the part of AESNTREES to establish) of CLAUESTB (clauestb.f:53-66). TPROB and RMSQD are those of
+the DENSE ahead of stop point 6 (gradd.f:192), also when a caller has changed the trees there.
+"""
+function clim_stocking(s::StandState, xmax::Float32)
+    swap_dense_trees!(s); tprob = stand_tprob(s); rmsqd = stand_qmd(s); swap_dense_trees!(s)
+    tmaxtrs = (xmax / 0.02483133f0) * fpow(max(5f0, rmsqd), -1.605f0)
+    return tprob, tmaxtrs, tmaxtrs > 1f0 ? clamp(2f0 - 4f0 * (tprob / tmaxtrs), 0f0, 1f0) : 1f0
 end
 
 """
@@ -599,10 +612,7 @@ function clim_autoestb!(s::StandState, icyc::Integer, fint::Real)
     aestock = c.aestock; aesntrees = c.aesntrees; nespecies = Int(c.nespecies)
     t = s.trees; cd = c.data; ns = length(c.plant_symbols)
     xmax = clim_sdical_xmax(s, stand_sdimax(s), fint; icyc = icyc)     # SDICAL XMAX (+CLMAXDEN from ICYC 2)
-    rmsqd = max(5f0, stand_qmd(s))
-    tmaxtrs = (xmax / 0.02483133f0) * fpow(rmsqd, -1.605f0)            # clauestb.f:55 XX**(-1.605) (powf)
-    tprob = stand_tprob(s)
-    ptrees = tmaxtrs > 1f0 ? clamp(2f0 - 4f0 * (tprob / tmaxtrs), 0f0, 1f0) : 1f0
+    tprob, tmaxtrs, ptrees = clim_stocking(s, xmax)
     (ptrees * aesntrees > 0f0) || return s
     ty = Float32(current_cycle_year(s)) + Float32(fint) / 2f0
     pot = zeros(Float32, ns)
@@ -706,10 +716,7 @@ function _climate_potestab(s::StandState, c, cd, ty::Real, fint::Real, icyc::Int
     aesntrees = c.aesntrees; nespecies = Int(c.nespecies)
     t = s.trees
     xmax = clim_sdical_xmax(s, stand_sdimax(s), fint; icyc = icyc, cyear = Float32(ty) - Float32(fint) / 2f0)   # clauestb.f:37 SDICAL
-    rmsqd = max(5f0, stand_qmd(s))
-    tmaxtrs = (xmax / 0.02483133f0) * fpow(rmsqd, -1.605f0)
-    tprob = stand_tprob(s)
-    ptrees = tmaxtrs > 1f0 ? clamp(2f0 - 4f0 * (tprob / tmaxtrs), 0f0, 1f0) : 1f0
+    _, _, ptrees = clim_stocking(s, xmax)
     (ptrees * aesntrees > 0f0) || return pot
     sc = zeros(Float32, ns)                                        # 0 = no viability column (clauestb.f:66 INDXSPECIES=0)
     @inbounds for sp in 1:ns

@@ -58,9 +58,9 @@ function finalize_design!(s::StandState)
     finalize_plot_counts!(s)
     p.pi = Float32(p.points_inv)                      # PI := IPTINV (NOTRE divisor!)
     p.sample_weight < 0f0 && (p.sample_weight = Float32(p.points_inv))
-    # vbase/initre.f:342 DBSCASE(2): a case row already INSERTed gets the final StandID/SamplingWt/Groups — US builds only
-    # (the BC/ON INITRE has no such call), and not after a fatal ERRGRO above (FVS38: the run has stopped).
-    (!_metric_variant(s.variant) && !c.fatal && c.case_snap !== nothing) && (c.case_snap = merge(c.case_snap, (updated = true,)))
+    # vbase/initre.f:342 DBSCASE(2): a case row already INSERTed gets the final StandID/SamplingWt/Groups (in BC and ON FVS has lost the call:
+    # docs/patches/bc_on_update_case_row.patch), but not after a fatal ERRGRO above (FVS38: the run has stopped).
+    (!c.fatal && c.case_snap !== nothing) && (c.case_snap = merge(c.case_snap, (updated = true,)))
     p.gross_space = 1f0 / p.gross_space               # → reciprocal multiplier
     return s
 end
@@ -190,6 +190,18 @@ function stand_tprob(s::StandState)
 end
 "TPROB, BA, RELDEN, RMSQD, AVH and DR016 of the last DENSE, if the trees have changed since: by a caller of the API, or by the compression of RDMN1 (rd/rdmn1.f). Else nothing."
 last_dense(s::StandState) = (x = s.control.ev_x; x.api_dense === nothing ? x.rd_dense : x.api_dense)
+
+"""
+    swap_dense_trees!(s)
+
+The establishment works with the densities of the DENSE ahead of stop point 6 (gradd.f:192, :210, :229). When the caller of the API has changed the trees at that stop
+point, this puts the tree list of that DENSE in the place of the present one; a second call puts the present one back.
+"""
+function swap_dense_trees!(s::StandState)
+    x = s.control.ev_x; x.api_trees === nothing && return
+    s.trees, x.api_trees = x.api_trees, s.trees
+    return
+end
 "OLDTPA (grincr.f:291): the TPROB that the last DENSE left."
 stand_oldtpa(s::StandState)::Float32 = (x = last_dense(s)) isa NamedTuple ? x.tprob : stand_tprob(s)
 
@@ -244,74 +256,24 @@ function stand_sdimax(s::StandState)
 end
 
 """
-    stand_top_height(state)
+    stand_top_height(state; cratet_ind = false)
 
-Average height of the largest-diameter 40 trees/acre (AVHT40, the summary "top
-height"). Trees are taken in descending-DBH order; the last one is prorated to
-hit exactly 40 TPA. (Uses a sort — fine for once-per-cycle stats, not the hotpath.)
+Average height of the 40 thickest trees per acre, feet (avht40.f). FVS walks its index IND in the order of the last sort: CRATET's in the first cycle (`cratet_ind`; cratet.f sorts
+twice, RDPSRT(.TRUE.) and then RDPSRT(.FALSE.) on the result, and the sort is not stable), a fresh RDPSRT(DBH,IND,.TRUE.) afterwards (gradd.f:186, cuts.f:302, :1840, esnutr.f:129, :325).
+BC and ON take the 100 thickest per hectare (metric/so/avht40.f: TARG = 100.0/HAtoACR).
 """
-# Variants whose AVHT40/DENSE walk FVS's own IND lifecycle: CRATET's IND at cycle 0 ({v}/cratet.f RDPSRT(.FALSE.) on
-# IND1 / RDPSRT(.TRUE.) with dead records), then gradd.f:186's fresh RDPSRT(DBH,.TRUE.). The cratet.f sort blocks are
-# byte-identical in bm/ci/ut/tt (bm 159-166/270, ci 226-233/337, ut 214-221/325, tt 207-214/318) and ca/so
-# (139-142/246), ws (215-218/322); their gradd.f:186 is the same fresh RDPSRT(DBH,IND,.TRUE.). The block is in
-# EVERY variant's cratet.f (cr 139-146/250, kt 144-151/259, ie 182-189/293, em 146-153/257, ec 195-202/306,
-# nc/wc 136-143/247, ak 150-157/267, bc 124-131, oc 463-470, op 452-459, sn 150-157, ls 135-142), so it is the
-# base-code lifecycle, not a per-variant choice.
-_fvs_ind_lifecycle(v) = true
-
-"`stand_top_height(state)`: average height of the 40 thickest trees per acre, feet."
-function stand_top_height(s::StandState; cratet_ind::Bool = false, legacy_double::Bool = false)
+function stand_top_height(s::StandState; cratet_ind::Bool = false)
     t = s.trees
     t.n == 0 && return 0f0
-    # BM follows FVS's IND lifecycle exactly (dense.f:285-297 / avht40.f walk the CURRENT IND, no own sort):
-    # CRATET's IND at cycle 0 (bm_cratet_ind!), a fresh RDPSRT(DBH,.TRUE.) everywhere else (gradd.f:186,
-    # cuts.f:302/1840, esnutr.f:129/325). The empirical double sort below stays for the other variants.
-    # CI too: ci/cratet.f:230-233/:337 and ci/gradd.f:186 are the same pair of sorts (FIA 753188889290487 cycle-1
-    # ATAVH live 71.15 = the IND1-seeded walk; the double sort gave 70.95 ⇒ every CIVAR RELHT/PCTRED off).
-    if _fvs_ind_lifecycle(s.variant) && !legacy_double
-        idx = view(s.scratch.stat_idx, 1:t.n)
-        cratet_ind ? bm_cratet_ind!(s, idx) : _rdpsrt!(view(t.dbh, 1:t.n), idx)
-        # metric/so/avht40.f (ON) and metric/base/dense.f (BC, ON): TARG = 100.0/HAtoACR ("METRIC VERSION =
-        # 40.47/AC" — the 100 largest trees per ha), not the imperial 40/ac.
-        targ = (s.variant isa Ontario || s.variant isa BritishColumbia) ? 100f0 / 2.471f0 : 40f0
-        avh = 0f0; ssumn = 0f0
-        for k in 1:t.n
-            ii = Int(idx[k]); p = t.tpa[ii]
-            ssumn + p > targ && (p = targ - ssumn)
-            ssumn += p; avh += t.height[ii] * p
-            ssumn >= targ && break
-        end
-        return ssumn > 0f0 ? avh / ssumn : 0f0
-    end
-    # avht40.f sorts IND with FVS's RDPSRT (Scowen quickersort, descending DBH) — NOT a stable sort. The
-    # tie-break among equal-DBH trees decides WHICH tree lands at the 40-TPA boundary (and so its height
-    # enters AVH), so a stable `sortperm!` (ascending-index ties) diverges from live on tie-heavy stands.
-    # (The DG `point_basal_area!` also sorts by DBH but its BAL is an order-independent sum ⇒ tie order is
-    # inert there; only AVH exposes it.) Use the ported `_rdpsrt!` to match FVS's IND tie-break exactly.
     idx = view(s.scratch.stat_idx, 1:t.n)
-    dbhv = view(t.dbh, 1:t.n)
-    # FVS cratet.f computes the AVHT40 top-height IND by a DOUBLE sort: IND1 = a fresh RDPSRT(.TRUE.), then
-    # RDPSRT(.FALSE.) re-sorts that pre-ordered IND. RDPSRT is unstable, so the `.FALSE.` pass SWAPS equal-DBH
-    # ties (the later-read record lands at the 40-tpa boundary), which a single sort does NOT — this is the
-    # cycle-0 top-height divergence on tie-heavy stands (equal-DBH, different-height trees at the boundary).
-    # NOTE (dig-session #2): the per-cycle FVS path is gradd.f:186 CALL RDPSRT(...,.TRUE.) → dense.f (single
-    # sort), while cratet.f cycle-0 empirically double-sorts (dig-session #1). An empirical single-vs-double
-    # sweep over 4 tie-heavy stands REFUTED a global per-cycle-single fix: single fixes stand 232271267010854
-    # (2003) but REGRESSES the two dig-session #1 stands (1737985937290487 2024/2034, 163925866010854 1976);
-    # a 3rd (202594547010854) is sort-INDEPENDENT (genuine small-tree height ULP). The correct tie-break is
-    # stand-dependent because RDPSRT is an unstable quicksort on tied DBHs — no global sort choice is bit-exact.
-    # Double matches the most stands (2/4 fully), so it stays. Residual TopHt swings on tie-heavy dense stands
-    # are the cornered AVHT40 top-height tie-break ULP primitive (density BA/SDI/CCF preserved; converges).
-    _rdpsrt!(dbhv, idx)                 # LSEQ=.TRUE. → IND1
-    _rdpsrt!(dbhv, idx; lseq = false)   # LSEQ=.FALSE. → re-sort preserving IND1 (swaps ties, matches FVS)
+    cratet_ind ? bm_cratet_ind!(s, idx) : _rdpsrt!(view(t.dbh, 1:t.n), idx)
+    targ = (s.variant isa Ontario || s.variant isa BritishColumbia) ? 100f0 / 2.471f0 : 40f0
     avh = 0f0; ssumn = 0f0
     for k in 1:t.n
-        ii = Int(idx[k])
-        p = t.tpa[ii]
-        ssumn + p > 40f0 && (p = 40f0 - ssumn)
-        ssumn += p
-        avh += t.height[ii] * p
-        ssumn >= 40f0 && break
+        ii = Int(idx[k]); p = t.tpa[ii]
+        ssumn + p > targ && (p = targ - ssumn)
+        ssumn += p; avh += t.height[ii] * p
+        ssumn >= targ && break
     end
     return ssumn > 0f0 ? avh / ssumn : 0f0
 end
@@ -329,16 +291,10 @@ function point_basal_area!(s::StandState; cratet_ind::Bool = false, ind::Union{N
     p, t = s.plot, s.trees
     pb = s.density.point_ba; pbal = s.density.point_bal
     scale = p.pi / p.gross_space
-    npts = 0
-    @inbounds for i in 1:t.n
-        npts = max(npts, Int(t.plot_id[i]))
-        pbal[i] = 0f0
-    end
-    # vbase/ptbal.f: ITRN≤0 ⇒ PTBAA=0 (whole array); else only PTBAA(1..NP) is rewritten, NP = the largest ITRE among
-    # the current records — a point above NP KEEPS the PTBAA of the last DENSE that reached it. REGENT(LESTB) reads it
-    # for a seedling booked onto such a point (ci/regent.f:619-641). MEASURED FVSci_up forest 117 THINBTA 2000:
-    # the 2010 ESTAB regen on point 10 (emptied by the thin, NP<10) reads PTBAA(10)=140.78, not 0.
-    t.n <= 0 ? fill!(pb, 0f0) : fill!(view(pb, 1:min(npts, length(pb))), 0f0)
+    fill!(view(pbal, 1:t.n), 0f0)
+    # Every point starts at 0. (FVS renews PTBAA only up to the highest point that still has trees, so a point above it that a thinning emptied keeps its
+    # old basal area for the seedlings that come onto it: docs/patches/ptbal_points_without_trees.patch.)
+    fill!(pb, 0f0)
     # ptbal.f SELECT CASE (VARACD): the eastern TWIGS variants CS/LS/NE/ON leave PTBALT = PTBAA = 0 and return
     # (live FVSon_g16 FVS_TreeList_East_Metric PtBAL is 0 on every record).
     (s.variant isa CentralStates || s.variant isa LakeStates || s.variant isa Northeast ||
@@ -714,6 +670,7 @@ function inventory_stats(s::StandState)
         sums[1][j] += fipt * pr;  sums[2][j] += fipt * tba; sums[4][j] += fipt * tbf
         sums[3][j] += fipt * tcf; sums[5][j] += fipt * tbio; sums[6][j] += fipt * tcarb
     end
+    dbg_any(s) && dbg_wk4_stats!(s, sums[3], sums[4])
     species = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]
     for sp in 1:nsp                                              # stats.f DO 35 (÷GROSPC) + DO 40 (IFLG rows)
         iflg[sp] || continue

@@ -585,7 +585,6 @@ end
 # its DMR comes from dm_tregro! — so BC's effects must be gated on the ACTIVE DM model, else a BC stand
 # that merely carries DB damage codes (t.dmr>0) but has no MISTOE keyword would wrongly apply DM
 # mortality/growth-loss. `_dm_effects_on(s)` is the s-aware gate the effect functions use.
-@inline _dm_effects_variant(v)::Bool = _ie_mis_variant(v) || v isa BritishColumbia
 # BC: misin0.f:86 MISFLG=.TRUE. by default (only MISTOFF clears it), so misdam.f:63-79 loads IMIST from damage codes
 # 30-34 with no MISTOE/NEWSPRED keyword, and MISHGF/MISDGF/MISMRT act on it. MEASURED FVSbc (DB relink, tiered
 # YSM029-265 none).
@@ -980,7 +979,8 @@ variants: infects a proportion of a targeted species' TPA by setting DMR (0-tree
 1..LEVEL, over a visit order chosen by METHOD (0 = random via MISRAN, 1 = tallest→shortest, 2 =
 shortest→tallest). No-op when no card is due (⇒ byte-identical, RNG-safe).
 """
-dm_misinf!(s::StandState) = _tr_mis(s) ? _tr_misinf(() -> _dm_misinf!(s), s) : _dm_misinf!(s)
+# MISTOE runs ahead of UPDATE: the order of the heights (method 1 and 2) is that of before the growth, which ORGANON has done already in OC
+dm_misinf!(s::StandState) = _oc_with_pre_dims(() -> _tr_mis(s) ? _tr_misinf(() -> _dm_misinf!(s), s) : _dm_misinf!(s), s)
 function _dm_misinf!(s::StandState)
     dbg_sec!(s, :mistoe)
     isempty(s.control.mistpinf) && return s

@@ -1,0 +1,26 @@
+--- a/em/regent.f
++++ b/em/regent.f
+@@ -776,10 +776,8 @@
+          ENDIF
+          GO TO 25
+       ENDIF
+-      IF(NIVAR)THEN
+-        HTGR1=HK-H
+-        IF (HTGR1.LT.0.0) HTGR1=0.0
+-      ENDIF
++      HTGR1=HK-H
++      IF(NIVAR .AND. HTGR1.LT.0.0) HTGR1=0.0
+ C----------
+ C  DRAW RANDOM INCREMENT GIVEN EXPECTED VALUE, HTGR, AND STD. DEV.,
+ C  HSIGMA.  BOUND DRAW TO (-1.5*SD < ZZRAN < 1.0*SD); IF TRIPLING,
+@@ -808,8 +806,8 @@
+           ZZRAN=0.0
+           IF (DGSD.GE.1.0) ZZRAN = BACHLO(0.0,1.0,RANN)
+           IF((ZZRAN .GT. 0.5) .OR. (ZZRAN.LT.-2.0)) GOTO 919
+-          IF(UTVAR)HTGR = (HTGR +ZZRAN*0.1)*XRHGRO
+-          IF(CRVAR)HTGR = (HTGR +ZZRAN*0.2)*XRHGRO
++          IF(UTVAR)HTGR = (HTGR1 +ZZRAN*0.1)*XRHGRO
++          IF(CRVAR)HTGR = (HTGR1 +ZZRAN*0.2)*XRHGRO
+           IF(DEBUG)WRITE(JOSTND,*)'CR/UT SECTION K,ZZRAN,XRHGRO,',
+      &    'SCALE,HTGR= ',K,ZZRAN,XRHGRO,SCALE,HTGR
+ C----------

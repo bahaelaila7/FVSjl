@@ -9,8 +9,6 @@ _rdp(rd, f::String, list...) = rpt(rd.tr::StandState, f, list...)
 _rdl(rd, list...) = rptl(rd.tr::StandState, list...)
 rd_tr!(rd, s) = (rd === nothing || (rd.tr = s); nothing)
 
-# A stand without an RDIN block in a variant that links the model: FVS calls the routines and they write their first and last lines.
-_tr_rd_none(s)::Bool = dbg_any(s) && s.root_disease === nothing && rd_extension_linked(s.variant)
 function _tr_rd_mn1(s, inum::Int, enter::Bool)
     inum == 2 && !enter && print(_mrep(s).out, pop!(_mrep(s).e, :tr_rdsetp, "")::String)
     dbg(s, "RDMN1") && (enter ? rptl(s, "ENTER RDMN1:  INUM=", inum) : rptl(s, "EXIT RDMN1"))
@@ -99,10 +97,10 @@ function _tr_rdrdel3(rd, s, extra...)
     return
 end
 
-# rdtim.f:36-48, only for RDSPRD's trace: RRGEN(IDI,1) is not used again. Its third element is never set to 0: with MAXRR >= 3 it grows.
+# rdtim.f:36-48, only for RDSPRD's trace: RRGEN(IDI,1) is not used again.
 _tr_rrgen(rd) = get!(() -> copy(rd.rrgen1), _mrep(rd.tr).e, :tr_rrgen)::Vector{Float32}
 function _tr_rdtim(rd, s)
-    g = _tr_rrgen(rd); g[1] = 0f0; g[2] = 0f0; t = s.trees; m = Int(rd.maxrr)
+    g = fill!(_tr_rrgen(rd), 0f0); t = s.trees; m = Int(rd.maxrr)
     for i in 1:t.n
         idi = m < 3 ? Int(rd.idityp[Int(rd.irtspc[t.species[i]])]) : m
         idi <= 0 || (g[idi] = g[idi] + t.tpa[i])

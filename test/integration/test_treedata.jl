@@ -6,7 +6,11 @@ using FVSjl: parse_tree_format, parse_tree_record, DEFAULT_TREE_FORMAT, TreeReco
 
 include(joinpath(@__DIR__, "..", "oracle", "oracle.jl"))
 
-const TRE = joinpath(Oracle.FVSSN_TESTS, "snt01.tre")
+const SNT = joinpath(Oracle.FVSSN_TESTS, "snt01.tre")
+const SNT_FMT = "(T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,T52,I2,T66,5I1,T54,7I1,T75,F3.0)"      # the TREEFMT card of snt01.key
+_renumbered(r) = (v = Any[getfield(r, f) for f in fieldnames(TreeRecord)]; v[2] = Int32(1000r.plot + r.id); TreeRecord(v...))      # the default format takes the number of the tree from the columns of the plot, too
+const SNT_RECS = _renumbered.(FVSjl.read_tree_file(SNT; fmt = SNT_FMT))
+const TRE = FVSjl.write_tree_file(SNT_RECS, tempname() * ".tre")      # the same trees in the default format
 
 # Convert a FVSjl TreeRecord to the 25-tuple shape FVSjulia.parse_tree_record uses.
 as_tuple(r::TreeRecord) = (
@@ -45,4 +49,13 @@ end
         end
     end
     @test nbad == 0
+end
+
+@testset "numbers of a tree record as Fortran reads them" begin
+    f = parse_tree_format("(I4,I4,F6.1,I1,A3,F6.1,F3.1,2F3.0,2(1X,2F3.1),I1,3(F3.0,I1),6F3.0,F2.0,2I1,I2,2I3,2I1,F3.0)"); f = f[1:25]
+    rec(d) = parse_tree_record(f, "   1   2    101DF " * lpad(d, 6))
+    @test [rec(d).dbh for d in ("12.5", "125", "1.5D2", "1.5+2", "12E1", ".", "-", "")] == Float32[12.5, 12.5, 150, 150, 12, 0, 0, 0]      # gfortran 16, F6.1
+    e = try rec("DF"); "" catch x; sprint(showerror, x) end
+    @test occursin("\"DF\" in columns 19-24 is not a number", e) && occursin("TREEFMT", e)
+    @test_throws ErrorException parse_tree_record(f, "   1  2A    101DF   12.5")
 end

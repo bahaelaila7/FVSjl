@@ -1,0 +1,48 @@
+--- a/vbase/prtrls.f
++++ b/vbase/prtrls.f
+@@ -94,6 +94,13 @@
+ C     ELSE: DO THE OPTIONS PRESENT.
+ C
+       DO 200 ITODO=1,NTODO
++C
++C     VALUES THAT THIS REQUEST DOES NOT HAVE ARE 0, NOT THOSE OF THE ONE
++C     BEFORE IT, WHICH WOULD MAKE IT A DUPLICATE.
++C
++      DO I=1,6
++        TEM(I)=0.
++      ENDDO
+       CALL OPGET (ITODO,6,IDT,IACTK,NPRMS,TEM)
+       IF (IACTK.LT.0) GOTO 200
+ C----------
+--- a/metric/base/prtrls.f
++++ b/metric/base/prtrls.f
+@@ -78,6 +78,13 @@
+ C     ELSE: DO THE OPTIONS PRESENT.
+ C
+       DO 200 ITODO=1,NTODO
++C
++C     VALUES THAT THIS REQUEST DOES NOT HAVE ARE 0, NOT THOSE OF THE ONE
++C     BEFORE IT, WHICH WOULD MAKE IT A DUPLICATE.
++C
++      DO I=1,6
++        TEM(I)=0.
++      ENDDO
+       CALL OPGET (ITODO,6,IDT,IACTK,NPRMS,TEM)
+       IF (IACTK.LT.0) GOTO 200
+ C----------
+--- a/metric/vbase/prtrls.f
++++ b/metric/vbase/prtrls.f
+@@ -97,6 +97,13 @@
+ C     ELSE: DO THE OPTIONS PRESENT.
+ C
+       DO 200 ITODO=1,NTODO
++C
++C     VALUES THAT THIS REQUEST DOES NOT HAVE ARE 0, NOT THOSE OF THE ONE
++C     BEFORE IT, WHICH WOULD MAKE IT A DUPLICATE.
++C
++      DO I=1,6
++        TEM(I)=0.
++      ENDDO
+       CALL OPGET (ITODO,6,IDT,IACTK,NPRMS,TEM)
+       IF (IACTK.LT.0) GOTO 200
+ C----------

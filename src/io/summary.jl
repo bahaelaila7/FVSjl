@@ -500,38 +500,33 @@ function sum_part1!(run::SumRun)
     # IND — IND1-seeded RDPSRT(.FALSE.), or the :257 identity RDPSRT(.TRUE.) with dead records), the same state the
     # first grow_cycle! rebuilds before DGDRIV. The setup pass used a fresh sort, so equal-DBH trees swapped their
     # PCT/PTBAL (MEASURED FVSem_g16 196420598020004 2012: 33 BAPctile/PtBAL cells permuted among tied records).
-    c == 0 && compute_density!(s; cratet_ind = _fvs_ind_lifecycle(s.variant))
+    c == 0 && compute_density!(s; cratet_ind = true)
     # Every FMDOUT ends with TONRMS = TONRMH = TONRMC = 0 (fmdout.f:273-275), whatever is reported; `_carb_row!` does so only for the
     # reports it is asked for, and CUTS without a cut leaves TONRMH alone
     s.fire === nothing || (s.fire.tonrms = 0f0; s.fire.tonrmh = 0f0; s.fire.tonrmc = 0f0)
-    compute_forest_type!(s)
+    compute_forest_type!(s); text_late_out!(s, :resage)
     last = c == ncyc
-    update_cccoef!(s, 1)        # SSTAGE(1, ICYC) entry (grincr.f:251 / fvs.f:459): CCADJ activities of the cycle
+    mr_op_cycle!(s)             # OPCSET (grincr.f:73)
     per::Int = last ? 0 : cycle_period_at(s.control, c)   # THIS cycle's length (varies w/ TIMEINT/CYCLEAT)
     # main columns reflect the start-of-cycle (pre-thin) stand.
-    # MAI terminal-row quirk (evtstv.f:414 + disply.f:392): intermediate rows accumulate
-    # removed merch with a one-cycle lag, but the FINAL row's MAI is loaded from the
-    # un-incremented TOTREM — i.e. it EXCLUDES the last growing cycle's removal.
+    # MAI: the removals of a cycle count from the next row on, in the last row too (disply_final_mai.patch).
     age_c = _summary_age(s); mai_zero = false; zero_c = -1
     if c == 0                                                   # evtstv.f:356-377 (ICYC=1)
         if age_c <= 0
             mai_zero = true
             stand_tpa(s) == 0f0 ? (newstd = true) : (maiflg = true)
         end
-    elseif !last                                                # evtstv.f:384-400
+    else                                                        # evtstv.f:384-400
         zero_c = age_c - cycle_period_at(s.control, c - 1)
         age_c < agelst && (totrem = 0f0)
-        if zero_c == 0 || (maiflg && !newstd)
+        if zero_c == 0 || (maiflg && !newstd) || (last && age_c <= 0)
             mai_zero = true
             newstd || (maiflg = true)
         elseif age_c > agelst
             totrem += prev_increment
         end
-    else                                                        # disply.f:391 (IOSUM(2)=AGE)
-        mai_zero = maiflg || age_c <= 0
     end
-    r = summary_row(s; period = per, total_removed_merch = totrem, cycle0 = c == 0,
-                    final_row = last, mai_zero = mai_zero)
+    r = summary_row(s; period = per, total_removed_merch = totrem, cycle0 = c == 0, mai_zero = mai_zero)
     s.control.ev_prev_row = s.control.ev_row             # EVTSTV group 3 reads IOSUM(·,ICYC−1) (evtstv.f:466-480)
     s.control.ev_row = r
     s.control.ev_x.api === nothing || api_sum_begin!(s.control.ev_x.api::ApiCommon, c + 1, r)                       # src/api
@@ -541,14 +536,12 @@ function sum_part1!(run::SumRun)
     if c == 0 && s.cover !== nothing && s.cover.active
         _density_report!(s)
         cover_cvbrow!(s.cover, s, s.plot.basal_area, s.plot.relative_density; lstart = true)
-        cover_cvcnop!(s.cover, s, inventory_fint(s)); dbg_stats_head!(s); put_stats!(s)
+        dbg_cvcnop_head!(s); cover_cvcnop!(s.cover, s, inventory_fint(s)); dbg_stats_head!(s); put_stats!(s)
     end
     c == 0 && mr_inventory!(s, Int(r.year), inventory_ifint(s))
-    # DISPLY after the previous cycle's TREGRO (fvs.f:400): DBSSUMRY2's row of that cycle, with the classes FORTYP just
-    # computed for this row (ISZCL/ISTCL; the metric build also binds the current IFORTP) — before this cycle's EVMON.
+    # DISPLY after the previous cycle's TREGRO (fvs.f:400): DBSSUMRY2's row of that cycle — before this cycle's EVMON.
     if s2_on && s2pend !== nothing
-        append!(summary2_collect, summary2_rows(s2pend..., r.sizecls, r.stockcls, r.fortype; met = met,
-                                                east = s.variant isa Ontario, g = g))
+        append!(summary2_collect, summary2_rows(s2pend...; met = met, east = s.variant isa Ontario, g = g))
         s2pend = nothing
     end
     if c > 0 && !last                                           # evtstv.f:426-434
@@ -589,7 +582,7 @@ function sum_part1!(run::SumRun)
     dbg_any(s) && tr_late_release!(s, c == 0 ? (:tr_svstart,) : (:tr_rdpr, :tr_br))      # before FVSSTD: SVSTART (fvs.f:333-337), after a cycle RDPR and BRPR (:404-417)
     dbg_sdicls!(s)                                             # FVSSTD (fvsstd.f:80), fvs.f:344/:424
     if last                                                    # fvs.f:441-457
-        dbg_icyc!(s, c + 1); dbg_sdicls!(s)
+        dbg_icyc!(s, c + 1); dbg_sdical!(s); dbg_sdicls!(s)
     end
     s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))     # fvs.f:352, :356
     dbg_any(s) && tr_late_release!(s)
@@ -614,7 +607,8 @@ function sum_part1!(run::SumRun)
     end
     last || dbg_grincr_sdi!(s, false)                          # grincr.f:235-248
     dbg_sec!(s, :sstage1)
-    s.control.strclass_on && dbg_any(s) && (last ? dbg_sstage_last!(s) : dbg_sstage!(s, 1))
+    sstage1() = (update_cccoef!(s, 1); s.control.strclass_on && dbg_any(s) && dbg_sstage!(s, 1); nothing)         # grincr.f:251 / fvs.f:459
+    last ? text_late(sstage1, s, :sstage_last) : sstage1()                       # the last one follows the last DISPLY, whose tables are written later here
     if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
         _density_report!(s)
         rep = structure_report(s)
@@ -692,7 +686,7 @@ function _sum_ffe_reports(run::SumRun, fire_this_cycle::Bool)
     if potfire_collect !== nothing && s.fire !== nothing && s.fire.active && !last && !fire_this_cycle
         seam || _density_report!(s)
         _vtp = !seam && _fm_will_triple(s)     # FMMAIN's FMCBA/FMPOCR run on the TRIPLEd list in a tripling cycle (fmcba.f:189-203)
-        fmcba!(s; load_dead = (s.variant isa CentralRockies) ? s.fire.fuels_init : true, vtrip = _vtp)
+        fmcba!(s; vtrip = _vtp)
         pfr = fmpofl_report(s, Int(r.year); cyclen = per, seam = false, vtrip = _vtp)   # FMEFF/FMPTRH at the FMMAIN seam below
         # FMPOFL's fatal FMGFMV (fmmain.f:196-198): FMSOUT/FMSSUM (and FMPOCR's profile, below) already wrote this year
         s.control.fatal && s.control.fatal_year == 0 && (s.control.fatal_year = Int32(r.year); s.control.fatal_snags = true)
@@ -724,8 +718,7 @@ function sum_part3!(run::SumRun, wwpb_barrier)
     (; cutlist_collect, atrtlist_collect, strclass_collect, dbs_out, met, ffe_on, g, s2_on) = run.kw
     (; cc_prev, prev_increment, s2b, s2a) = run
     di(x) = trunc(Int, x + 0.5)
-    run.fire_now = fire_this_cycle = !last && _ffe_kill_due(s)   # OPCYCL: cycle range contains fire_year
-    last && _sum_ffe_reports(run, fire_this_cycle)[1]()
+    last && _sum_ffe_reports(run, false)[1]()
     if !last
         (ffe_on && _sum_hvproj(s)) && (s.fire.fmcrow_on = true)      # so CUTS sees the CROWNW of the last cycle (none in the first): no slash of the trees cut there
         # apply this cycle's scheduled thin (CUTS) BEFORE growth; report the removed
@@ -748,9 +741,8 @@ function sum_part3!(run::SumRun, wwpb_barrier)
         s.cover === nothing || cover_grincr!(s.cover, s)
         dbg_sec!(s, :svout1)
         svs_grincr!(s)          # grincr.f:287 SVOUT "Beginning of cycle" (ICYC>1), after EVMON/ECSTATUS, before CUTS
-        (s.control.ev_x.api !== nothing && s.control.ev_x.ppe === nothing) && cuts_entry_tredel!(s; save_ptbal = true)                       # with nothing to cut, grow_cycle! does it: after stop points 3 and 4
         dbg_sec!(s, :cuts)
-        rem = cuts!(s; fint = Float32(per))
+        rem = cuts!(s; fint = Float32(per), shorten = s.control.ev_x.ppe === nothing)
         rem.tpa > 0f0 && (s.control.ev_x.rd_dense = nothing)     # DENSE (grincr.f:305-312)
         if cutlist_collect !== nothing
             push!(cutlist_collect, (r.year, per, s.control.cutlist_capture))
@@ -760,9 +752,9 @@ function sum_part3!(run::SumRun, wwpb_barrier)
             push!(atrtlist_collect, (r.year, per, s.control.atrtlist_capture))
             s.control.atrtlist_capture = nothing
         end
-        update_cccoef!(s, 2)    # SSTAGE(2, ICYC) entry (grincr.f:355, after CUTS)
         # FVS_StrClass AFTER-thin row (Removal_Code 1), post-cuts! (identical to the cd=0 row on a no-thin cycle).
         dbg_sec!(s, :sstage2)
+        update_cccoef!(s, 2)    # SSTAGE(2, ICYC) entry (grincr.f:355, after CUTS)
         s.control.strclass_on && dbg_any(s) && dbg_sstage!(s, 2; after_cuts = true)
         if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
             _density_report!(s)
@@ -775,8 +767,7 @@ function sum_part3!(run::SumRun, wwpb_barrier)
             s.control.ev_x.api_dense = nothing
             s.density.ptbal_stale_n = -1     # grincr.f:305-312 post-thin DENSE: PTBALT is fresh (nothing stale to restore)
             # its IND: CUTS's re-sort if a TREDEL deleted records, else (first cycle) still CRATET's
-            compute_density!(s; cratet_ind = (_fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) &&
-                                              !s.density.ind_resorted))
+            compute_density!(s; cratet_ind = s.control.cycle == Int32(0) && !s.density.ind_resorted)
             dbg_line!(s, :dense_cut, "(' CALLING DENSE (POST THIN), CYCLE=',I3)", dbg_icyc(s))
             dbg_any(s) && dbg_dense!(s, _mr_ind(s))
             (s.cover !== nothing && s.cover.active) && (k0 = dbg_sec!(s, :cvcut); cover_post_thin!(s.cover, s, rem.cuft, Float32(per)); dbg_sec!(s, k0))   # behind SILFTY
@@ -824,17 +815,18 @@ end
 
 "The rest of GRINCR, and GRADD as far as stop point 5."
 function sum_part5!(run::SumRun, wwpb_barrier)
-    s = run.s; c = run.c; r = run.row; per = run.per; rem = run.rem; fire_this_cycle = run.fire_now
+    s = run.s; c = run.c; r = run.row; per = run.per; rem = run.rem
     (; carbon_collect, potfire_collect, hrvcarbon_collect, canprof_collect, dbs_out, ev_ffe, carbon_on, ffe_on, tmoth) = run.kw
-    snaginit_pending = run.snaginit_pending; fire_cycle = carbon_on && fire_this_cycle
+    snaginit_pending = run.snaginit_pending
     if c != run.kw.ncyc
         if tmoth                                                    # DFTMGO (grincr.f:415)
             dbg_sec!(s, :dftmgo)
             dftm_go!(s)
-            ncyc = Int(s.control.ncycle_eff); run.kw = merge(run.kw, (ncyc = ncyc,)); per = cycle_period_at(s.control, c); r.period = per
-            fire_this_cycle = _ffe_kill_due(s); fire_cycle = carbon_on && fire_this_cycle
-            run.per = per; run.fire_now = fire_this_cycle
+            ncyc = Int(s.control.ncycle_eff); run.kw = merge(run.kw, (ncyc = ncyc,)); per = cycle_period_at(s.control, c); r.period = run.per = per
         end
+        ev_undefined_fires!(s)
+        run.fire_now = fire_this_cycle = _ffe_kill_due(s)           # a fire of this cycle (OPCYCL), also one that an event of EVMON(2) has ordered
+        fire_cycle = carbon_on && fire_this_cycle
         (_ffe_reports!, _ev_snap) = _sum_ffe_reports(run, fire_this_cycle)
         _carb_push(st; vtrip::Bool = false) = _carb_row!(st, r, carbon_collect; vtrip = vtrip)
         s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, rem.tpa > 0f0, false)   # disply.f:428 DBSCARBBIOSUMRY
@@ -920,10 +912,10 @@ function sum_part5!(run::SumRun, wwpb_barrier)
                         pfr = fmpofl_report(st, Int(r.year); cyclen = per, fire_basis = true)
                         pfr === nothing || push!(potfire_collect, (r.year, pfr, c == 0))   # c==0 ⇒ ICYC 1 (DBSFMPFC)
                         (ev_ffe && pfr !== nothing) && _ev_snap(st)
-                    elseif fire_this_cycle && st.fire !== nothing && st.fire.active && fmshrub_variant(st.variant) && Int(st.fire.burnyr) == Int(r.year)
-                        # the post-burn FMCFMD3 (fmmain.f:189-190) still calls FMSHRUB without a PotFire report
+                    elseif fire_this_cycle && st.fire !== nothing && st.fire.active && fmshrub_variant(st.variant)
+                        # FMCFMD3 calls FMSHRUB without a PotFire report too: in FMBURN each year (also when only piles burned), again after a fire (fmmain.f:189-190)
                         select_fuel_models(st, fuel_moisture(1, st.variant); fire_basis = true, year = Int(r.year),
-                                           shrub_phase = 2)
+                                           shrub_phase = Int(st.fire.burnyr) == Int(r.year) ? 2 : 1)
                     end
                     fm_end(st, pfr)
                     snaginit_pending && (ffe_add_snaginit!(st); snaginit_pending = false)   # the FMSNAG of the annual loop that follows
@@ -1016,7 +1008,7 @@ function sum_part7!(run::SumRun, wwpb_barrier)
         if (climate_collect !== nothing || mr_climrept(s)) && s.climate !== nothing && s.climate.active
             rep = something(s.climate.pending_report, climate_report(s; report_year = Int(r.year), fint = per))
             climate_collect === nothing || push!(climate_collect, (Int(r.year), rep))
-            mr_climate!(s, Int(r.year), rep)
+            s.climate.pending_report === nothing && mr_climate!(s, Int(r.year), rep)
         end
         if ffe_on                                   # crown-lift from THIS growth (FMSDIT) + FMOLDC snapshot
             # FMSDIT runs in the cycle that follows: CYCLEN = IY(ICYC+1)-IY(ICYC) is that cycle's length (fmsdit.f:77)
@@ -1038,15 +1030,13 @@ function sum_part7!(run::SumRun, wwpb_barrier)
     write_sum_row(io, rout; metric = met)
     _mrep(s) === nothing || push!(_mrep(s).sumrows, rout)
     # a landscape's last STOPRT comes behind RESAGE (grcend.f:49, groend.f:49), its summary row was stored ahead of it
-    last && (mr_final!(s, Int(ppe_link(s) === nothing ? r.age : stand_age_at(s, r.year))); dbg_sstage_out!(s))
+    last && (mr_final!(s, Int(ppe_link(s) === nothing ? r.age : stand_age_at(s, r.year))); text_late_out!(s, :sstage_last))
     mr_screen_row!(s, r)
-    # the final DISPLY (fvs.f:439-454): OLDTPA/OLDBA/ORMSQD/ODR016/SDIBC/SDIBC2 of the projected stand, BTSDIX the last
-    # GRINCR's, the volumes OCVCUR(7)…, no removals; the classes are this row's (its FORTYP ran at the previous DISPLY).
+    # the final DISPLY (fvs.f:439-454): OLDTPA/OLDBA/ORMSQD/ODR016/BTSDIX/SDIBC/SDIBC2 of the projected stand, the
+    # volumes OCVCUR(7)…, no removals.
     if s2_on && last && !s.control.fatal
-        fb = summary2_final(s, s2b)
-        append!(summary2_collect, summary2_rows(r, fb, nothing, s2acc[1], s2acc[2], copy(s2tr), true,
-                                                r.sizecls, r.stockcls, r.fortype; met = met,
-                                                east = s.variant isa Ontario, g = g))
+        fb = summary2_before(s, _ev_dense(s).tprob)
+        append!(summary2_collect, summary2_rows(r, fb, nothing, s2acc[1], s2acc[2], copy(s2tr), true; met = met, east = s.variant isa Ontario, g = g))
     end
     collect_rows === nothing || push!(collect_rows, rout)
     run.snaginit_pending = snaginit_pending
@@ -1139,22 +1129,14 @@ function summary2_after(s::StandState, rem, b)
      rem = rv, rtpa = rv[1] / g, rtcuft = rv[2] / g, rmcuft = rv[3] / g, rscuft = rv[4] / g, rbdft = rv[5] / g)
 end
 
-# fvs.f:439-452 before the final DISPLY: OLDTPA=TPROB, OLDBA=BA, ORMSQD=RMSQD, ODR016=DR016, SDICLS ⇒ SDIBC/SDIBC2; BTSDIX is
-# not recomputed (the last GRINCR's); the volumes are the final row's OCVCUR(7)… (ICYC > NCYC).
-function summary2_final(s::StandState, blast)
-    dn = _ev_dense(s)
-    fb = summary2_before(s, dn.tprob)
-    merge(fb, (sdimax = blast === nothing ? fb.sdimax : blast.sdimax,))
-end
-
 _s2nint(x::Float32) = Int(round(x, RoundNearestTiesAway))
 
 # The DBSSUMRY2 row(s) of summary row `r` (one; two — RmvCode 1 then 2 — when the cycle removed trees): `b`/`a` the before/
-# after-thin densities, `acc`/`mort` OACC(7)/OMORT(7)/GROSPC, `tr` the TRTPA… sums, `final` ICYC > NCYC; `szcl`/`stcl`
-# ISZCL/ISTCL and `ifortp` IFORTP at DISPLY (the metric build binds IFORTP, the imperial IOSUM(18,ICYC)). Each row is the
-# column tuple after CaseID, StandID.
-function summary2_rows(r::SummaryRow, b, a, acc::Float32, mort::Float32, tr::Vector{Float32}, final::Bool,
-                       szcl::Integer, stcl::Integer, ifortp::Integer; met::Bool, east::Bool, g::Float32)
+# after-thin densities, `acc`/`mort` OACC(7)/OMORT(7)/GROSPC, `tr` the TRTPA… sums, `final` ICYC > NCYC. Forest type, size and
+# stocking class are those of the row's year; FVS writes the two classes (in BC and ON also the type) as DISPLY has just computed
+# them for the next row, and in BC and ON the accretion and mortality of the last cycle into the last row
+# (summary2_size_stocking_class.patch, metric_summary2_last_row.patch). Each row is the column tuple after CaseID, StandID.
+function summary2_rows(r::SummaryRow, b, a, acc::Float32, mort::Float32, tr::Vector{Float32}, final::Bool; met::Bool, east::Bool, g::Float32)
     D = Float64
     iccf = r.ccf; itopht = r.topht; iosdi = r.sdi
     izsdi = _s2nint(b.sdi2); irsdi = _s2nint(b.sdi)
@@ -1166,15 +1148,13 @@ function summary2_rows(r::SummaryRow, b, a, acc::Float32, mort::Float32, tr::Vec
     iprdlen = r.period
     sdix = _s2nint(b.sdimax); btsdix = b.sdimax
     dprelden = D(Float32(iosdi) / btsdix)
-    # imperial: no accretion/mortality on the final row; metric: OACC(7)/OMORT(7) as left by the last cycle
-    dpacc = (final && !met) ? 0.0 : D(acc); dpmort = (final && !met) ? 0.0 : D(mort)
+    dpacc = final ? 0.0 : D(acc); dpmort = final ? 0.0 : D(mort)
     dpmai = D(Float32(r.mai))
     ihrvc = 0
     if !final
         dprtpa = D(a.rtpa); dprtcuft = D(a.rtcuft); dprmcuft = D(a.rmcuft); dprscuft = D(a.rscuft); dprbdft = D(a.rbdft)
         dprtpa > 0.0 && (ihrvc = 1)
     end
-    ifrtp = met ? Int(ifortp) : r.fortype
     rows = Tuple[]
     for _ in 1:2
         if ihrvc == 1
@@ -1184,13 +1164,13 @@ function summary2_rows(r::SummaryRow, b, a, acc::Float32, mort::Float32, tr::Vec
             A = D(ACRE_TO_HA); F3 = D(FT3PACRE_TO_M3PHA)
             row = (r.year, ihrvc, r.age, dptpa / A, dptptpa / A, dpba * D(FT2PACRE_TO_M2PHA),
                    _s2nint(Float32(iosdi) / ACRE_TO_HA), iccf, _s2nint(Float32(itopht) * FT_TO_M), dpqmd * D(IN_TO_CM),
-                   dptcuft * F3, dptptcuft * F3, dpmcuft * F3, dptpmcuft * F3, dpbdft * 0.0, dptpbdft * 0.0,
-                   dprtpa / A, dprtcuft * F3, dprmcuft * F3, dprbdft * 0.0,
-                   iprdlen, dpacc * F3, dpmort * F3, dpmai * F3, ifrtp, Int(szcl), Int(stcl))
+                   dptcuft * F3, dptptcuft * F3, dpmcuft * F3, dptpmcuft * F3, dpbdft * F3, dptpbdft * F3,
+                   dprtpa / A, dprtcuft * F3, dprmcuft * F3, dprbdft * F3,
+                   iprdlen, dpacc * F3, dpmort * F3, dpmai * F3, r.fortype, Int(r.sizecls), Int(r.stockcls))
         else
             row = (r.year, ihrvc, r.age, dptpa, dptptpa, dpba, iosdi, izsdi, irsdi, sdix, dprelden, iccf, itopht,
                    dpqmd, dpdr, dptcuft, dptptcuft, dpmcuft, dptpmcuft, dpscuft, dptpscuft, dpbdft, dptpbdft,
-                   dprtpa, dprtcuft, dprmcuft, dprscuft, dprbdft, iprdlen, dpacc, dpmort, dpmai, ifrtp, Int(szcl), Int(stcl))
+                   dprtpa, dprtcuft, dprmcuft, dprscuft, dprbdft, iprdlen, dpacc, dpmort, dpmai, r.fortype, Int(r.sizecls), Int(r.stockcls))
         end
         push!(rows, row)
         ihrvc == 0 && break
@@ -1258,7 +1238,7 @@ end
 
 function summary_row(s::StandState; period::Int = 0, total_removed_merch::Real = 0,
                      accretion::Real = 0, mortality::Real = 0, cycle0::Bool = false,
-                     final_row::Bool = false, mai_zero::Bool = false)
+                     mai_zero::Bool = false)
     g = s.plot.gross_space
     dt(x) = trunc(Int, x + 0.5f0)
     # Metric variants (BC, Ontario): this row holds disply.f's IMPERIAL per-acre IOSUM stage (the same integers
@@ -1286,7 +1266,7 @@ function summary_row(s::StandState; period::Int = 0, total_removed_merch::Real =
     # BM cycle-0 row: FVS's AVH (DENSE at cratet.f:692 / AVHT40 :624) walks the IND CRATET left — the IND1-seeded
     # RDPSRT(.FALSE.) of cratet.f:166 when no dead were deleted (:197 skips :270), else :270's fresh sort
     # (bm_cratet_ind!). A fresh sort here broke 40-TPA-cutoff DBH ties (23900114010900 PP/GF 8.3": 45 vs live 46).
-    toph = dt(stand_top_height(s; cratet_ind = cycle0 && _fvs_ind_lifecycle(s.variant)))
+    toph = dt(stand_top_height(s; cratet_ind = cycle0))
     qmd  = Float64(stand_qmd(s))   # QSDBT=ORMSQD (REAL): sumout.f:209 binds it whole to FVS_Summary; the .sum prints F5.1
     t = s.trees
     # STRICTLY SEQUENTIAL Float32 accumulation (ACC += VOL[i]·PROB[i], i=1..n) to match FVS's DISPLY DO-loop

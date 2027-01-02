@@ -158,22 +158,9 @@ end
         @test yr(c0) == 2018 && tpa(c0) == 2300 && sdi(c0) == 311   # DM-free ingest = oracle bit-exact
         cN = rows[end]
         @test yr(cN) == 2137
-        # jl SELF-snapshot (regression guard), NOT an oracle match: live gives SDI 936 here. The 2026-09-23
-        # variant_bratio fix (BC's UPDATE was growing DBH by DG/0.80 instead of BC's constant BARK1 — the same
-        # bug behind BC's supposed "+36% baseline-BA straddle", now within ±1 BA of live on the RD fixture)
-        # moved this from 1075/1303 to 1088/1241, i.e. toward live but not onto it. BC's remaining
-        # young-dense-lodgepole self-thin gap stays OPEN for the BC campaign.
-        # 2026-09-27 (#259): 1088/1241 → 1087/1240 — the metric .sum is now sumout.f's two-stage INT(IOSUM/ACRtoHA)
-        # of disply.f's imperial integers (was a one-stage NINT(x·2.471)); the c0 oracle row above is unchanged.
-        # 2026-10-04: 1087/1240 → 1092/1240 — ccfcal.f's PN-derived CCF for EP/AT/AC/OH (bc_tree_ccf returned 0 for them),
-        # which feeds RELDEN/CCF in the crown and small-tree models.
-        # 2026-10-05: live FVSbc_dbfix on this key (with the MISTOE block's missing END added; jl tolerates its absence)
-        # prints 2137 TPA 773 / BA 49 / SDI 936. After the west-kcwa-2 BC mistletoe/crown/REGENT fixes jl prints
-        # 768 / 49 / 936: SDI and BA now equal live; TPA is 5/ha low (open, BC campaign).
-        # 2026-10-05 (bc-port): 768 → 773 == live — the backdated crown BAL on OLDBA (crown.f:472) and the cycle-0 dead-record
-        # crown dub / volumes / REGENT density fixes; TPA, BA and SDI now all equal live.
+        # FVSbc with the repairs of test/harness/sweep/reference on this key (END added): 775 trees, BA 49, SDI 936. Official FVS: 773 / 49 / 936,
+        # with the height growth of small trees of canada/bc/regent.f (docs/FVS_SOURCE_BUGS.md)
         ba(r) = parse(Int, r[4])
-        @test sdi(cN) == 936 && ba(cN) == 49          # == live
-        @test tpa(cN) == 773                          # == live
+        @test (tpa(cN), ba(cN), sdi(cN)) == (775, 49, 936)
     end
 end

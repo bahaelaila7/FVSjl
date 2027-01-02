@@ -25,10 +25,10 @@ end
 # text so the engine reads it through the same KEYRDR path; `.key`/anything else is
 # read verbatim. The base path (used to locate the companion `.tre`/`.csv`) is the
 # input minus its extension.
-function _keyword_reader(keypath::AbstractString)
+function _keyword_reader(keypath::AbstractString, variant::AbstractVariant)
     ext = lowercase(splitext(keypath)[2])
     if ext == ".yaml" || ext == ".yml"
-        text = keyfile_string(read_keywords_yaml(keypath))
+        text = keyfile_string(read_keywords_yaml(keypath; variant))
         return KeywordReader(IOBuffer(text)), first(splitext(keypath))
     end
     return open(io -> KeywordReader(io), keypath), strip_key_ext(keypath)
@@ -364,7 +364,7 @@ Convenience: open `keypath`, build a fresh state, and initialize the FIRST stand
 function initialize(keypath::AbstractString; variant::AbstractVariant = Southern(),
                     faithful::Bool = true)
     s = StandState(variant; faithful = faithful)
-    kr, base = _keyword_reader(keypath)            # accepts .key OR .yaml/.yml (structured or positional)
+    kr, base = _keyword_reader(keypath, variant)   # accepts .key OR .yaml/.yml (structured or positional)
     reason = initialize!(s, kr, base)
     return s, reason
 end
@@ -390,13 +390,14 @@ mutable struct StandReader
     report::Union{Nothing,Tuple{String,String}}    # run date and time, when a main report is wanted
     tail::Vector{UInt8}                            # the report of cards after the last PROCESS that make no stand
     code::Int32                                    # and their ICCODE: 2 for a file without STOP
+    left::Union{Nothing,StandState}                # those cards
 end
 function StandReader(keypath::AbstractString; variant::Union{AbstractVariant,Nothing} = nothing, faithful::Bool = true,
                      report::Union{Nothing,Tuple{String,String}} = nothing)
     variant = _resolve_variant(keypath, variant)   # explicit arg wins; else YAML `variant:`; else SN
-    kr, base = _keyword_reader(keypath)
+    kr, base = _keyword_reader(keypath, variant)
     kr.name = _ckeyfn(keypath)
-    return StandReader(kr, base, variant, faithful, nothing, false, 0, false, report, UInt8[], Int32(0))
+    return StandReader(kr, base, variant, faithful, nothing, false, 0, false, report, UInt8[], Int32(0), nothing)
 end
 Base.IteratorSize(::Type{StandReader}) = Base.SizeUnknown()
 Base.eltype(::Type{StandReader}) = StandState
@@ -408,7 +409,6 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
     kr = r.kr; prev = r.last
     s = StandState(r.variant; faithful = r.faithful)
     if prev !== nothing
-        s.control.ak_forfound = prev.control.ak_forfound   # ak/forkod.f SAVEd FORFOUND (forkod_errgro.jl)
         s.control.dbs_out_file = prev.control.dbs_out_file # DSNOUT stays open across stands (DBSINIT does not reset it)
         for f in (:dg_cor2, :htg_cor2, :regh_cor2)         # COR2, HCOR2, RCOR2 (base/keywds' BLOCK DATA only): GRINIT sets just their switches, so
             copyto!(getfield(s.control, f), getfield(prev.control, f))   # REUSCORD, REUSCORH and REUSCORR find what READCOR* of an earlier stand read
@@ -418,14 +418,13 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
     s.control.dbs_case_no = r.ncase + 1
     if r.report !== nothing                                                # LFLAG=.TRUE. (fvs.f:94): each stand starts a page
         s.control.ev_x.mrep = MainReport(r.report...)
-        prev === nothing || (e = _mrep(s).e; q = prev.plot; e[:ipvec] = prev.control.ipvec; e[:imodty] = Int(q.model_type);   # still in COMMON
+        prev === nothing || (e = _mrep(s).e; q = prev.plot; e[:imodty] = Int(q.model_type);   # still in COMMON
                              e[:fortyp0] = (Int(q.size_class), Int(q.stocking_class), Int(q.inv_forest_type)))
         prev === nothing || for u in (:joregt, :josum1, :lscrn, :joscrn, :hab_pcom, :sitset_si); haskey(_mrep(prev).e, u) && (_mrep(s).e[u] = _mrep(prev).e[u]); end      # JOREGT, JOSUM, PCOM: no stand resets them
         kr.rep_state = s; kr.heading_done = false
         dbg_new_stand!(s, kr)
     end
-    kr.icl1 = 0                                     # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it
-    prev === nothing || copyto!(s.control.ipvec, prev.control.ipvec)      # IPVEC is COMMON: a stand without trees prints the number left in it (intree.f:346)
+    empty!(kr.icl1)                                 # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it
     reason = initialize!(s, kr, r.base; inherited_format = prev === nothing ? "" : prev.control.tree_format,
                          inherited_seed = prev === nothing ? nothing : prev.rng.ss, inherited_jsp = prev === nothing ? nothing : prev.coef.code_alpha)
     r.dbsinit = s.control.dbs_inited
@@ -443,8 +442,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
         # (MEASURED FVSop_up: keyfile without STOP ⇒ an extra case, StandID blank after REWIND, carrying FVS02).
         reason === :eof && errgro!(s, 2; irecnt = kr.record_count)
         if isempty(s.control.error_msgs) && s.control.case_snap === nothing        # a case that DSNOUT or STANDSQL opened stays in the database
-            r.report === nothing || (r.tail = mr_take!(s))
-            r.code = s.control.error_code
+            r.code = s.control.error_code; r.left = s
             return nothing
         end
         # no keyword read ⇒ LFIRST stayed .TRUE., GRINIT never ran ⇒ NPLT is still the previous stand's

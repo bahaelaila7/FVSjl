@@ -64,7 +64,7 @@ _api_int(x::Real) = Base.unsafe_trunc(Int32, x)                          # INT(a
 function fvsDimSizes(x)
     v = api_view(x); s = v.s
     return (ntrees = _api_n(v), ncycles = s === nothing ? 0 : _api_ncyc(s), nplots = s === nothing ? 0 : Int(s.plot.points_inv),
-            maxtrees = variant_maxtre(v.variant), maxspecies = nspecies(v.variant), maxplots = v.variant isa Union{BritishColumbia,Ontario,Teton} ? 200 : MAXPLT, maxcycles = MAXCYC)
+            maxtrees = variant_maxtre(v.variant), maxspecies = nspecies(v.variant), maxplots = variant_maxplt(v.variant), maxcycles = MAXCYC)
 end
 _api_ncyc(s::StandState) = Int(s.control.ncycle_eff) > 0 ? Int(s.control.ncycle_eff) : Int(s.control.ncycle)      # NCYC
 
@@ -157,7 +157,7 @@ _api_dg(v::ApiView, i::Int)::Float32 = (t = v.s.trees; v.s.control.cycle == 0 &&
                                         something(_cycle1_do220_dg(v.s, i), t.diam_growth[i]) : t.diam_growth[i])
 # WK2(I): the dead of the last cycle. Before the first cycle's growth it is what the calibration has left there.
 _api_wk2(v::ApiView, i::Int)::Float32 = (s = v.s; w = s.calib.dub_wk2;
-                                         s.control.cycle == 0 && 1 <= v.stop <= 4 && length(w) == s.trees.n ? w[i] : s.trees.mort_pa[i])
+                                         s.control.cycle == 0 && 1 <= v.stop <= 4 && length(w) == s.trees.n && w[i] != DG_DONE ? w[i] : s.trees.mort_pa[i])
 # ICR(I) after the fire model and before CROWN: negative where FMKILL has set it (fire/base/fmkill.f:92-94), which CROWN then keeps (crown.f,
 # "ICR(I) WAS CALCULATED ELSEWHERE"). The engine holds that crown in `crown_bypass`; a positive value of the caller takes the mark away.
 _api_burned(v::ApiView, i::Int) = (f = v.s.fire; (v.stop == 5 || v.stop == 6) && f !== nothing && i <= length(f.crown_bypass) && f.crown_bypass[i] != 0)
@@ -236,6 +236,7 @@ function fvsTreeAttr(x, name::AbstractString, action::AbstractString, attr::Abst
     if !(late && nm == "tpa")
         _api_before_update(() -> for i in eachindex(attr); f[2](v, i, attr[i]); end, v, nm in ("dbh", "ht", "cratio", "dg", "htg", "species"))
     end
+    nm == "species" && spesrt_reorder!(v.s.trees)                         # SPESRT, as after added trees (docs/patches/treeattr_species_sort.patch)
     late && _api_take_mort!(v, prob)
     _api_oc6(v) && oc_recrown!(v.s)
     return 0
@@ -280,13 +281,15 @@ function fvsAddTrees(x, dbh::AbstractVector, species::AbstractVector, ht::Abstra
         end
         t.dbh[n] = Float32(dbh[i]); t.species[n] = _api_int(species[i]); t.height[n] = Float32(ht[i])
         t.crown_pct[n] = _api_int(cratio[i]); t.plot_id[n] = _api_int(plot[i]); t.tpa[n] = Float32(tpa[i])
-        t.mort_code[n] = Int32(2); t.birth_age[n] = 5f0; t.age_known[n] = false; t.zrand[n] = -999f0
+        t.mort_code[n] = Int32(2); t.birth_age[n] = 5f0; t.age_known[n] = false; t.lbirth[n] = false; t.zrand[n] = -999f0
         t.tree_id[n] = Int32(10000000 + icyc * 10000 + n)
+        wpbr_brestb!(s, n, 5)                                             # BRESTB, as for the trees of ESTAB (docs/patches/addtrees_blister_rust.patch)
         s.density.point_bal[n] = 0f0
         isempty(v.common.pct6) || (push!(v.common.pct6, 0f0); push!(v.common.pbal6, 0f0))
         s.density.ptbal_stale_n == n - 1 && (s.density.ptbal_stale[n] = 0f0; s.density.ptbal_stale_n = n; push!(s.density.pct_stale, 0f0))
         t.cut_code[n] = 0; t.plot_size[n] = 0f0; t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0      # (apisubs.f:849-866 sets none of them)
         t.crown_width[n] = cwcalc_crwdth(s, Int(t.species[n]), t.dbh[n], t.height[n], t.crown_pct[n])
+        dbg_any(s) && dbg_at_stop(() -> dbg_cwcalc!(s, t.species[n], t.dbh[n]), s)
         v.grow === nothing || push!(prob, t.tpa[n])
         c = s.calib                                                       # OC at stop point 5: these are the values before UPDATE (`_api_before_update`)
         if v.stop == 5 && s.variant isa OregonCoast && oc_inline(s) && length(c.oc_dbh0) == length(c.oc_direct) == n - 1
@@ -296,6 +299,7 @@ function fvsAddTrees(x, dbh::AbstractVector, species::AbstractVector, ht::Abstra
     end
     v.stop == 6 && (s.plot.basal_area = ba)
     v.grow === nothing || (v.grow.old_tpa = prob)
+    (icyc == 1 && 1 <= v.stop <= 4 && (n0 == 0 || !isempty(s.calib.dub_wk2))) && dg_done!(s)      # they have grown nothing so far
     rd_estb_sync!(s)                                                      # RDESTB: the root disease model knows them, as it knows those of ESTAB
     mr_ifst!(s)                                                           # IFST = 1
     spesrt_reorder!(t)                                                    # SPESRT; RDPSRT(...,.TRUE.)
@@ -445,7 +449,7 @@ function api_stop!(a::ApiCommon, s::StandState, stop::Int; ffe::Bool = false, th
         empty!(a.pct6); empty!(a.pbal6)
         if c.cycle == 0
             @views fill!(d.point_bal[n+1:end], 0f0)                           # the inventory's dead records have their PTBALT elsewhere
-            _ev_load_first!(s)                                                # EVTSTV(-1) (fvs.f:369)
+            dbg_mute(() -> _ev_load_first!(s), s)                             # EVTSTV(-1) (fvs.f:369); its text is that of dbg_evtstv_first!
             api_tstv!(a, s); empty!(c.ev_tstv); c.ev_tstv_cycle = Int32(-1)
             for k in ("BSDIMAX", "BSDI", "BSDI2", "MAI", "BHTWTBA", "BDBHWTBA"); a.tstv[k] = 0f0; end     # evtstv.f:235-239, :351 RETURN
             fill!(ex.sstv, NaN32)
@@ -503,21 +507,25 @@ end
 
 Called before the caller's values change the tree list at the stop points 1 to 4, after which FVS runs no DENSE unless trees are
 cut or records deleted: keeps what the last DENSE left, for `grow_increments!` (which makes its own) and the event monitor. In the
-first cycle it also moves the calibration's DG and WK2 into the records, which are no longer the ones it was made for.
+first cycle it also moves the calibration's DG and WK2 into the records, which are no longer the ones it was made for. At stop
+point 6 it keeps the tree list, because the establishment works with the densities from before the change.
 """
 function api_keep_dense!(v::ApiView)
-    (v.s === nothing || !(1 <= v.stop <= 4)) && return
+    v.s === nothing && return
+    (x = v.s.control.ev_x; v.stop == 6 && x.api_trees === nothing) && (x.api_trees = deepcopy(v.s.trees))     # for the establishment (swap_dense_trees!)
+    1 <= v.stop <= 4 || return
     s = v.s; ex = s.control.ev_x; d = s.density; t = s.trees; n = Int(t.n)
-    if s.control.cycle == 0 && !isempty(s.calib.dub_wk2)
+    if s.control.cycle == 0 && any(!=(DG_DONE), s.calib.dub_wk2)
         g = Float32[_api_dg(v, i) for i in 1:n]; w = Float32[_api_wk2(v, i) for i in 1:n]
         copyto!(t.diam_growth, 1, g, 1, n); copyto!(t.mort_pa, 1, w, 1, n); copyto!(t.dg_prev, 1, g, 1, n)
-        empty!(s.calib.dub_wk2); empty!(s.calib.dub_wk3)
+        dg_done!(s)
     end
     ex.api_dense === nothing || return
     q = _ev_dense(s; cycle0 = s.control.cycle == 0)
     ind = Vector{Int32}(undef, n)                                              # IND: setting DBH does not sort it again
-    s.control.cycle == 0 && _fvs_ind_lifecycle(s.variant) && !d.ind_resorted ? bm_cratet_ind!(s, ind) : _rdpsrt!(view(t.dbh, 1:n), ind)
-    ex.api_dense = (q..., dr016 = _ev_dr016(s, q.tprob), ind = ind, sdiac = v.stop >= 3 ? (ex.api::ApiCommon).sdi[2] : NaN32)
+    s.control.cycle == 0 && !d.ind_resorted ? bm_cratet_ind!(s, ind) : _rdpsrt!(view(t.dbh, 1:n), ind)
+    ex.api_dense = (q..., dr016 = _ev_dr016(s, q.tprob), ind = ind, sdiac = v.stop >= 3 ? (ex.api::ApiCommon).sdi[2] : NaN32,
+                    ontcur = _ontcur_tpa(s), ocvcur = _ocvcur(s))                # CUTS takes the stocking from them (cuts.f:460)
     if d.ptbal_stale_n < 0
         copyto!(d.ptbal_stale, 1, d.point_bal, 1, n); d.ptbal_stale_n = n
         d.pct_stale = t.crown_ratio[1:n]
@@ -723,7 +731,8 @@ end
 
 Schedule activity `iactk` (base/oplist.f; e.g. 228 is THINDBH) in year `idt` with the parameters `prms` (at most 20). 1: `idt` is
 not positive; 2: `idt` is before this cycle or not before the end of the projection; 3: no stand in progress; 4: `iactk` is not
-an activity code, or is COMPUTE's.
+an activity code, or is COMPUTE's. Give all values of the activity: one that is missing at the end is 0, not that of the keyword's
+blank field.
 """
 function fvsAddActivity(x, idt::Integer, iactk::Integer, prms::AbstractVector{<:Real} = Float64[])
     v = api_view(x); s = v.s
@@ -732,7 +741,7 @@ function fvsAddActivity(x, idt::Integer, iactk::Integer, prms::AbstractVector{<:
     (idt < cycle_year_at(c, k) || idt >= cycle_year_at(c, _api_ncyc(s))) && return 2
     (iactk == 33 || !haskey(_OPLIST_KEY, Int(iactk))) && return 4
     idt <= 0 && return 1
-    api_opadd!(s, Int(idt), Int(iactk), Float32[Float32(p) for p in first(prms, 20)])
+    dbg_at_stop(() -> api_opadd!(s, Int(idt), Int(iactk), Float32[Float32(p) for p in first(prms, 20)]), s)
     op_incr!(s, _op_iy(s), k + 1, _api_ncyc(s))
     return 0
 end

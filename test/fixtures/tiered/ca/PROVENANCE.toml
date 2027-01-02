@@ -18,3 +18,4 @@ stands = ["23999387010900", "374401353489998", "22959652010497", "23742358010900
 excluded_no_live_output = []
 live_no_output_cases = 0
 mean_snag_height = "2027-01-01: 5 tables and summaries of runs with a fire, a salvage or dead trees with broken tops are values of the corrected FVS (test/harness/sweep/reference) with fmsadd_broken_top_mean_height; without that patch the same program gives the earlier values"
+faults_listed_as_unclear = "2027-01-01: 4 tables and summaries are values of the corrected FVS (test/harness/sweep/reference) with the patches of docs/FVS_SOURCE_BUGS.md, section Faults that were listed as unclear; without these patches the same program gives the earlier values"

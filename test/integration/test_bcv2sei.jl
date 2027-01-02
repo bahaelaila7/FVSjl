@@ -1,4 +1,4 @@
-# test_bcv2sei.jl — BC V2 (ESSF/MS/PP, LV2ATV) SEI recalibration (canada/bc/becset.f) vs the strict oracle FVSbc_up.
+# test_bcv2sei.jl — BC V2 (ESSF/MS/PP, LV2ATV) SEI recalibration (canada/bc/becset.f) vs the corrected FVSbc.
 #
 # BECSET resolves the stand's BEC site series into (IBEC, IBECX, IBECY) — from the KAM/CAR or NEL table, or CASE
 # DEFAULT (MSdk/01, renamed) — giving LLTDGOK, SEICON, JBECY and the ITYPE override. These feed:
@@ -32,11 +32,8 @@
 #            SBS form without the CCFL floor ⇒ FVS_CalibStats 'SM' rows
 #   ichh     NEL-ICHmw2/01 on SBS15h: the same calibration with the log-linear ST_COEF EDH (regent.f:1836-1841)
 # Five more (2026-12-24 gaps-1224):
-#   sbpsmk / sbsdw1  CAR-SBPSmk/01 / CAR-SBSdw1/01 on SBS15. Stock FVSbc_up traps (SIGFPE) on both — SBPS takes the log-linear
-#            HTGRL with the Zumrawi logistic constants (regent.f:1401 EXP overflow: INDEX('SBPS','SBS')=0) and the SBSdw1
-#            logistic exponent underflows (:1392). Goldened from the private patched oracle FVSbc_sthgzone (SBPS routed to the
-#            logistic model + the underflow guard; byte-identical to FVSbc_up wherever stock completes), see
-#            docs/FVS_SOURCE_BUGS.md and docs/patches/livecrash_bc_sthgzone.patch.
+#   sbpsmk / sbsdw1  CAR-SBPSmk/01 / CAR-SBSdw1/01 on SBS15: the logistic height growth of small trees (regent.f:1392-1401), on which
+#            official FVS stops (livecrash_bc_sthgzone.patch).
 #   sbsmmh10 / ichh10 / msdkh10  GROWTH FINTH 10 ⇒ NPER 2 in the small-tree height calibration (regent.f:1705-1734 DO 49
 #            BA/CCF projection from the measured DG + the per-subcycle EDH loop :1816-1863), in SBS / ICH / V2 MSdk;
 #            ichh10/msdkh10 on SBS15hd (SBS15h + measured DG).
@@ -45,16 +42,12 @@
 #            WCI 0 ⇒ stock dbscalib.f:180 LOG(1)/0; their FVS_CalibStats rows), then EP/OH's runaway DG drives an OH height
 #            negative (stock htgf.f V3HTG HTM**x); default periods, GROWTH 0 10 0 10 10, and GROWTH 0 5 0 10 5 (FINT 5 +
 #            FINTH 10: IFINT 5 = the inventory TreeList PrdLen, canada/bc/initre.f:2300).
-#   sbsepoh  KAM-SBSmm/03 on BIGEPOH (EP/OH only, 20-100 cm): the dgf.f CASE (11,15) DDS is read before any record of the call
-#            set it (stock: an undefined stack value ⇒ dgf.f:1987 trap; private: DATA DDS/0.0/, kept across calls) and
-#            morts.f:660 (1−RIPP)**FINT underflows.
-# Multi-stand keyfiles (cross-stand COMMON nothing resets between stands): carry_ich_sbs = ichh then sbsmm on SBS15 (the
-# ICH /DGCOEFFS/ slopes reach SBS's DGCONS-skipped species, dgf.f:2191 GOTO 11; STG%SD regent.f:2093-2106; the ICH-slope
-# heights reach the htgf.f:1656 SIZCAP); carry_v2_sbs = bigmsdk then sbsmm on BIGDG (V2big + measured DG: the V2
-# ATTEN reaches SBS's DGDRIV XNOB; bigmsdk's COR hits the BC-only dgdriv.f:611 ln(4) cap).
-# carry_ich_epoh / carry_v2_epoh (private oracle): ichh on SBS15 / bigmsdk on V2big, then sbsmm on EPOH / BIGEPOH — the
-# EP/OH-only SBS stand's first DGF record reads the DDS the previous stand's last record left (V3 and V2 branches alike).
-# Goldens (make_goldens.py, FVSbc_up 2026-12-23; V3 stands + CalibStats 2026-12-24): each .sum, plus a SHA-256 per stand×year over every
+#   sbsepoh  KAM-SBSmm/03 on BIGEPOH (EP/OH only, 20-100 cm): birch outside IDF and ICH, for which dgf.f CASE (11,15) sets no DDS
+#            (docs/patches/bc_dgf_birch_outside_idf_ich.patch), and morts.f:660 (1−RIPP)**FINT underflows.
+# Runs of two stands in different zones (carry_*): FVS took values of the first stand into the second (the slopes of /DGCOEFFS/, ATTEN, COR, the
+# DDS of the last record). In the corrected FVS and in FVSjl each stand is what it is in a run of its own (last testset).
+# All V3 stands: with the corrected height growth of small trees (bc_sbs_height_curve_sign, bc_sbs_error_units, bc_sthg_log_error .patch).
+# Goldens (make_goldens.py, FVSbc of test/harness/sweep/reference): each .sum, plus a SHA-256 per stand×year over every
 # FVS_TreeList_Metric column (CaseID excepted) at full Float64 bits, one over FVS_InvReference and one over FVS_CalibStats. So a 1-ULP difference in any tree record fails.
 # Both bit-level fixes the oracle measured are therefore locked:
 #   - the decimal POT literals (carkdc: .70 = 0x3F333333);
@@ -169,7 +162,7 @@ end
     @test _V2S_GOLD[("sbscal", "2020")] != _V2S_GOLD[("sbscal5", "2020")]
 end
 
-@testset "BC cross-stand COMMON carry: multi-stand keyfiles mixing BEC zones vs strict oracle" begin
+@testset "BC: two stands of different zones in one run vs the corrected FVS" begin
     tmpl = read(joinpath(_V2S_DIR, "stand.key.in"), String)
     d = mktempdir()
     cp(joinpath(_V2S_DIR, "stands.db"), joinpath(d, "stands.db"))
@@ -186,8 +179,10 @@ end
             end
         end
     end
-    # non-vacuity: the carried state changes the second stand (vs the same stand run alone)
-    @test _V2S_GOLD[("carry_ich_sbs:sbsmm", "2070")] != _V2S_GOLD[("sbsmm", "2070")]
-    # the EP/OH-only SBS stand reads the DDS the previous stand's last DGF record left (V3 ICH / V2 MSdk), not its own 0
-    @test _V2S_GOLD[("carry_v2_epoh:sbsmm", "2070")] != _V2S_GOLD[("sbsepoh", "2070")]
+    # the second stand is the same as in a run of its own
+    for y in ["2020", "2030", "2040", "2050", "2060", "2070", "inv", "cal"]
+        @test (y, _V2S_GOLD[("carry_ich_sbs:sbsmm", y)]) == (y, _V2S_GOLD[("sbsmm", y)])
+    end
+    rows(c) = last(readlines(joinpath(_V2S_DIR, "$c.sum.save")), 6)
+    @test rows("carry_v2_epoh") == rows("sbsepoh")
 end

@@ -31,6 +31,7 @@ def lraw(*f):                       # the same, left-justified: column 1 is not 
     return ''.join(str(x).ljust(10) for x in f) + '\n'   # consume would surface as an invalid keyword (FVS01)
 N = kw('NEWSPRED')
 S = 'YSM029-265'
+AGENT = kw('DMBCI', 1, 'PL') + lraw('50.', '50.', '50.', '50.') + lraw('50.', '50.', '50.', '50.') + lraw('5.', '5.', '5.', '5.')
 # case -> (stand, cards inside the MISTOE block after NEWSPRED, oracle[, keywords after the MISTOE block])
 CASES = {
     'ns': (S, '', 'up'),                                     # base NEWSPRED
@@ -70,6 +71,14 @@ CASES = {
     'flower': (S, kw('DMFLOWER', 0, 1), 'up'),               # opt 28
     'bci': (S, kw('DMBCI', 1, 'PL') + lraw('50.', '50.', '50.', '50.') + lraw('50.', '50.', '50.', '50.') +
             lraw('5.', '5.', '5.', '5.'), 'fix'),                                                          # opt 29
+    # opt 30 (misin_dmbca_schedule.patch: only the repaired reference applies an agent): one year; every cycle with the defaults of the blank
+    # fields; two agents with their own tables, years in and between cycles, heights; values outside the limits; an agent of another species
+    'bca': (S, AGENT + kw('DMBCA', 2030, 1, 1.0, 10.0), 'ref'),
+    'bcadef': (S, AGENT + kw('DMBCA', 0), 'ref'),
+    'bca2': ('YSM029-246', AGENT + kw('DMBCI', 3, 'FD') + lraw('10.', '20.', '30.', '40.') + lraw('0.', '5.', '60.', '90.') + lraw('1.', '2.', '8.', '20.') +
+             kw('DMBCA', 2024, 1, 0.5, 4.0) + kw('DMBCA', 2024, 3, 2.0, 15.0) + kw('DMBCA', 2041, 3, 1.0, 25.0), 'ref'),
+    'bcalim': (S, AGENT + kw('DMBCA', 2030, 9, 99.0, 999.0) + kw('DMBCA', 2035, 1, 99.0, 999.0) + kw('DMBCA', 2040, 0, -1.0, -5.0), 'ref'),
+    'bcasp': (S, kw('DMBCI', 2, 'FD') + lraw('50.', '50.', '50.', '50.') * 2 + lraw('5.', '5.', '5.', '5.') + kw('DMBCA', 2030, 2), 'ref'),
     # base-model seams: a whole-record thin (TREDEL moves zero the moved records' DM pools, TREMOV MISGET/MISPUT; DMSHAP's
     # stand TPA = MAX(TPROB, OLDTPA) with OLDTPA the pre-thin TPROB), a BA thin, and a SIMFIRE cycle (the fire-cycle
     # MISMRT runs only IF(DMFLAG), which NEWSI leaves .FALSE. without MISTPINF)

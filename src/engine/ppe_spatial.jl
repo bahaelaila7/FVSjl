@@ -91,14 +91,6 @@ function ppe_splaar(sp::PpeSpace, i::Int)::Union{Nothing,Float32}
     a = sp.las[sp.laord[i]].area
     return a == -99999f0 ? nothing : a
 end
-# SPLADS. `I.LE.NLAS` compares a stand number with the number of location records: stands past it have no distance.
-function ppe_splads(sp::PpeSpace, i::Int, j::Int)::Union{Nothing,Float32}
-    (i <= length(sp.las) && i <= length(sp.laord) && sp.laord[i] != 0 && j <= length(sp.laord) && sp.laord[j] != 0) || return nothing
-    a = sp.las[sp.laord[i]]; b = sp.las[sp.laord[j]]
-    (a.x == -99999f0 || b.x == -99999f0) && return nothing
-    x = a.x - b.x; y = a.y - b.y
-    return sqrt(x * x + y * y)
-end
 
 # SPNBEX: for the stands of the run, the neighbour records (NBID2, KEYLST) and the length of all borders (EDGE). Returns IRC.
 function ppe_spnbex!(sp::PpeSpace, ids::Vector{String}, isrt::Vector{Int})::Int
@@ -177,5 +169,3 @@ function ppe_spnbbd(sp::PpeSpace, ii::Int, jj::Int)::Union{Nothing,Float32}
     end
     return nothing
 end
-"SPNBED: the length of a stand's borders, or `nothing`."
-ppe_spnbed(sp::PpeSpace, i::Int)::Union{Nothing,Float32} = i > sp.nids ? nothing : sp.edge[i]

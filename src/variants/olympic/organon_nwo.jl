@@ -62,13 +62,6 @@ end
     return bark, diagr, dds
 end
 
-"Shared FVS DDS→DG (inside-bark 5-yr increment) for an ORGANON tree (op/dgdriv.f copy-back)."
-@inline function op_organon_dg(is::Integer, dbh::Float32, dds::Float32)
-    bark = op_bratio(is, dbh)
-    d = dbh*bark
-    return sqrt(d*d + fexp(dds)) - d
-end
-
 # =============================================================================
 # NWO coefficient leaf functions (organon/*.f, groups 1..11 = DF,GF,WH,RC,PY,MD,BL,WO,RA,PD,WI)
 # =============================================================================

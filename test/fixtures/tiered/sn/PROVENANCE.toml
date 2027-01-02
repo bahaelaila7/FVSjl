@@ -15,3 +15,4 @@ stands = ["216786838010854", "210838699010854", "161035853010854", "651101880126
 excluded_no_live_output = []
 live_no_output_cases = 0
 reverified = "2026-12-20: goldens regenerated with the 9f4c056d build are byte-identical to the committed ones (crash guards narrowed to the exact crash point; no tiered case reaches either path)"
+faults_listed_as_unclear = "2027-01-01: 39 tables and summaries are values of the corrected FVS (test/harness/sweep/reference) with the patches of docs/FVS_SOURCE_BUGS.md, section Faults that were listed as unclear; without these patches the same program gives the earlier values"

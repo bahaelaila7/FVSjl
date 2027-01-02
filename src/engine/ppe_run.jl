@@ -373,15 +373,14 @@ function ppe_instnd!(P::PpeRun)
     P.pdebug && pw(P, "(/' IN INSTND, CALLING INITRE, ISTND =',I4)", ist)
     s = StandState(P.variant; faithful = P.faithful); c = s.control
     if prev !== nothing
-        c.ak_forfound = prev.control.ak_forfound; c.dbs_out_file = prev.control.dbs_out_file; c.dbs_inited = prev.control.dbs_inited
+        c.dbs_out_file = prev.control.dbs_out_file; c.dbs_inited = prev.control.dbs_inited
     end
     m = MainReport(P.date, P.time); m.out = ppo(P); c.ev_x.mrep = m
-    prev === nothing || (m.e[:ipvec] = prev.control.ipvec; m.e[:imodty] = Int(prev.plot.model_type))    # still in COMMON, as in next_stand!
+    prev === nothing || (m.e[:imodty] = Int(prev.plot.model_type))    # still in COMMON, as in next_stand!
     m.e[:ppe] = true; m.e[:gen] = P.gen; m.e[:regt] = P.regt
     c.ev_x.ppe = PpeLink(P, ist); c.es_iprint = Int32(0)                  # esinit.f:50: PPE prints no regeneration tables by default
     kr.rep_state = s
     tm = P.ltmpac ? ppe_template_load!(P, s) : nothing
-    prev === nothing || copyto!(c.ipvec, prev.control.ipvec)             # IPVEC, as in read_stand
     d = kr.dbstk::Union{Nothing,DbStack}                                 # GRINIT: DBINIT; each stand keeps its own /DBSTK/ (putstd.f, chput.f)
     d === nothing || (kr.dbstk = DbStack(copy(d.subnam), 0, d.wk4, d.sdi, d.ieqn, d.itodo, d.saved))      # the SAVEd locals are the program's
     reason = initialize!(s, kr, P.base; inherited_format = prev === nothing ? "" : prev.control.tree_format,
@@ -393,7 +392,7 @@ function ppe_instnd!(P::PpeRun)
         reason === :eof && errgro!(s, 2; irecnt = kr.record_count)
         throw(PpeStop())
     end
-    prev === nothing || ppe_carry_commons!(s, prev)
+    prev === nothing || (c.cfim.listed = prev.control.cfim.listed)
     P.prev = s
     t = PpeStand(s, nothing, rpad(first(strip(s.plot.stand_id), 26), 26), rpad(first(strip(s.plot.mgmt_id), 4), 4), "", 1f0, 0f0, 0f0, 0, 1,
                  c.lbsets ? copy(something(c.stand_labels, String[])) : nothing, 1, 0, false, PpeChoice[], PpeChoice[], nothing, zeros(Int, PPE_MXHRVP), kr.record_count,
@@ -417,26 +416,6 @@ function ppe_instnd!(P::PpeRun)
     ppe_begin!(P, t)
     P.kr.heading_done = true
     return t
-end
-
-# What INITRE does not reset between two stands that are read one after the other (the same carries as run_keyfile's).
-function ppe_carry_commons!(s::StandState, prev::StandState)
-    c = s.control; pc = prev.control
-    ev_carry!(s, prev)
-    copyto!(c.fm_tcwd, pc.fm_tcwd); cfim_carry!(c.cfim, pc.cfim, s.variant)
-    carry_tree_slots!(s.trees, prev.trees; own_tail = c.intree_tail >= 0)
-    op_carry_iseq!(s, prev)
-    carry_intree_commons!(s, prev)
-    s.calib.organon_com = [copy(v) for v in prev.calib.organon_com]
-    append!(empty!(s.estab.es_xstore), prev.estab.es_xstore)
-    pak = prev.estab.ak_state
-    pak === nothing || copyto!(_ak_es_state(s).xstore, pak.xstore)
-    if s.variant isa BritishColumbia
-        pcb = prev.calib
-        copyto!(s.calib.atten, pcb.atten); copyto!(s.calib.bc_dg_ip, pcb.bc_dg_ip)
-        copyto!(s.calib.bc_stg_ip, pcb.bc_stg_ip); s.calib.bc_dgf_dds = pcb.bc_dgf_dds
-    end
-    return
 end
 
 # The projection of one stand, ready for its first step.
@@ -839,7 +818,7 @@ function ppe_open(keypath::AbstractString; variant::Union{AbstractVariant,Nothin
     isempty(date) && (date = Base.Libc.strftime("%m-%d-%Y", Base.time()))
     isempty(time) && (time = Base.Libc.strftime("%H:%M:%S", Base.time()))
     variant = _resolve_variant(keypath, variant)
-    kr, base = _keyword_reader(abspath(keypath)); kr.name = _ckeyfn(basename(keypath))
+    kr, base = _keyword_reader(abspath(keypath), variant); kr.name = _ckeyfn(basename(keypath))
     isempty(pause_file) && (pause_file = first(splitext(abspath(keypath))) * ".ppe")
     P = PpeRun(kr, base, variant; faithful, date, time, pause_file = abspath(pause_file)); P.lsystem = system
     return P

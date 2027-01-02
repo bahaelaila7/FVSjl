@@ -182,7 +182,8 @@ end
         # grow above weights the fuel models on PERIOD-END fuel (it can't stash `fire_smlg`, which needs the
         # summary driver's fuel_period/deferred-ffe_fuel_update! path); production uses the FIRE-BASIS fuel
         # (start-of-cycle+1-annual) exactly as FVS's FMMAIN. Live FMFINT-stamped proof (2026-07-05xx): per-model
-        # BYRAMT is bit-exact (fm10=6518.9/fm5=8987.5); only the WEIGHTS differ by the fuel basis. Live Flame=4.172.
+        # BYRAMT is bit-exact (fm10=6518.9/fm5=8987.5); only the WEIGHTS differ by the fuel basis. Live Flame=4.172;
+        # 4.179 and 17.624 with docs/patches/fmcrowe_bole_below_breast_height.patch (more fuel from the boles of small trees).
         base = tempname(); tkey = base * ".key"; dbpath = base * ".db"
         open(tkey, "w") do io
             for l in eachline(key); println(io, replace(l, "FVSOut.db" => dbpath)); end
@@ -198,11 +199,11 @@ end
             end
         end
         @test fl !== nothing
-        # PRODUCTION flame — BIT-EXACT vs live's 3-dec print (production 4.17171 → 4.172).
-        @test round(fl; digits = 3) == 4.172
+        # PRODUCTION flame — BIT-EXACT vs the 3-dec print of the corrected FVS.
+        @test round(fl; digits = 3) == 4.179
         # Scorch was @test_broken (Δ0.0035, 17.5775 vs live 17.581) and cornered to a "grown-Float32 accumulation floor";
         # the real cause was the fire-basis LARGE fuel: jl renormalized the snag-fall cone split to the whole stem where
         # fmcwd.f:388-403 books MAX(0,P2−P1)·TVOLI from LOHT=0.10 (drops the stub). With that faithful, scorch is exact.
-        @test round(sc; digits = 3) == 17.581
+        @test round(sc; digits = 3) == 17.624
     end
 end

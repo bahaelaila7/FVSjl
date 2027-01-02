@@ -119,19 +119,6 @@ const EM_BARK_IMAP = Int[2,2,2,2,2,1,2,2,2,2,3,2,3,3,3,3,2,2,3]
     return r
 end
 
-# em/dgdriv.f:770-801 (LSTART, DO 220) — the calibration pass leaves DG(I) = the measured increment when DG>0 and
-# HT>4.5 (capped at the inside-bark DBH when IDG<2); 0 for HT<=4.5; otherwise the DGF dub
-# SQRT(D²+EXP(WK2+OLDRN)·SCALE)−D with D=WK3·BARK, capped at D, then DGBND. dgdriv.f:144 WK1(I)=DG(I) hands that to
-# cycle 1, where em/morts.f's added-species (LM/LL/RM/hardwood) Hamilton vigor G reads it. jl copied the raw
-# input DG, so every unmeasured tree had WK1=0 and G fell to the DGT floor (FVSem_g16 MORTS DEBUG, LM 1.5":
-# G 0.1330 live vs 0.0684 jl ⇒ 5.9 vs 14.3 TPA killed).
-function em_cycle0_wk1!(s::StandState)
-    t, c = s.trees, s.calib; n = t.n
-    (length(c.dub_wk2) == n && length(c.dub_wk3) == n) || return s
-    @inbounds for i in 1:n; t.dg_prev[i] = em_do220_dg(s, i); end
-    return s
-end
-
 # The DG(I) that em/dgdriv.f:778-801 DO 220 leaves on record i (needs the calibration's dub_wk2/dub_wk3 stash).
 # Also read by the LSTART REGCAL DO 49 (em/regent.f:1110-1128), which runs right after DGDRIV in CRATET.
 # ie/dgdriv.f:755-795 is the same DO 220 (ie_do220_dg), as are kt/tt/ci dgdriv.f (kt_/tt_/ci_do220_dg); only the

@@ -28,11 +28,6 @@ const WS_VOL_EQ = String[
   "500DVEW818","500DVEW981","500DVEW361","500DVEW807","500DVEW312",   # AS CL MA DG BM
   "500DVEW801","500WO2W108","500DVEW821"]                             # MC OS OH
 
-const WS_VOL_TOPD  = 4.5f0     # grinit.f:160 TOPD  (cubic merch top DOB)
-const WS_VOL_BFTOPD = 6.0f0    # grinit.f:166 BFTOPD (board top DOB)
-const WS_VOL_DBHMIN = 7.0f0    # grinit.f:161 DBHMIN (cubic merch gate)
-const WS_VOL_BFMIND = 10.0f0   # grinit.f:167 BFMIND (board gate)
-
 function compute_volumes_ws!(s::StandState)
     s.control.merch_init || init_merch_standards!(s)
     t = s.trees; sd = s.coef.species; c = s.control

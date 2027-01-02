@@ -60,3 +60,6 @@ D12 nc unapplied_grinit_jocalb
 D32 bm comprs_no_class_index
 D33 op cvin_shrub_codes
 C10 ak cover_species_maps
+S2MAX ie fvs_last_row_sdimax
+S2CLASS ie summary2_size_stocking_class
+S2LAST bc metric_summary2_last_row
