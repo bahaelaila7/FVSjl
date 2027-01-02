@@ -132,6 +132,14 @@ height, which is the height of the break for a broken tree, from one tree only. 
 - **OC: `MISTPINF` with the tallest or the shortest trees first** takes the heights before the growth of the cycle. FVSjl took those after it, which infected other trees in cycles that do not triple the records.
 - **OC: insect models in a run with the fire model.** The dead trees of a cycle with an active insect model become snags with their size before the growth of the cycle, and the torching index and the smoke of the potential fire use
   the trees before the growth too. FVSjl took the grown trees.
+- **Root disease, annual centers after a harvest:** the infection probabilities of the year after a harvest, and the shrinking of centers without infected trees, follow FVS. FVSjl skipped one step in such years.
+- **AK: tall seedlings.** In cycles of 20 years and more, a seedling on a good site can become taller than the limit of its height-diameter curve. FVS stops there, and in FVSjl its diameter and volume were no number (`NaN`). It now grows by the
+  rule of thumb that FVS has for seedlings without a diameter from the curve.
+- **`SIMFIRE` with `PARMS( )`:** the limits of the card hold, 0 to 100 percent for the share of the stand that burns. With 150 percent, FVS and FVSjl removed more dead wood than there was.
+- **ORGANON (OC, OP) in an extremely dense stand:** a species whose predicted crown ratios are all 0 is not calibrated. FVS stops there.
+- **Inventory records with practically no trees:** when they are dropped ahead of the first cuts, the densities of the first cycle are those of the inventory, as in FVS.
+- **Restart from a stop file with several stands:** the sprouting reports come in the order of FVS.
+- **Stand pictures (`SVS`):** a number that is too wide for its column is printed as asterisks, as in FVS. It moved the rest of the line.
 - **Fires ordered by an event after a thinning:** `SIMFIRE` and `PILEBURN` inside an `IF` that looks at the stand left by the cuts of the same cycle, for example `IF ATPA GT 0`, now give the same fuels, snags, carbon and
   summary as the cards alone, as in FVS. FVSjl decided too early that the cycle had no fire, and burned with the wrong fuels.
 - **Shrubs after a year in which only piles were burned (CA, NC, WS, OC):** the fuel model follows the age of the shrubs as in FVS. FVSjl took the fire for one of the whole stand and could choose another fuel model in the next years.

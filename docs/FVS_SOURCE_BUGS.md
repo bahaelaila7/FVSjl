@@ -4538,6 +4538,42 @@ have negative ratios after TOPKILL, HTGSTOP and fires.
 
 **Divergence from stock FVS:** FVSjl takes the size of the crown ratio. Correction for FVS: [svsnad_negative_crown.patch](patches/svsnad_negative_crown.patch).
 
+## covr/cvclas.f:320 — an all-aged stand without a dense crown layer gets the stage of another one (variants with COVER; 2027-01-02, repaired in 0.4.4)
+
+`CVCLAS` looks for one layer, two layers or an all-aged stand and then takes the successional stage from a diameter DIAM. The last block is meant for the stands in which no layer dominates: its comment says "the stand is
+all-aged, set DIAM equal to the RMSQD of 3 densest 10' layers". The test in front of it (`IF (TEST .LT. 0.20) GO TO 185`) leaves out exactly the stands that the comment names, those whose densest layer has less than 20 percent
+of the crown area. They reach the stage equations with a DIAM that has no value.
+
+Shown by a run: BM-21-64 gets stage 7 (saplings) from FVS and 8 (poles) with the diameter of the comment.
+
+**Divergence from stock FVS:** FVSjl computes DIAM as the comment says. Correction for FVS: [cvclas_all_aged_diameter.patch](patches/cvclas_all_aged_diameter.patch). Upstream draft: fvs-266.
+
+## fire/vbase/fmburn.f:287-289 — SIMFIRE with PARMS can burn more than the whole stand (all variants; 2027-01-02, repaired in 0.4.4)
+
+`FMIN` limits three values of a SIMFIRE card: the mortality code to 0 or 1, the share of the stand that burns to 0-100 percent, and the season to 1-4. With `PARMS( )` the values are known only in the year of the fire, and
+`FMBURN` takes them as they are. NE-51-18 has `SIMFIRE 2032 PARMS(0, 2, 10, 1, 150, 2)`: 1.5 times the dead wood is taken away, every pool becomes negative (-201 cubic feet of sound wood under 3 inches), and the cover of the
+down wood, a power of the volume, is no number.
+
+**Divergence from stock FVS:** in FVSjl the limits of the card also hold for `PARMS( )`. Correction for FVS: [fmburn_simfire_parms_limits.patch](patches/fmburn_simfire_parms_limits.patch). Upstream draft: fvs-267.
+
+## Divisions by zero in organon/start2.f and base/cutqfa.f, and other numeric stops (2027-01-02)
+
+Official FVS is built with floating-point traps and stops at a division by zero or an invalid number. In the trial of 5,891 runs, 105 passed only when the traps were off. All were run again with the trap for underflow alone off:
+77 then run to their end. The other 28 stop in the places below.
+
+| Place | What happens | Result |
+|---|---|---|
+| organon/start2.f, CALTST | In an extremely dense stand all predicted crown ratios of a species are 0, and the calibration is 0/0 | Corrected: no calibration, factor 1 ([livecrash_organon_caltst_zero.patch](patches/livecrash_organon_caltst_zero.patch)) |
+| base/cutqfa.f:195 | THINQFA without a tree in any diameter class and a target of 0 divides 0 by 0 | Corrected: nothing is cut ([livecrash_cutqfa_empty_classes.patch](patches/livecrash_cutqfa_empty_classes.patch)) |
+| ak/regent.f, canada/on/volont.f, covr/cvclas.f, fmburn.f | See the sections of these files | Corrected |
+| fire/base/fmcwd.f:122, canada/bc/regent.f:1405, oc/dgf.f:406, op/dgf.f:486, fire/vbase/fmpofl.f:604 | The logarithm of 0 is minus infinity. Each result has its right limit: everything decays, no growth, the lower bound of the growth, certain torching for a crown that reaches the ground | Right; FVSjl goes on |
+| canada/bc/regent.f:1939, estb/estime.f:60, base/ffert.f | The value is discarded afterwards, or only DEBUG prints it | Right; FVSjl goes on |
+| kt/dgdriv.f:206, metric/vbase/disply.f:432, volume/NVEL/r9clark.f (r9cuft) | Input that is impossible: 324,000 trees per acre, a stand in US units read as metric, a stump of 20 feet under a tree of 17 | FVSjl goes on; the tables have no invalid number |
+
+The first two corrections: upstream draft fvs-268.
+
+**Divergence from stock FVS:** only where stock stops.
+
 ## Questions to the developers of FVS (2027-01-01)
 
 Here the source does not decide what is meant. FVSjl gives the result of FVS.
