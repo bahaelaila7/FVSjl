@@ -23,7 +23,6 @@
 # =============================================================================
 
 const ON_M3toFT3 = 35.314455f0   # common/METRIC.F77  (m³ → ft³)
-const ON_CMtoFT  = 0.0328084f0   # common/METRIC.F77  (cm → ft)
 
 # gfortran's `X**4` (__builtin_powi) evaluates as (X²)², which rounds 1 ULP differently from
 # Julia's literal `x^4` (power_by_squaring). The Zak taper integrals are catastrophically
@@ -673,6 +672,7 @@ function compute_volumes_on!(s::StandState)
     topd = c.sp_top_diam; stmp = c.sp_stump_ht
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)        # vols.f HT2TD = 0; NATCRS fills it
     vntot = rpt_on(s) ? (_mrep(s).e[:onvn] = zeros(Float32, t.n + Int(t.ndead))) : nothing     # VN before the defect: SPCCC (canada/on/vols.f:180)
+    vd = rpt_on(s) ? (_mrep(s).e[:onvd] = zeros(Float32, t.n + Int(t.ndead))) : nothing        # the D of VOLS
     # vols.f IPASS=2 (:372-378, ILOW=IREC2..MAXTRE): the cycle-0 inventory-dead records are volumed too (their
     # FVS_TreeList TCuM/MCuM/CCum); jl keeps them after the live block.
     @inbounds for i in 1:(t.n + Int(t.ndead))
@@ -684,6 +684,7 @@ function compute_volumes_on!(s::StandState)
         # vols.f:133 `IF(.NOT.LSTART) D=D+DG(I)/BARK` with that NORMHT BARK: for a top-killed record ≠ the DBH UPDATE grew.
         (tkill && i <= t.n && s.scratch.vol_dstart[i] > 0f0) &&
             (d = s.scratch.vol_dstart[i] + t.diam_growth[i] / t.vol_bark[i])
+        vd === nothing || (vd[i] = d)
         # vols.f:131 BARK=BRATIO(ISPC,D,H) is evaluated BEFORE `IF(.NOT.LSTART) D=D+DG/BARK`, i.e. at the cycle-START
         # DBH and the already-updated HT (update.f DO 90 runs first), and OCFVOL/volont reuse that BARK for the dib.
         # The update loop stashes exactly that value in vol_bark (NORMHT for a top-killed record); 0 ⇒ the LSTART

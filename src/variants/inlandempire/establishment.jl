@@ -456,7 +456,7 @@ end
 # =============================================================================
 # ie_espxcs — AUTOES P(excess-regen species) (ie/espxcs.f, task #143 chunk A2b).
 # Same 10-species logistic × occupancy pattern as ie_espadv, with the EXCESS tables FHAB(16,10)/FPRE(4,10)
-# (esblkd.f:117-153). Quirks: WH(5) uses FPRE(IPREP,7) & has no FHAB; various per-species IFO/OVER/IPHY bumps.
+# (esblkd.f:117-153). WH(5) has no FHAB (site preparation FPRE(IPREP,5): espxcs_hemlock_site_prep.patch); various per-species IFO/OVER/IPHY bumps.
 # VALIDATED BIT-EXACT (3 dp, all 10 sp) vs live FVSie (iet01 stand-4, TIME=1): PXCS=(.045 .005 .080 .327 .242
 # .194 .043 .001 .025 0) = oracle. See docs/archive/plans/AUTOES_CHUNK_PLAN.md.
 # =============================================================================
@@ -526,7 +526,7 @@ function ie_espxcs(ihab::Integer, iprep::Integer, ifo::Integer, iphy::Integer, x
     p[4] = logistic(pn) * Float32(occ[4])
     # WH(5) — FPRE(iprep,7), no FHAB
     pn = -9.3195372f0 + 4.3167849f0*xc - 0.9011113f0*xs - 0.1339375f0*sl + 0.3964820f0*el -
-         0.0055853f0*elsq + 0.0896454f0*tm + fp(7)
+         0.0055853f0*elsq + 0.0896454f0*tm + fp(5)
     ov(5) && (pn += 1.0252551f0)
     p[5] = logistic(pn) * Float32(occ[5])
     # RC(6)
@@ -3219,6 +3219,7 @@ function _ie_book_natural!(s::StandState, bk, bi::Int)::Bool
     t.trunc[n]       = Int32(0)
     t.defect[n]      = Int32(0); t.special[n] = Int32(0)
     t.cut_code[n]    = t.stale_cut[n]      # KUTKOD(ITRN) is not set: the slot's old code
+    t.lbirth[n]      = false               # its age was not read with the tree
     t.cull[n]        = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)
     zero_prev!(t, n); zero_fiavbc_bio!(t, n)   # estab.f:1216-1224 / esuckr.f: ABVGRD_BIO … FOLI_CARB, CARB_FRAC = 0
     t.sort_key[n]    = Float64(n)

@@ -62,7 +62,7 @@ tests: an expression without a logical result leaves there what an earlier evalu
 
 XREG is COMMON (OPCOM.F77): its values persist from one evaluation to the next, and an undefined operand leaves its
 register's old value in place (EVLDX GOTO 1001 does not store). The stand's
-register file is `ev_x.xreg`, which run_keyfile copies on to the next stand; LREG (`ev_x.lreg`, `ev_x.xureg`) likewise.
+register file is `ev_x.xreg`; LREG (`ev_x.lreg`, `ev_x.xureg`) likewise.
 """
 function eval_event_rc(n::EvNode, ctx::EventCtx; compute::Bool = false, event::Bool = false, tr = nothing)::Tuple{Float32,Int}
     m = ctx.state === nothing ? _EvMach(Float32[], Bool[], Bool[], 0, 0, tr) : _EvMach(ctx.state, tr)
@@ -414,47 +414,49 @@ function _ev_register_unknown!(s, n::EvNode)
     return
 end
 
-"Resolve an event-monitor variable to its current value. Extend as scenarios need."
-# metric/base/evldx.f (the ON/BC builds) converts every test variable as it loads it (evldx.f:89-170 GOTO tables by slot,
-# imperial → metric). The slot tables are kept verbatim, quirks included: LAT (TSTV1(37)), BHTWTBA and BSCUFT are divided
-# by ACRtoHA, while ACCF/ASDI/ASDIMAX/ARDEN (TSTV2 6, 13-15) are not converted at all; BSTRDBH/ASTRDBH (TSTV4 18-19) are
-# ·INtoCM and CROWNIDX (TSTV4 22) ·FTtoM. Slots past each table's end (TSTV1 > 40,
-# TSTV2 > 25, TSTV3 > 20, TSTV4 > 25) fall through to the unconverted load.
-#   :ha ÷ACRtoHA   :v3 ·FT3pACRtoM3pHA   :b2 ·FT2pACRtoM2pHA   :m ·FTtoM   :cm ·INtoCM
-const _EV_METRIC_VAR = Dict{String,Symbol}(
-    # TSTV1 (codes 101-160)
-    "BTPA" => :ha, "BTCUFT" => :v3, "BMCUFT" => :v3, "BBA" => :b2, "BCCF" => :ha, "BTOPHT" => :m, "BADBH" => :cm,
-    "BSDIMAX" => :ha, "BSDI" => :ha, "BRDEN" => :ha, "BRDEN2" => :ha, "BHTWTBA" => :ha, "BSCUFT" => :ha,
-    "ELEV" => :m, "SITE" => :m, "LAT" => :ha,
-    # TSTV2 (codes 201-238)
-    "ATPA" => :ha, "ATCUFT" => :v3, "AMCUFT" => :v3, "ABA" => :b2, "ATOPHT" => :m, "AADBH" => :cm,
-    "RTPA" => :ha, "RTCUFT" => :v3, "RMCUFT" => :v3, "AMERBIO" => :ha,
-    # TSTV3 (codes 301-312)
-    "ACC" => :v3, "MORT" => :v3, "PAI" => :v3, "DTPA" => :ha, "DBA" => :b2,
-    # TSTV4 (codes 401-428)
-    "BSTRDBH" => :cm, "ASTRDBH" => :cm, "CROWNIDX" => :m)
+# Units of the Event Monitor in BC and ON (metric/base/evldx.f, with docs/patches/metric_evldx_units.patch), in one table for the values and one
+# for the functions. What is not listed has no unit (CCF, latitude, percentages, codes), or its unit cannot be proven and stays as in FVS
+# (ARDEN, DBHDIST, board feet): docs/FVS_SOURCE_BUGS.md.
+"The Event Monitor shows the model's value x as x·mul/div."
+struct EvUnit; mul::Float32; div::Float32; end
+(u::EvUnit)(x::Float32) = x * u.mul / u.div
+const EV_PHA = EvUnit(1f0, ACRE_TO_HA);       const EV_M3HA = EvUnit(FT3PACRE_TO_M3PHA, 1f0); const EV_M2HA = EvUnit(FT2PACRE_TO_M2PHA, 1f0)
+const EV_M   = EvUnit(FT_TO_M, 1f0);          const EV_CM   = EvUnit(IN_TO_CM, 1f0);          const EV_KMH  = EvUnit(MI_TO_KM, 1f0)
+const EV_THA = EvUnit(TON_TO_TONNE, ACRE_TO_HA); const EV_KGHA = EvUnit(LB_TO_KG, ACRE_TO_HA); const EV_KJM2 = EvUnit(BTU_TO_KJ, FT2_TO_M2)
+const EV_VALUE_UNITS = Dict{String,EvUnit}(String(name) => u for (u, names) in (
+    EV_PHA  => "BTPA ATPA RTPA DTPA BSDI ASDI BSDI2 ASDI2 BSDIMAX ASDIMAX BRDEN BRDEN2",
+    EV_M3HA => "BTCUFT BMCUFT BSCUFT ATCUFT AMCUFT ASCUFT RTCUFT RMCUFT RSCUFT ACC MORT PAI MAI",
+    EV_M2HA => "BBA ABA DBA",
+    EV_M    => "BTOPHT ATOPHT BHTWTBA AHTWTBA BMAXHS AMAXHS BMINHS AMINHS CRBASEHT ELEV SITE",
+    EV_CM   => "BADBH AADBH BDBHWTBA ADBHWTBA BGMD AGMD BSTRDBH ASTRDBH",
+    EV_KMH  => "CROWNIDX TORCHIDX") for name in split(names))
+const _EV_ANY = typemin(Int):typemax(Int)
+"Function => unit for each kind of result: the first argument (SUMSTAT: the second)."
+const EV_FUNCTION_UNITS = Dict{Symbol,Vector{Pair{UnitRange{Int},EvUnit}}}(
+    :SPMCDBH  => [1:1 => EV_PHA, 2:2 => EV_M2HA, 3:3 => EV_M3HA, 5:5 => EV_CM, 6:6 => EV_M, 9:9 => EV_M3HA, 10:10 => EV_CM, 11:14 => EV_PHA],
+    :SUMSTAT  => [3:3 => EV_PHA, 4:5 => EV_M3HA, 7:7 => EV_PHA, 8:9 => EV_M3HA, 11:11 => EV_M2HA, 13:13 => EV_M, 15:16 => EV_M3HA],
+    :STRSTAT  => [k => u for o in (0, 10, 20) for (k, u) in (o+1:o+1 => EV_CM, o+2:o+5 => EV_M, o+10:o+10 => EvUnit(HA_TO_ACRE, 1f0))],
+    :SNAGS    => [1:1 => EV_PHA, 2:2 => EV_M2HA, 3:3 => EV_M3HA],
+    :ACORNS   => [1:1 => EV_PHA, 2:2 => EV_KGHA],
+    :POTFMORT => [3:typemax(Int) => EV_M3HA],  :DWDVAL   => [1:1 => EV_M3HA],       :SALVVOL  => [_EV_ANY => EV_M3HA],
+    :DBHDIST  => [_EV_ANY => EV_CM],           :HTDIST   => [_EV_ANY => EV_M],      :POTFLEN  => [_EV_ANY => EV_M],
+    :POTSRATE => [_EV_ANY => EV_M],            :POTREINT => [_EV_ANY => EV_KJM2],   :FUELLOAD => [_EV_ANY => EV_THA],
+    :TREEBIO  => [_EV_ANY => EV_THA],          :HERBSHRB => [_EV_ANY => EV_THA])
+"Function => the arguments that are limits of diameter (the first two, cm) and height (m)."
+const EV_LIMITS = Dict{Symbol,UnitRange{Int}}(:SPMCDBH => 4:7, :SNAGS => 4:7, :SALVVOL => 2:3, :TREEBIO => 5:8)
+
 # The PPE constants AVBTPA…MSPERIOD (algkey.f codes 7001-7010) load through the PARMS branch of evldx.f.
 const _EV_PPE7 = ("AVBTPA", "AVBTCUFT", "AVBMCUFT", "AVBBDFT", "AVBBA", "AVACC", "AVMORT", "TOTALWT", "OLDTARG", "MSPERIOD")
 
-@inline function _ev_metric_cv(k::Symbol, v::Float32)::Float32
-    k === :ha && return v / ACRE_TO_HA
-    k === :v3 && return v * FT3PACRE_TO_M3PHA
-    k === :b2 && return v * FT2PACRE_TO_M2PHA
-    k === :m  && return v * _EV_FTtoM
-    k === :cm && return v * _EV_INtoCM
-    return v
-end
-const _EV_FTtoM = 0.3048f0; const _EV_INtoCM = 2.54f0; const _EV_CMtoIN = 0.3937f0; const _EV_MtoFT = 3.28084f0
-const _EV_HAtoACR = 2.471f0; const _EV_TItoTM = 0.90718f0                       # common/METRIC.F77 PARAMETERs
-
+"Resolve an event-monitor variable to its current value."
 function _event_var(name::AbstractString, ctx::EventCtx)::Float32
     v = _event_var_raw(name, ctx)
     st = ctx.state
     (st === nothing || !_metric_variant(st.variant)) && return v
     cv = st.control.compute_vars                    # a user variable (TSTV5) is loaded as stored
     ((!isempty(cv) && haskey(cv, name)) || name in st.control.compute_names) && return v
-    k = get(_EV_METRIC_VAR, name, :none)
-    return k === :none ? v : _ev_metric_cv(k, v)
+    u = get(EV_VALUE_UNITS, name, nothing)
+    return u === nothing ? v : u(v)
 end
 
 function _event_var_raw(name::AbstractString, ctx::EventCtx)::Float32
@@ -538,7 +540,7 @@ function _ev_dense(s::StandState; cycle0::Bool = false)
     x === nothing || return (tprob = x.tprob, ba = x.ba, relden = x.relden, rmsqd = x.rmsqd, avh = x.avh)
     t = s.trees; tprob = 0f0
     @inbounds for i in _dense_order(s); tprob += t.tpa[i]; end
-    avh = stand_top_height(s; cratet_ind = cycle0 && _fvs_ind_lifecycle(s.variant))
+    avh = stand_top_height(s; cratet_ind = cycle0)
     return (tprob = tprob, ba = stand_ba(s), relden = stand_ccf(s), rmsqd = stand_qmd(s), avh = avh)
 end
 
@@ -912,81 +914,14 @@ _ev_in_species(s, J::Int, sp::Integer) = J == 0 || J == sp || (J < 0 && Int32(sp
 function _ev_evldx(nm::Symbol, ctx::EventCtx, x::Vector{Float32})::Float32
     ctx.state === nothing && return NaN32
     s = ctx.state::StandState
-    _metric_variant(s.variant) && return _ev_evldx_metric(nm, ctx, s, x)
-    return _ev_evldx_imp(nm, ctx, s, x)
-end
-
-# metric/base/evldx.f (ON, BC): the function blocks take their DBH/height bounds in cm/m (·CMtoIN, ·MtoFT before the call)
-# and convert the result to metric; the argument checks that differ from base are SPMCDBH L ≤ 14 (no sawlog attribute,
-# evldx.f:248), DBHDIST I ≤ 11 (no OSCCUR/OSCREM, :589) and SUMSTAT J ≤ 17 (:641). Results are converted only when
-# defined (an undefined result is GOTO 1001 before the conversion). Conversions follow the Fortran statement order:
-# `RVAL * TItoTM / ACRtoHA` is (RVAL·TItoTM)/ACRtoHA.
-function _ev_evldx_metric(nm::Symbol, ctx::EventCtx, s::StandState, x::Vector{Float32})::Float32
-    na = length(x)
-    _cv(f, r) = isnan(r) ? r : f(r)
-    if nm === :SPMCDBH                                        # evldx.f:281-284 bounds; :491-535 result by attribute L
-        y = copy(x)
-        na >= 4 && (y[4] = x[4] * _EV_CMtoIN); na >= 5 && (y[5] = x[5] * _EV_CMtoIN)
-        na >= 6 && (y[6] = x[6] * _EV_MtoFT);  na >= 7 && (y[7] = x[7] * _EV_MtoFT)
-        r = _ev_spmcdbh(ctx, y)
-        isnan(r) && return r
-        L = unsafe_trunc(Int, x[1] + 0.5f0)
-        k = L == 1 ? :ha : L == 2 ? :b2 : L == 3 ? :v3 : L == 5 ? :cm : L == 6 ? :m : L == 9 ? :v3 : L == 10 ? :cm :
-            11 <= L <= 14 ? :ha : :none                       # 4 (board ft), 7 (cover %), 8 (DMR) unconverted
-        return _ev_metric_cv(k, r)
-    elseif nm === :SUMSTAT                                    # evldx.f:636-662
-        na < 2 && throw(EvAbort(2))
-        i = _ev_nint(x[1]); j = _ev_nint(x[2])
-        (i <= 0 || i > MAXCY1) && return NaN32
-        (j <= 0 || j > 17) && throw(EvAbort(2))
-        r = _ev_sumstat(s, ctx, x)
-        k = (j == 3 || j == 7) ? :ha : (j == 4 || j == 5 || j == 8 || j == 9 || j == 15 || j == 16) ? :v3 :
-            j == 11 ? :b2 : j == 13 ? :m : :none
-        return _cv(v -> _ev_metric_cv(k, v), r)
-    elseif nm === :DBHDIST                                    # evldx.f:586-634: every attribute ·INtoCM (sic)
-        na < 2 && throw(EvAbort(2))
-        i = _ev_nint(x[1]); (i <= 0 || i > 11) && throw(EvAbort(2))
-        return _cv(v -> v * _EV_INtoCM, _ev_dbhdist(s, x))
-    elseif nm === :HTDIST                                     # evldx.f:1117 XLDREG(1) = HT(ISRTI)·FTtoM
-        return _cv(v -> v * _EV_FTtoM, _ev_htdist(s, x))
-    elseif nm === :ACORNS                                     # evldx.f:1295 ·LBtoKG/ACRtoHA
-        return _cv(v -> (v * LB_TO_KG) / ACRE_TO_HA, _ev_acorns(s, x))
-    elseif nm === :STRSTAT                                    # evldx.f:890-899 X by attribute L
-        r = _ev_strstat(s, x)
-        L = _ev_nint(x[1])
-        f = (L == 1 || L == 11 || L == 21) ? _EV_INtoCM : (2 <= L <= 5 || 12 <= L <= 15 || 22 <= L <= 25) ? _EV_FTtoM :
-            (L == 10 || L == 20 || L == 30) ? _EV_HAtoACR : 1f0
-        return _cv(v -> v * f, r)
-    elseif nm in _EV_FFE_FUNS
-        y = x
-        if nm === :SNAGS                                      # evldx.f:737-740 bounds (args 4-7)
-            y = copy(x)
-            na >= 4 && (y[4] = x[4] * _EV_CMtoIN); na >= 5 && (y[5] = x[5] * _EV_CMtoIN)
-            na >= 6 && (y[6] = x[6] * _EV_MtoFT);  na >= 7 && (y[7] = x[7] * _EV_MtoFT)
-        elseif nm === :SALVVOL                                # evldx.f:856-857 (args 2-3)
-            y = copy(x)
-            na >= 2 && (y[2] = x[2] * _EV_CMtoIN); na >= 3 && (y[3] = x[3] * _EV_CMtoIN)
-        elseif nm === :TREEBIO                                # evldx.f:1048-1051 (args 5-8)
-            y = copy(x)
-            na >= 5 && (y[5] = x[5] * _EV_CMtoIN); na >= 6 && (y[6] = x[6] * _EV_CMtoIN)
-            na >= 7 && (y[7] = x[7] * _EV_MtoFT);  na >= 8 && (y[8] = x[8] * _EV_MtoFT)
-        end
-        r = _ev_ffe(nm, s, y)
-        isnan(r) && return r
-        tons(v) = (v * _EV_TItoTM) / ACRE_TO_HA
-        nm === :FUELLOAD && return tons(r)                    # :690
-        nm === :SNAGS    && return r * FT3PACRE_TO_M3PHA      # :744
-        nm === :POTFLEN  && return r * _EV_FTtoM              # :772
-        nm === :POTFMORT && return _ev_nint(x[1]) <= 2 ? r : r * FT3PACRE_TO_M3PHA   # :798-802
-        nm === :SALVVOL  && return r * FT3PACRE_TO_M3PHA      # :861
-        nm === :POTSRATE && return r * _EV_FTtoM              # :949
-        nm === :POTREINT && return (r * BTU_TO_KJ) / FT2_TO_M2   # :975
-        nm === :TREEBIO  && return tons(r)                    # :1055
-        nm === :HERBSHRB && return tons(r)                    # :1131
-        nm === :DWDVAL   && return _ev_nint(x[1]) == 1 ? r * FT3PACRE_TO_M3PHA : r   # :1180
-        return r                                              # FUELMODS, POTFTYPE, CARBSTAT: unconverted
-    end
-    return _ev_evldx_imp(nm, ctx, s, x)                       # BCCFSP/ACCFSP, POINTID, CLSPVIAB: unconverted
+    _metric_variant(s.variant) || return _ev_evldx_imp(nm, ctx, s, x)
+    lim = get(EV_LIMITS, nm, 1:0)
+    y = isempty(lim) ? x : Float32[!(i in lim) ? v : i < first(lim) + 2 ? v * CM_TO_IN : v * M_TO_FT for (i, v) in enumerate(x)]
+    r = _ev_evldx_imp(nm, ctx, s, y)
+    (isnan(r) || !haskey(EV_FUNCTION_UNITS, nm)) && return r                        # undefined, or without a unit
+    kind = _ev_nint(nm === :SUMSTAT ? x[2] : x[1])
+    for (k, u) in EV_FUNCTION_UNITS[nm]; kind in k && return u(r); end
+    return r
 end
 
 function _ev_evldx_imp(nm::Symbol, ctx::EventCtx, s::StandState, x::Vector{Float32})::Float32
@@ -1010,7 +945,7 @@ function _ev_sumstat(s::StandState, ctx::EventCtx, x::Vector{Float32})::Float32
     length(x) < 2 && throw(EvAbort(2))
     i = _ev_nint(x[1]); j = _ev_nint(x[2])
     (i <= 0 || i > MAXCY1) && return NaN32
-    (j <= 0 || j > 22) && throw(EvAbort(2))
+    (j <= 0 || j > (_metric_variant(s.variant) ? 17 : 22)) && throw(EvAbort(2))
     i > ctx.cycle + 1 && return NaN32
     return Float32(_ev_iosum(s, ctx.cycle, i, j))
 end
@@ -1248,9 +1183,10 @@ _ev_setdist!(ex, k::Int, d::NTuple{7,Float32}) = (for j in 1:7; ex.dist[j, k] = 
 # and sawlog cubic volume (CFV·PROB, …) — the tree list as EVMON phase 1 sees it.
 function _ev_cur_dists!(s::StandState)
     t = s.trees; n = t.n; ex = s.control.ev_x
-    ind = _ev_dbh_order(s)
+    ind = _mr_ind(s)                                                           # IND: in the first cycle still CRATET's
     tp = view(t.tpa, 1:n)
     _ev_setdist!(ex, 3, _ev_pctile_dist(n, ind, tp, t.dbh))
+    ex.rd_dense === nothing || return                                          # RDMN1 has compressed the inventory: only ONTCUR is summed again (rdmn1.f:202), the volumes stay those of before (fvs.f:244-250)
     _ev_setdist!(ex, 4, _ev_pctile_dist(n, ind, Float32[t.cuft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
     _ev_setdist!(ex, 6, _ev_pctile_dist(n, ind, Float32[t.bdft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
     _ev_setdist!(ex, 5, _ev_pctile_dist(n, ind, Float32[t.merch_cuft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
@@ -1286,7 +1222,7 @@ end
 # ONTRES (cuts.f:1845): the residual TPA distribution after TREDEL.
 function _ev_res_dist!(s::StandState)
     t = s.trees; n = t.n
-    _ev_setdist!(s.control.ev_x, 11, _ev_pctile_dist(n, _ev_dbh_order(s), view(t.tpa, 1:n), t.dbh))
+    _ev_setdist!(s.control.ev_x, 11, _ev_pctile_dist(n, _mr_ind(s), view(t.tpa, 1:n), t.dbh))
     return
 end
 
@@ -1383,7 +1319,7 @@ end
 function _ev_dbhdist(s::StandState, x::Vector{Float32})::Float32
     length(x) < 2 && throw(EvAbort(2))
     i = _ev_nint(x[1]); j = _ev_nint(x[2])
-    (i <= 0 || i > 13) && throw(EvAbort(2))
+    (i <= 0 || i > (_metric_variant(s.variant) ? 11 : 13)) && throw(EvAbort(2))      # metric: no OSCCUR, OSCREM
     (i >= 7 && s.control.ev_phase == 1) && return NaN32
     (j <= 0 || j > 7) && throw(EvAbort(2))
     return s.control.ev_x.dist[j, i]
@@ -1885,7 +1821,7 @@ PREPARE (dbsexecsql.f: IRC stays 1, no OPDONE) because the table it reads was no
 function ev_fmmain_pass!(s::StandState, year::Integer)
     fvscyc = Int(s.control.cycle) + 1
     ctx = EventCtx(fvscyc, Int(year), s)
-    dbg_any(s) && dbg_evtstv_open!(s, Int(year), 2)
+    dbg_any(s) && (dbg_evtstv_open!(s, Int(year), 2); year == 0 && dbg_evtstv_g2!(s))      # a stand without an inventory year: IUSERV 0 is a normal call
     _ev_computes!(s, ctx, fvscyc, Int(year); only_year = Int(year))
     return
 end
@@ -1992,7 +1928,7 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
             for jj in 2:cnt+1
                 gp = Int(c.ptgroup_assign[jptgrp, jj])
                 if c.ithnpi == Int32(1)
-                    pv = s.control.ipvec                  # IPVEC (evldx.f), carried COMMON
+                    pv = s.control.ipvec                  # IPVEC (evldx.f)
                     (1 <= pid <= length(pv) && gp == pv[pid]) && (jp = pid; found = true; break)
                 else
                     gp == pid && (jp = pid; found = true; break)
@@ -2156,7 +2092,10 @@ function ev_compile(expr::AbstractString; lif::Bool = false, s = nothing)
     consts = Float32[]; names = String[]               # those new in this expression
     function name!(nm)                                 # EVMKV: false when the table is full
         (s === nothing || nm in names || _ev_known(s, nm)) && return true
-        length(s.control.compute_names) + length(names) < _EV_MXTST5 || (_ev_table_full!(s); return false)
+        if length(s.control.compute_names) + length(names) >= _EV_MXTST5
+            dbg_any(s) ? hold_text(() -> _ev_table_full!(s), s, :evmkv_text) : _ev_table_full!(s)      # the trace of ALGCMP has the name first: `algcmp_code!`
+            return false
+        end
         push!(names, nm); return true
     end
     room(k) = store === nothing || store.icod + k <= _OP_MAXCOD
@@ -2360,14 +2299,6 @@ const _EVC_NONE = typemin(Int32)
 EvCode() = EvCode(fill(_EVC_NONE, _OP_MAXCOD), fill(NaN32, _OP_MAXPRM), 1, _OP_MAXPRM)
 _ev_code!(s) = (x = s.control.ev_x; x.code === nothing && (x.code = EvCode()); x.code::EvCode)
 
-"What the stand `s` finds of `prev`, the stand before it, in COMMON /OPCOM/: the registers of ALGEVL."
-function ev_carry!(s, prev)
-    x = s.control.ev_x; p = prev.control.ev_x
-    x.xreg = copy(p.xreg); x.lreg = copy(p.lreg); x.xureg = copy(p.xureg)
-    grown = prev.density.sdi_cycle >= 0; x.sumprb_set = p.sumprb_set
-    x.atsdix0 = grown ? prev.density.atsdix : p.atsdix0; x.fmkod0 = grown && prev.fire !== nothing && prev.fire.active ? p.hab_kodtyp : p.fmkod0
-    return
-end
 "IEVNTS(·,2) of an event whose expression did not compile, as in docs/patches/evif_failed_condition.patch: a year that EVAGE does not reach. (FVS
 runs whatever code stands at its place.)"
 const _EV_NEVER = Int32(99999)
@@ -2443,6 +2374,9 @@ function evmon2!(s::StandState, rem)
     return
 end
 
+"OPEVAL: the values of a PARMS( ) list and whether one of them is not defined; the message FVS21 follows the trace of the evaluation."
+_parms_or_21(s::StandState, args, ctx) = (r = _ev_parms(s, args, ctx); r[2] && errgro!(s, 21); r)
+
 """
     ev_opeval!(s, phase; cyc = s.control.cycle)
 
@@ -2464,29 +2398,26 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
     s.control.cycle = Int32(cyc)
     try
         ctx = phase === :grincr || phase === :cratet ? ev_stale_ctx(s) : EventCtx(Int(cyc) + 1, Int(current_cycle_year(s)), s)
-        k = 0
-        while k < length(pa)
-            k += 1
-            a = pa[k]
-            sp = _parms_spec(a.kw)
-            here = phase === :cratet ? a.kw == "CRNMULT" : sp[1] === phase && phase !== :resage ||
+        due = filter(pa) do a
+            here = phase === :cratet ? a.kw == "CRNMULT" : _parms_spec(a.kw)[1] === phase && phase !== :resage ||
                    phase === :grincr && a.kw == "CLMXDENMLT"          # SDICAL ahead of EVMON (grincr.f:243); :mult is for what an event adds in this cycle
-            here && act_due(s, a.idt) || continue
+            return here && act_due(s, a.idt)
+        end
+        # in the order in which FVS comes to them: OPFIND lists the cards of one call by date, the copies that OPEXPN makes in every cycle last (opsort.f)
+        for a in sort!(due; by = a -> (_parms_rank(a.kw), act_year(s, a.idt), a.idt <= 0), alg = MergeSort)
+            sp = _parms_spec(a.kw)
             (a.kw == "MOISTURE" || a.kw == "FLAMEADJ") && _due_fire_index(s) == 0 && continue       # fmburn.f:309-385: without a fire no OPGET
             a.kw == "SPROUT" && !(s.control.lsprut && !isempty(s.control.cut_log)) && continue        # esnutr.f:112-119: no ESUCKR in this cycle, no OPGET
             rep = a.idt <= 0
             rep && !every && continue
-            rep || (deleteat!(pa, k); k -= 1)
-            vals, bad = _ev_parms(s, a.args, ctx)
+            rep || deleteat!(pa, findfirst(x -> x === a, pa))
+            vals, bad = dbg_parms_keep(() -> _parms_or_21(s, a.args, ctx), s, a.kw)
             if bad                                        # opeval.f:72-77 FVS21, the activity deleted
-                errgro!(s, 21); op_parms!(s, a.args, nothing)
-                if a.kw == "SIMFIRE" && (k2 = _simfire_slot(s.fire, a.seq)) !== nothing
-                    deleteat!(s.fire.fire_schedule, k2); _fire_sync!(s.fire)
-                end
+                op_parms!(s, a.args, nothing); a.kw == "SIMFIRE" && _simfire_drop!(s.fire, a.seq)
                 continue
             end
             _metric_variant(s.variant) && parms_to_us!(vals, a.kw)
-            a.kw == "FMODLIST" || op_parms!(s, a.args, vals)          # fmcfmd2.f reads it only with FIRECALC 1
+            op_parms!(s, a.args, vals)
             # the activity keeps its own year (OPGET's IDT)
             _parms_store!(s, a.kw, sp[2], a.idt <= 0 ? run_dated(current_cycle_year(s)) : a.idt, vals; pos = a.pos, seq = a.seq, at = a.at)
         end
@@ -2496,9 +2427,22 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
     return
 end
 
+"A SIMFIRE of this cycle whose list cannot be computed is no fire. The reports of the cycle must know it ahead of FMMAIN, where the list is evaluated (and FVS21 printed)."
+function ev_undefined_fires!(s::StandState)
+    (s.fire === nothing || !s.fire.active) && return
+    for a in s.control.ev_x.parms_acts
+        a.kw == "SIMFIRE" && act_due(s, a.idt) || continue
+        r = deepcopy(s.rng)
+        _ev_parms(s, a.args, EventCtx(Int(s.control.cycle) + 1, Int(current_cycle_year(s)), s); trace = false)[2] && _simfire_drop!(s.fire, a.seq)
+        s.rng = r
+    end
+    return
+end
+_simfire_drop!(fs, seq) = (k = _simfire_slot(fs, seq); k === nothing || (deleteat!(fs.fire_schedule, k); _fire_sync!(fs)); nothing)
+
 # ALGEVL on PARMS(…): its arguments one after the other on one set of registers. An undefined one does not end the evaluation.
-function _ev_parms(s::StandState, args::Vector{EvNode}, ctx::EventCtx)::Tuple{Vector{Float32},Bool}
-    tr = dbg_any(s) ? dbg_opeval_open!(s, args) : nothing
+function _ev_parms(s::StandState, args::Vector{EvNode}, ctx::EventCtx; trace::Bool = true)::Tuple{Vector{Float32},Bool}
+    tr = trace && dbg_any(s) ? dbg_opeval_open!(s, args) : nothing
     m = _EvMach(s, tr); irc = 0; n = length(args); vals = Float32[]
     try
         for a in args; _ev_push!(m, a, ctx); end
@@ -2577,8 +2521,8 @@ function _parms_store!(s::StandState, kw::String, tag, idt::Integer, vals::Vecto
         fs = s.fire; k = _simfire_slot(fs, seq)
         fyear = k !== nothing ? Int(fs.fire_schedule[k][1]) : expn_date(c, idt)
         ev = (Float32(fyear), p(1), Float32((Int32(1) <= fc <= Int32(4)) ? fc : Int32(0)),
-              Float32(unsafe_trunc(Int32, p(3))), Float32(round(Int32, p(4), RoundNearestTiesAway)),
-              p(5), Float32(round(Int32, p(6), RoundNearestTiesAway)))
+              Float32(unsafe_trunc(Int32, p(3))), clamp(Float32(round(Int32, p(4), RoundNearestTiesAway)), 0f0, 1f0),      # the limits of the card: docs/patches/fmburn_simfire_parms_limits.patch
+              clamp(p(5), 0f0, 100f0), clamp(Float32(round(Int32, p(6), RoundNearestTiesAway)), 1f0, 4f0))
         k === nothing ? push!(fs.fire_schedule, ev) : (fs.fire_schedule[k] = ev)
         _fire_sync!(fs)
     elseif tag === :fmortmlt                              # fmmain.f:79-90 PRMS = (multiplier, species IFIX, DBH lo, DBH hi)
@@ -2678,9 +2622,6 @@ function _ev_computes!(s::StandState, ctx::EventCtx, fvscyc::Int, yr::Int; only_
     return
 end
 
-# EVMON fires on LREG(1) .AND. IRC.EQ.0 (evmon.f): a defined, nonzero result.
-_ev_true(x::Float32) = !isnan(x) && x != 0f0
-
 # OPSCHD (opadd.f) for one fired event: its activities go to their normal stores dated IY(ICYC) + delay.
 _ev_schedule!(s::StandState, c, yr::Int) = _ev_schedule!(s, c.acts, c.items, yr)
 function _ev_schedule!(s::StandState, acts::Vector{ScheduledActivity}, items, yr::Int)
@@ -2763,7 +2704,7 @@ function _ev_put!(s::StandState, k::Symbol, x, yr::Int32)
     elseif k === :cover;    push!(s.cover.idts, run_dated(yr + x))
     elseif k === :newmist
         a = s.mistletoe.acts
-        push!(a, DMActivity(run_dated(yr + x.date), x.code, x.p1, x.p2, maximum(q -> Int(q.seq), a; init = 0) + 1))
+        push!(a, DMActivity(run_dated(yr + x.date), x.code, x.p1, x.p2, maximum(q -> Int(q.seq), a; init = 0) + 1, x.p3))
     else
         error("event monitor: no scheduler for activity store $k")
     end

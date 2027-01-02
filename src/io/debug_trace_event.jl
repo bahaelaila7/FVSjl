@@ -12,13 +12,13 @@ function dbg_covolp!(s, crarea, idx, cccoef::Float32)::Float32
     return cover
 end
 
-"The SSTAGE of fvs.f:459 follows the last DISPLY, whose tables are written later here: its text waits for `dbg_sstage_out!`."
-function dbg_sstage_last!(s)
-    m = _mrep(s); o = m.out; m.out = IOBuffer()
-    try dbg_sstage!(s, 1); dbg_saved(s)[:sstage_last] = String(take!(m.out)) finally m.out = o end
-    return
+"`f()`, whose text FVS writes later: it waits for `text_late_out!(s, k)`."
+function text_late(f, s, k::Symbol)
+    m = _mrep(s); m === nothing && return f()
+    o = m.out; m.out = IOBuffer()
+    try return f() finally m.e[Symbol(:late_, k)] = String(take!(m.out)); m.out = o end
 end
-dbg_sstage_out!(s) = (dbg_any(s) && (x = pop!(dbg_saved(s), :sstage_last, nothing); x === nothing || write(_mrep(s).out, x::String)); nothing)
+text_late_out!(s, k::Symbol) = (m = _mrep(s); m === nothing || write(m.out, pop!(m.e, Symbol(:late_, k), "")::String); nothing)
 
 """
     dbg_sstage!(s, iba; after_cuts = false, ffe = false, thresh = STRCLASS's)
@@ -85,8 +85,7 @@ function dbg_sstage!(s, iba::Int; after_cuts::Bool = false, ffe::Bool = false, t
         if !(ns == 0 && tprob < tpamin)
             kept = ffe && s.density.sdi_cycle == s.control.cycle; xsdi = 0f0
             (ns <= 1 && ssd <= Float32(r.strdbh) < saw) && (xsdi = kept ? s.density.sdiac : stand_sdi_reineke(s))
-            fin = !ffe && !after_cuts && s.control.cycle >= s.control.ncycle_eff && s.density.btsdix > 0f0     # as in structure_class
-            xb = kept ? s.density.atsdix : fin ? s.density.btsdix : sdical_xmax(s)
+            xb = kept ? s.density.atsdix : sdical_xmax(s)
             rpt(s, "(' IN SSTAGE. TMPSSD,TMPSAW,TMPPCT,XSDI,XBAMAX= ',F9.1,F9.1,F9.1,F9.1,F9.1)", ssd, saw, pct, xsdi, xb)
             rpt(s, "(' IN SSTAGE. TMPTPA,TMPCCM,TMPGAP= ',F9.1,F9.1,F9.1)", tpamin, ccmin, gap)
         end
@@ -128,8 +127,6 @@ const _ALGKEY = Dict{String,Int}(
     "HARVCOST"=>433, "HARVREVN"=>434, "RPRODVAL"=>438, "POTFMORT"=>12100, "FUELMODS"=>12200, "DISCRATE"=>446, "UNDISCST"=>447, "UNDISRVN"=>448,
     "BDBHWTBA"=>147, "ADBHWTBA"=>216, "POTFTYPE"=>12600, "POTSRATE"=>12700, "POTREINT"=>12800, "CARBSTAT"=>13000, "SILVAHFT"=>148, "FISHERIN"=>149,
     "HERBSHRB"=>13200, "CLSPVIAB"=>13500)
-
-const _EV_KEYNAME = Dict(v => k for (k, v) in sort!(collect(_ALGKEY); rev = true))
 
 # ALGKEY for a token, after EVMKV has made an unknown name a variable
 function _dbg_token(s, tok::AbstractString)::Int
@@ -181,7 +178,7 @@ function algcmp_code!(s, D::Bool, expr::AbstractString, lif::Bool, nodes...; tab
             lstone = false
         else
             k = _dbg_token(names, tok)                                       # 500: no number here
-            k == 500 && !_ev_known(names, tok) && return false               # EVMKV: its table is full (algcmp.f:414, GOTO 470); SELECTED and the like are known
+            k == 500 && !_ev_known(names, tok) && (put_text!(s, :evmkv_text); return false)      # EVMKV: its table is full (algcmp.f:414, GOTO 470); SELECTED and the like are known
             push!(st, k); lstone = 1 <= k <= 9
         end
         return true
@@ -339,12 +336,12 @@ function dbg_opeval_open!(s, args)
     o = _opcom(s); o === nothing && return nothing
     D = dbg(s, "OPEVAL")
     k = something(findfirst(i -> o.iact[i, 2] < 0 && o.iact[i, 4] >= 0 && o.exprs[-o.iact[i, 2]] === args, 1:_OP_MAXACT), 0)
-    D && rptl(s, "OPEVAL ICYC, IREFN, IRC=", dbg_icyc(s), k, get(dbg_saved(s), :opeval, 0))
+    D && rptl(s, "OPEVAL ICYC, IREFN, IRC=", dbg_icyc(s), k, 0)                 # IRC: a local of OPGET, not set yet
     return dbg_algevl_open!(s, args, D)
 end
 "And after it, with the registers `m`."
 function dbg_opeval_end!(s, m, irc::Int)
-    dbg_saved(s)[:opeval] = irc; l = _dbg_lreg(s)
+    l = _dbg_lreg(s)
     dbg(s, "OPEVAL") || return
     x1 = isempty(m.x) ? 0f0 : m.x[1]; rpt(s, "(/' IN OPEVAL: IRC,XREG(1),LREG(1)=',I3,F9.2,L3)", irc, x1, l[1])
     np = unsafe_trunc(Int, x1); g(i) = i <= length(m.x) ? m.x[i] : 0f0
@@ -391,7 +388,8 @@ function dbg_evtstv_g1!(s, yr::Int)
     if zero_ == 0f0 || (flg == 1 && new != 1)
         new == 0 && (flg = 1)
     else
-        cv = Float32(ios(5, ic)); age > last && (tot = Float32(ios(9, ic - 1)) + tot)
+        o = s.variant isa Ontario ? 1 : 0                                                                             # ON: total cubic volume, removals too
+        cv = Float32(ios(5 - o, ic)); age > last && (tot = Float32(ios(9 - o, ic - 1)) + tot)
         on && rptl(s, " CURVOL,TOTREM,AGE,BCYMAI= ", cv, tot, age, mai)
     end
     t2 = get(sv, :tstv2, zeros(Float32, 14))::Vector{Float32}

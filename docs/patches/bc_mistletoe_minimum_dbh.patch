@@ -1,0 +1,10 @@
+--- a/canada/newmist/misin0.f
++++ b/canada/newmist/misin0.f
+@@ -86,6 +86,7 @@
+       MISFLG=.TRUE.
+       USEMRT=.TRUE.
+       JRAN = 123231
++      DMRMIN=1.0
+ 
+       DO 20, I=1,MAXCYC
+          MISCYC(1,I)=.FALSE.

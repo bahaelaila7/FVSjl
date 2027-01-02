@@ -165,6 +165,8 @@ TREEFMT
 ```
 *Reads the `.tre` file with an explicit column layout instead of the default tree-record format.*
 
+If a number column of a tree record contains text, the run stops with an error that names the record and the columns. Usually the format does not fit the file.
+
 #### TREEDATA
 **What it does:** Triggers reading of the stand's tree records. FVSjl loads `<stem>.tre` (fixed-column, parsed with the current TREEFMT) or the self-describing `<stem>.csv` (named columns, no TREEFMT needed), where `<stem>` is the keyword file's path with the extension stripped. If no TREEDATA keyword appears at all, FVS still reads the tree file once at the end of keyword processing — so TREEDATA mainly controls *when* the inventory is read; NOTREES suppresses the default read.
 
@@ -304,7 +306,7 @@ STOP
 | `AGPLABEL` | Next record(s), inside `IF` … `THEN`: labels of this group of activities. The group is used only for stands that share a label with it. |
 | `OPEN` | (1) unit, and the status and format codes of FVS; next record: file name. Connects a file to a unit. |
 | `CLOSE` | (1) unit to close, (2) unit from which keywords are read next, default 15 = the keyword file. |
-| `ADDFILE` | (1) unit from which keywords are read from here on. |
+| `ADDFILE` | (1) unit from which keywords are read from here on. At the end of that file the reader goes back to this one. An added file can add another file; FVS ends with FVS02 there. |
 | `ENDFILE` | (1) unit, default the summary file: ends the file. |
 | `ECHO` / `NOECHO` | The keywords are listed in the text report (default) / are not listed. |
 | `NOSUM` | No summary table in the text report. |

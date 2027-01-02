@@ -21,7 +21,6 @@ const MAXSP   = 108           # max species capacity across variants; nspecies(v
 const MAXCYC  = 40            # max projection cycles
 const MAXCY1  = MAXCYC + 1    # cycle-boundary years array length
 const MAXSTR  = 20            # max site trees
-const MXFRCDS = 20            # max forest codes
 
 # Fortran NINT (round half away from zero) — Julia's `round` is banker's rounding,
 # so every NINT in FVS must use this mode to stay bit-exact.

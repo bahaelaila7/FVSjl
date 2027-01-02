@@ -468,13 +468,13 @@ end
 _ech!(c -> c(9310, c.kw, c.s.control.dg_bjphi, c.s.control.dg_bjthet), "SERLCORR")                     # opt 91
 _ech!(c -> (_new!(c, 443, (c.a[2],)); c(9510, c.kw, c.idt, c.a[2])), "RESETAGE")                       # opt 93
 _ech!("SITECODE") do c                                                   # opt 94
-    a = c.a; is = _is(c, 1); _mrep(c.s).e[:ipsi] = true
+    a = c.a; is = _is(c, 1)
     is == 0 ? c(9618, c.kw, _xm(c, a[2])) : c(9610, c.kw, _kl(c, 1), is, _xm(c, a[2]))
     (is > 0 && c.p[3] && a[3] > 0f0) && c(9611)
     (c.p[2] && a[2] <= 7f0 && c.s.variant isa Union{CentralCalifornia,Klamath,SouthCentralOregon,WestSierra,OregonCoast}) && c(9620)
 end
 _ech!("CRNMULT") do c                                                    # opt 96
-    a = c.a; _new!(c, 81, a[2:6]); a5 = a[5] <= 0f0 ? 99f0 : a[5]
+    a = c.a; c.p[3] || (a[3] = 1f0); _new!(c, 81, a[2:6]); a5 = a[5] <= 0f0 ? 99f0 : a[5]
     c(9854, c.kw, c.idt, _kl(c, 2), _is(c, 2), a[3], _xcm(c, a[4]), _xcm(c, a5), a[6])
 end
 _ech!("MANAGED") do c                                                    # opt 102
@@ -928,8 +928,7 @@ function rpt_default2(s)
         end
     end
     kw!(s, 215); 
-    old = get(_mrep(s).e, :ipvec, s.control.ipvec); nr = Int(s.control.intree_npts)                     # beyond the points read: as they were
-    kw!(s, 216, [(i, (i <= nr ? s.control.ipvec : old)[i]) for i in 1:Int(p.points_inv)])
+    kw!(s, 216, [(i, s.control.ipvec[i]) for i in 1:Int(p.points_inv)])
     rpt_lbdset(s)
     ke(s, 120)
     return

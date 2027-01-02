@@ -16,6 +16,10 @@
 #   OC-43-1                                trees added before a thinning: OLDTPA is that of the last DENSE (COVER)
 #   CI-43-10, BC-51-10                     COVER after stop point 6; two TREELIST units on one file in a metric variant
 #   OC-43-11                               DEBUG for all routines in a stand where ORGANON has no crown ratio for a record: a 0 in the text, and no stop
+#   <V>-s6                                 trees added at stop point 6, before ESTAB and the sprouts
+#   SO-e4s, NC-e4s                         a caller gives trees another species: the growth has its coefficients at once
+#   IE-rust, IE-rustb                      BRUST: every third tree becomes a host at stop point 2; trees added in the second cycle
+#   SO-auto, SN-auto                       THINAUTO with trees added before the thinning
 using Test, FVSjl
 include(joinpath(@__DIR__, "..", "helpers", "api_script.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "api_goldens.jl"))
@@ -36,7 +40,7 @@ _ast_keep(c, l) = _api_keep(l) && !(c == "OC-43-11" && startswith(l, "file s.out
     FVSjl._CASE_UUID[] = true
     try
         cases = [f[1:end-4] for f in readdir(_AST_FX) if endswith(f, ".key")]
-        @test length(cases) == 41 && all(c -> isfile(joinpath(_AST_FX, c * ".gold.gz")), cases)
+        @test length(cases) == 52 && all(c -> isfile(joinpath(_AST_FX, c * ".gold.gz")), cases)
         for c in cases
             occursin(Regex(get(ENV, "API_STOPS", ".")), c) || continue
             want = filter(l -> _ast_keep(c, l), split(read(`gzip -dc $(joinpath(_AST_FX, c * ".gold.gz"))`, String), '\n')); got = filter(l -> _ast_keep(c, l), _ast_run(c))

@@ -108,6 +108,20 @@ const BC_SEI_MORT_HI = (_Z15, Int[5,70,126,5,5,5,50,113,57,5,5,5,5,126,5], _Z15,
     Int[5,5,95,5,5,5,5,5,5,80,5,5,5,95,5])
 
 """
+    _bc_region_site(s) -> (region index or nothing, IBEC, IBECX, IBECY, found)
+
+BECSET's look-up of the stand's site unit (becset.f:879-1048). IBEC is the representative habitat code; BECSET makes it the KODTYP of the stand.
+"""
+function _bc_region_site(s::StandState)
+    full = uppercase(filter(!isspace, String(s.plot.eco_unit)))
+    rgn = findfirst(r -> occursin(r, full), BC_HAB_RGN)          # habtyp.f:87-94: first of CAR, KAM, NEL
+    rgn === nothing && return (rgn, 0, 0, 0, false)              # IREGN=0
+    tab, def = BC_HAB_RGN[rgn] == "NEL" ? (BC_SEI_NEL, BC_SEI_NEL_DEFAULT) : (BC_SEI_KAM, BC_SEI_KAM_DEFAULT)
+    hit = get(tab, bc_becset(s)[4], nothing)
+    return (rgn, (hit === nothing ? def : hit)..., hit !== nothing)
+end
+
+"""
     bc_v2_bec!(s) -> Calibration
 
 Resolve BECSET's V2 SEI state once per stand into `s.calib` (bc_bec_done): LLTDGOK, V2SEICOR = EXP(DGCON2) (dgf.f:2051-2058),
@@ -117,18 +131,14 @@ function bc_v2_bec!(s::StandState)
     c = s.calib
     c.bc_bec_done && return c
     c.bc_bec_done = true
-    zone, sz, _, pretty = bc_becset(s)
-    full = uppercase(filter(!isspace, String(s.plot.eco_unit)))
-    rgn = findfirst(r -> occursin(r, full), BC_HAB_RGN)          # habtyp.f:87-94: first of CAR, KAM, NEL
+    zone, sz, _, _ = bc_becset(s)
+    rgn, ibec, ibecx, ibecy, found = _bc_region_site(s)
     nsp = nspecies(BritishColumbia())
     fill!(c.bc_lltdgok, false); fill!(c.bc_v2seicor, 1f0); c.bc_jbecy = 0; c.bc_itype = 4
     rgn === nothing && return c                                  # IREGN=0: no SEI (LLTDGOK as initialised)
     kam = BC_HAB_RGN[rgn] in ("KAM", "CAR")
-    tab, def = kam ? (BC_SEI_KAM, BC_SEI_KAM_DEFAULT) : (BC_SEI_NEL, BC_SEI_NEL_DEFAULT)
-    hit = get(tab, pretty, nothing)
-    ibec, ibecx, ibecy = hit === nothing ? def : hit
-    fullname = hit === nothing ? "MSdk" : zone * sz                 # CASE DEFAULT renames BEC%FullName (becset.f:1043-1047)
-    hit === nothing || (c.bc_itype = bc_sei_itype(ibec))            # LBECNEW keeps ITYPE (becset.f:1101-1137)
+    fullname = found ? zone * sz : "MSdk"                           # CASE DEFAULT renames BEC%FullName (becset.f:1043-1047)
+    found && (c.bc_itype = bc_sei_itype(ibec))            # LBECNEW keeps ITYPE (becset.f:1101-1137)
     for j in eachindex(BC_SEI_SZN)                                  # INDEX(FullName*7, BECszn*7) ⇒ equality
         (BC_SEI_SZN[j] == fullname && BC_SEI_SZN_OK[j]) && (c.bc_jbecy = j; break)
     end

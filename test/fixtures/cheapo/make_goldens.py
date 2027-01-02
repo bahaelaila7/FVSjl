@@ -74,6 +74,8 @@ CASES['kt_dead'] = st('3021216010690', CA, 3).replace('SELECT * FROM FVS_TREEINI
 CASES['kt_site_out'] = (st('196396140020004', CA + K('SITECODE', 0, 90) + SI, 3) + st('3021216010690', CA + K('SITECODE', 0, 90.6) + SI + K('SETSITE', 2, None, None, 0, 80), 4)
                         + bare('BARE', CA + SG + SI + K('SETSITE', 2, None, None, 'PINES', 70) + 'ESTAB\n' + K('PLANT', 1, 2, 300) + 'END\n', 4)
                         + bare('BARE2', CA + SG + SI + K('SETSITE', 1, None, None, 'PINES', 70) + 'ESTAB\n' + K('PLANT', 2, 2, 300) + 'END\n', 4))   # MBACAL's site species
+# a site index between two whole numbers (metres): the line of the stand has the nearest one (canada/{bc,on}/dgdriv.f)
+CASES['bc_site'] = st('YSM029-266', K('SITECODE', 'PL', 19.7, 1) + K('CALBSTAT'), 2); CASES['on_site'] = st('21769405010661', K('SITECODE', 'BF', 17.9) + K('CALBSTAT'), 2)
 CASES['bc_nocalms_out'] = st('YSM029-266', CA + CH + K('NOCALIB', 0), 4)                          # measured growth under NOCALIB (dgdriv.f statement 180)
 CASES['ie_year0_out'] = ''.join(st(x, CH + CA + 'COMPUTE            0\nXB = BBA\nEND\nFMIN\n' + y + 'END\n').replace('SELECT * FROM FVS_STANDINIT_COND',
     'SELECT STAND_CN,LATITUDE,LONGITUDE,REGION,FOREST,ELEVFT,ASPECT,SLOPE,BASAL_AREA_FACTOR,INV_PLOT_SIZE,BRK_DBH,NUM_PLOTS,SAM_WT\nFROM FVS_STANDINIT_COND')

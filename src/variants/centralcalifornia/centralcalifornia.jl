@@ -31,18 +31,6 @@ mort_ri_floor_sp(::Union{CentralCalifornia,OregonCoast}, sp::Int) = sp == 23 || 
 const CA_RNG_SEED = 55329.0f0            # ca/blkdat.f DATA S0/55329D0/,SS/55329./
 
 # ca/blkdat.f JSP/FIAJSP/PLNJSP (50 species).
-const CA_JSP = String[
-    "PC","IC","RC","WF","RF","SH","DF","WH","MH","WB","KP","LP","CP","LM","JP","SP","WP","PP","MP","GP",
-    "WJ","BR","GS","PY","OS","LO","CY","BL","EO","WO","BO","VO","IO","BM","BU","RA","MA","GC","DG","FL",
-    "WN","TO","SY","AS","CW","WI","CN","CL","OH","RW"]
-const CA_FIA = String[
-    "041","081","242","015","020","021","202","263","264","101","103","108","109","113","116","117","119","122","124","127",
-    "064","092","212","231","299","801","805","807","811","815","818","821","839","312","333","351","361","431","492","542",
-    "600","631","730","746","747","920","251","981","998","211"]
-const CA_PLANTS = String[
-    "CHLA","CADE27","THPL","ABCO","ABMA","ABSH","PSME","TSHE","TSME","PIAL","PIAT","PICO","PICO3","PIFL2","PIJE","PILA","PIMO3","PIPO","PIRA2","PISA2",
-    "JUOC","PIBR","SEGI2","TABR2","2TN","QUAG","QUCH2","QUDO","QUEN","QUGA4","QUKE","QULO","QUWI2","ACMA3","AECA","ALRU2","ARME","CHCHC4","CONU4","FRLA",
-    "JUGLA","LIDE3","PLRA","POTR5","POBAT","SALIX","TOCA","UMCA","2TB","SESE3"]
 
 """
     ca_grinit!(s)

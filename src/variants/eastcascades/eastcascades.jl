@@ -28,15 +28,6 @@ mort_ri_scale(::EastCascades) = 0.5f0   # ec/morts.f RI = 0.5·RI (background ha
 const EC_RNG_SEED = 55329.0f0           # ec/blkdat.f DATA S0/55329D0/,SS/55329./
 
 # ec/blkdat.f JSP/FIAJSP/PLNJSP (32 species).
-const EC_JSP = String[
-    "WP","WL","DF","SF","RC","GF","LP","ES","AF","PP","WH","MH","PY","WB","NF","WF","LL","YC","WJ","BM",
-    "VN","RA","PB","GC","DG","AS","CW","WO","PL","WI","OS","OH"]
-const EC_FIA = String[
-    "119","073","202","011","242","017","108","093","019","122","263","264","231","101","022","015","072","042","064","312",
-    "324","351","375","431","492","746","747","815","760","920","299","998"]
-const EC_PLANTS = String[
-    "PIMO3","LAOC","PSME","ABAM","THPL","ABGR","PICO","PIEN","ABLA","PIPO","TSHE","TSME","TABR2","PIAL","ABPR","ABCO","LALY","CANO9","JUOC","ACMA3",
-    "ACCI","ALRU2","BEPA","CHCHC4","CONU4","POTR5","POBAT","QUGA4","PRUNU","SALIX","2TN","2TB"]
 
 """
     ec_grinit!(s)

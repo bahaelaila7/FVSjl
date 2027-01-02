@@ -1,5 +1,6 @@
 # test_short_parms_lists.jl — a PARMS( ) list that ends before the last field of its card is the plain card with these fields blank, and the full list with their
 # defaults (Event Monitor manual, INT-GTR-275, p. 6, rule 4 and example 3). For every keyword that takes a list: three runs that differ in this card only.
+# A list that cannot be computed (a variable that has no value yet) is the run without the card: FVS says that it ignores it (opget_failed_list.patch).
 # The defaults are written here once more, from the FVS source (initre.f, fmin.f, esin.f, ffin.f), not taken from FVSjl. No values of FVS are needed.
 using Test, FVSjl, SQLite, DBInterface
 
@@ -42,6 +43,7 @@ FIXCW    -      0 1.5          | * * 0 999c
 HTGSTOP  -      0 0 60H .5     | * * * * 1 0
 TOPKILL  -      0 0 60H .5     | * * * * 0 0
 CRNMULT  -      0 .7           | * * 0 0 0
+CRNMULT  -      0              | * 1 0 0 0
 SETSITE  -      0 150B         | * * 0 0 0 0
 RESETAGE -      40             | *
 CCADJ    -      .7             | *
@@ -103,12 +105,14 @@ MXDENMLT CLIMATE .5            | *                               | =IE
     head, r1, r2 = climate[findfirst(startswith("Stand_ID"), climate)], filter(x -> count(',', x) > 50 && !startswith(x, "Stand_ID"), climate)[1:2]...
     card(k, f) = rstrip(rpad(k, 10) * join(lpad.(f, 10)))
     "The summary, the tables and the activities done of a run with this card."
-    function run(v, kw, packet, line)
+    function run(v, kw, packet, line; before = String[], name = "")
         cn, y = STAND[v]; met = v in ("BC", "ON"); u(x, c) = value("$x$c", v); L = ["STDIDENT", cn, "DATABASE", "DSNOUT", "out.db", "DSNIN", "stands.db", "STANDSQL",
             "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'", "ENDSQL", "TREESQL", "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'", "ENDSQL", "SUMMARY", "TREELIDB", "CUTLIDB",
             "FUELSOUT", "MORTREDB", "BURNREDB", "POTFIRDB", "SNAGSUDB", "END", "NUMCYCLE           3", "NOAUTOES", "TREELIST           0", "CUTLIST            0"]
+        append!(L, before)
         kw == "THINPT" && push!(L, card("SETPTHIN", [y, 1, 1]))
-        packet == "-" || push!(L, packet); push!(L, line)
+        kw == "FMODLIST" && push!(L, "FMIN", card("FIRECALC", [y, 1]), "END")                 # the only logic that reads it (fmcfmd2.f)
+        packet == "-" || push!(L, packet); isempty(line) || push!(L, line)
         packet == "CLIMATE" && append!(L, ["CLIMDATA", "CGCM3_A2", "*", head, "$cn,CGCM3_A2,1990,$r1", "$cn,CGCM3_A2,2100,$r2", "-999"]); packet == "-" || push!(L, "END")
         kw == "SETPTHIN" && push!(L, card("THINPT", [y, u(60, 'B')]))
         startswith(kw, "THIN") || kw == "SETPTHIN" || push!(L, card("THINBBA", [y, u(70, 'B'), 1, 0, 999, 0, 999]), card("THINDBH", [y + 20, u(4, 'D'), 999, .7, 0, 0, 0]))
@@ -116,9 +120,10 @@ MXDENMLT CLIMATE .5            | *                               | =IE
         mktempdir() do d
             write(joinpath(d, "s.key"), join([L; "END"; "ECHOSUM"; "PROCESS"; "STOP"], '\n') * '\n'); cp(joinpath(dir, lowercase(v), "stands.db"), joinpath(d, "stands.db"))
             cd(() -> redirect_stdio(() -> FVSjl.fvs_main(["--keywordfile=s.key"]; variant = FVSjl.variant_from_code(v)), stdout = devnull), d)
+            keys = get(ENV, "SHORT_PARMS_KEYS", ""); isempty(name) || isempty(keys) || cp(d, joinpath(mkpath(keys), name); force = true)      # for a comparison with FVS
             rpt = readlines(joinpath(d, "s.out"))
             acts = [parse.(Float64, split(m[1])) for l in rpt for m in eachmatch(Regex("^ +[A-Z]+ +$(kw) +\\d+  (?:DONE IN +\\d+|DELETED OR CANCELED)([ 0-9.-]*)\$"), l)]
-            (; sum = [l for l in eachline(joinpath(d, "s.sum")) if !startswith(l, "-999")], tab = tables(joinpath(d, "out.db")), acts, msg = filter(l -> occursin(r"AS BLANK|IS NOT DONE|NOT VALID FOR|FVS\d\d ERROR", l), rpt))
+            (; sum = [l for l in eachline(joinpath(d, "s.sum")) if !startswith(l, "-999")], tab = tables(joinpath(d, "out.db")), acts, done = count(contains(Regex("^ +[A-Z]+ +$(kw) +\\d+  DONE IN")), rpt), msg = filter(l -> occursin(r"AS BLANK|IS NOT DONE|NOT VALID FOR|FVS\d\d ERROR", l), rpt))
         end
     end
     near(a, b, tol) = a isa Real && b isa Real ? isapprox(a, b; rtol = tol, atol = tol) : a == b
@@ -140,6 +145,13 @@ MXDENMLT CLIMATE .5            | *                               | =IE
             ok || println(name, ": acts ", P.acts, S.acts, F.acts, " msg ", P.msg, S.msg, F.msg, " sum ", S.sum == F.sum, S.sum == P.sum, " tab ", same(S.tab, F.tab, tol), same(S.tab, P.tab, tol), length(S.sum))
             isempty(S.acts) && println(name, ": not done")
             @testset "$name" begin @test ok end
+            later = [card("COMPUTE", [y + 90]), "ZZ = 1", "END"]; id = "$(v)_$(kw)_$(packet == "-" ? "" : packet)$(length(need))"      # ZZ has no value in this run
+            U = run(v, kw, packet, list([full[1:end-1]; "ZZ"]); before = later, name = id * "_list")
+            N = run(v, kw, packet, kw == "SPROUT" ? card(kw, [y + 90]) : ""; before = later, name = id * "_none")                         # (any SPROUT card switches sprouting on)
+            read = !((v, kw) in (("IE", "SPROUT"), ("BC", "SPROUT"), ("BC", "STOCKADJ")))                                              # not fetched in these runs, in FVS neither
+            bad = U.sum == N.sum && same(U.tab, N.tab, 0.0) && U.done == 0 && any(contains("FVS21 ERROR"), U.msg) == read && isempty(N.msg)
+            bad || println(name, " without a value: done ", U.done, " msg ", U.msg, N.msg, " sum ", U.sum == N.sum, " tab ", same(U.tab, N.tab, 0.0))
+            @testset "$name, without a value" begin @test bad end
         end
     end
     for (kw, packet, x, n, k) in (("MCDEFECT", "-", "0,.05", 2, 6), ("BFDEFECT", "-", "0,.05,.1", 3, 6), ("MORTMULT", "CLIMATE", "0,.5", 2, 3), ("AUTOESTB", "CLIMATE", "40", 1, 3), ("GROWMULT", "CLIMATE", "0", 1, 2),

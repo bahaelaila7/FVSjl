@@ -44,7 +44,7 @@ the dead moisture of extinction.
     haskey(_SB_FUEL_MODELS, Int(model)) && !known && return _sb_fuel_model(model)
     # a model no table defines (FUELMODL accepts 1-30 / 101-109 / 121-124 / … fmusrfm.f:84-104 — e.g. 15): fminit.f:166-181
     # leaves SURFVL(I,1,2)=109, (I,1,3)=30, (I,2,·)=1500, every FMLOAD, FMDEP and MOISEX zero ⇒ FMGFMV's fatal check.
-    known || return _undefined_fuel_model(get(s.control.ev_x.fm_sav11, Int32(model), 0f0))
+    known || return _undefined_fuel_model()
     return standard_fuel_model(s.coef, model)
 end
 
@@ -85,20 +85,8 @@ function fmgfmv(s::StandState, model::Integer, mois::AbstractMatrix{Float32}; ye
     return (load, sav, depth, mext)
 end
 
-"FMINIT sets every value of a fuel model that no table defines but SURFVL(I,1,1), which stays what an earlier stand's DEFULMOD or FIRECALC gave it."
-function fm_sav11_carry!(s::StandState, prev::StandState)
-    d = merge!(s.control.ev_x.fm_sav11, prev.control.ev_x.fm_sav11)
-    prev.fire === nothing || for (m, x) in prev.fire.defulmod; d[m] = x[2][1, 1]; end
-    # FMTBA (FMCOM), too: FMCBA fills it only when there are tree records (ws/fmcba.f:417-434), so FMCFMD of a stand without
-    # trees goes by the species of the stand before it.
-    e = s.control.ev_x; e.fmtba = prev.fire === nothing || isempty(prev.fire.fmtba) ? prev.control.ev_x.fmtba : copy(prev.fire.fmtba)
-    s.fire === nothing || !isempty(s.fire.fmtba) || (s.fire.fmtba = copy(e.fmtba))
-    e.rfinal = prev.control.ev_x.rfinal                                       # RFINAL (FMFCOM): FMCFIR sets it only where there is a canopy
-    return
-end
-
-function _undefined_fuel_model(sav11::Float32 = 0f0)
-    load = zeros(Float32, 2, 4); sav = zeros(Float32, 2, 4); sav[1, 1] = sav11
+function _undefined_fuel_model()
+    load = zeros(Float32, 2, 4); sav = zeros(Float32, 2, 4)
     sav[1, 2] = 109f0; sav[1, 3] = 30f0; sav[2, 1] = 1500f0; sav[2, 2] = 1500f0
     return (load, sav, 0f0, 0f0)
 end
@@ -1006,7 +994,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             @inbounds for i in 1:t.n
                 t.tpa[i] > 0f0 || continue
                 spi = Int(t.species[i]); dd = t.dbh[i]; hh2 = t.height[i]; pr = t.tpa[i]
-                xv = _ffe_crownw(s, i, spi, dd, hh2, Int(t.crown_pct[i]))   # BL over ALL trees (NO USHT filter)
+                xv = _ffe_crownw(s, i, spi, dd, hh2, Int(abs(t.crown_pct[i])))   # BL over ALL trees (NO USHT filter)
                 bl += xv[1] * pr * p2t
                 for j in 2:6
                     bl += (xv[j] + t.ffe_oldcrw[j - 1, i]) * pr * p2t
@@ -1163,7 +1151,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
                 tr && _tr_fmsvol(s, Int(t.species[i]), t.dbh[i], t.height[i]; dead = false, own = dbg(s, "FMCFMD"))
                 t.tpa[i] > 0f0 || continue
                 spi = Int(t.species[i]); dd = t.dbh[i]; hh2 = t.height[i]
-                xv = _ffe_crownw(s, i, spi, dd, hh2, Int(t.crown_pct[i]))   # (0..5) crown biomass (pounds)
+                xv = _ffe_crownw(s, i, spi, dd, hh2, Int(abs(t.crown_pct[i])))   # (0..5) crown biomass (pounds)
                 bl += xv[1] * t.tpa[i] * p2t                                # foliage (current crown only)
                 for j in 2:6
                     bl += (xv[j] + t.ffe_oldcrw[j - 1, i]) * t.tpa[i] * p2t # wood j: current + OLDCRW(j-1)
@@ -1219,7 +1207,8 @@ representative habitat code of the stand's ITYPE group, NOT the input code (jl k
 function ie_dry_class(s::StandState)::Int32
     it = Int(s.plot.habitat_input)
     fmkod = s.variant isa Kootenai && 1 <= it <= length(KT_MTYPE) ? Int(KT_MTYPE[it]) :
-            s.variant isa InlandEmpire && 1 <= it <= length(IE_MTYPE) ? Int(IE_MTYPE[it]) : Int(s.plot.habitat_code)
+            s.variant isa InlandEmpire && 1 <= it <= length(IE_MTYPE) ? Int(IE_MTYPE[it]) :
+            s.variant isa BritishColumbia ? Int(s.control.ev_x.hab_kodtyp) : Int(s.plot.habitat_code)
     return Int32(get(_IE_MAPDRY, fmkod, 0))
 end
 
@@ -1296,8 +1285,8 @@ function ci_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
         crgf = 0f0; fmtpa = 0f0; totcra = 0f0
         @inbounds for i in 1:t.n
             (t.tpa[i] > 0f0 && t.species[i] == 4 && t.dbh[i] <= 3f0) || continue
-            crgf += t.tpa[i] * Float32(t.crown_pct[i]); fmtpa += t.tpa[i]
-            cw = crown_width(coef, s.species.code2[4], t.dbh[i], t.height[i], Float32(t.crown_pct[i]), 0,
+            crgf += t.tpa[i] * Float32(abs(t.crown_pct[i])); fmtpa += t.tpa[i]
+            cw = crown_width(coef, s.species.code2[4], t.dbh[i], t.height[i], Float32(abs(t.crown_pct[i])), 0,
                              s.plot.latitude, s.plot.longitude, s.plot.elevation)
             totcra += 3.1415927f0 * cw * cw / 4f0 * t.tpa[i]
         end
@@ -1764,7 +1753,7 @@ function build_dynamic_fuel_model(s::StandState, mois::AbstractMatrix{Float32})
     woody = 0f0
     @inbounds for i in 1:t.n
         (t.tpa[i] > 0f0 && t.height[i] <= _FM_CANMHT) || continue
-        xv = _ffe_crownw(s, i, t.species[i], t.dbh[i], t.height[i], Int(t.crown_pct[i]))
+        xv = _ffe_crownw(s, i, t.species[i], t.dbh[i], t.height[i], Int(abs(t.crown_pct[i])))
         woody += (xv[1] + 0.5f0 * xv[2]) * t.tpa[i] * _FM_P2T    # ×P2T undoes crown_biomass's /P2T
     end
     woody = (woody + fs.flive[2]) * _TONS_TO_LBFT2

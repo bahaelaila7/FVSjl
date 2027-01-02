@@ -1,0 +1,25 @@
+--- a/fire/vbase/fmcrowe.f
++++ b/fire/vbase/fmcrowe.f
+@@ -447,6 +447,11 @@
+ C       NOW ADD STEM MATERIAL LESS THAN 4.5 FT IN HEIGHT.  ASSUME A CYLINDER.
+ 
+         TEMP = MYPI*D*D/4/12/12*MIN(4.5,H)
++C       IN THE EAST, WHERE TTOPW HAS THE BOLE, IT IS A WEIGHT LIKE THE
++C       PIECES ABOVE.
++        IF ((VARACD .EQ. 'SN') .OR. (VARACD .EQ. 'LS') .OR.
++     >      (VARACD .EQ. 'NE') .OR. (VARACD .EQ. 'CS') .OR.
++     >      (VARACD .EQ. 'ON')) TEMP = SG * TEMP / P2T
+         IF (D .LE. 0.25) THEN
+           K = 1
+         ELSEIF (D .LE. 1.0) THEN
+--- a/canada/fire/on/fmcrowe.f
++++ b/canada/fire/on/fmcrowe.f
+@@ -459,7 +459,7 @@
+           K = 4
+         ENDIF
+         DO J = K,4
+-          UMBTW(J) = UMBTW(J) + TEMP
++          UMBTW(J) = UMBTW(J) + (SG * TEMP / P2T)
+         ENDDO
+       ENDIF
+ 

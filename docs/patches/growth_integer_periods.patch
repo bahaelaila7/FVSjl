@@ -1,0 +1,16 @@
+--- a/vbase/initre.f
++++ b/vbase/initre.f
+@@ -856,11 +856,13 @@
+ C      IF(LNOTBK(2).AND.ARRAY(2).GT.0.) IFINT = IFIX(ARRAY(2))
+ C      FINT = FLOAT(IFINT)
+       IF(LNOTBK(2).AND.ARRAY(2).GT.0.) FINT = ARRAY(2)
++      IFINT = IFIX(FINT)
+ 
+       IF(LNOTBK(3)) IHTG = IFIX(ARRAY(3))
+ C      IF(LNOTBK(4).AND.ARRAY(4).GT.0.) IFINTH = IFIX(ARRAY(4))
+ C      FINTH = FLOAT(IFINTH)
+       IF(LNOTBK(4).AND.ARRAY(4).GT.0.) FINTH = ARRAY(4)
++      IFINTH = IFIX(FINTH)
+ 
+ c      IF(LNOTBK(5).AND.ARRAY(5).GT.0.) FINTM=ARRAY(5)
+ c      I=IFIX(FINTM)

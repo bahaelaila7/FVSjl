@@ -65,9 +65,8 @@ equations. The families that only a VOLEQNUM card reaches have cases of their ow
 ie_jb and ie_jb2 are compared with a private FVSie with docs/patches/livecrash_nvel_jb2_dib_unset.patch, sn_ck3 with a private FVSsn with
 livecrash_nvel_r8clark_old.patch; the plain programs stop at the first such tree (profile.f:1403, r8vol2.f:1806).
 
-TOTHT (r8vol2.f:889) sets its height argument to 47.49 for a tree of 47.5 ft and more that is thinner than the class top and below the minimum form
-class. The argument is VOLS's H, so the board call, "BOARD SECTION" and "NORMAL HT" show 47.49 (sn_ck3, cs_r8v). The volumes use it too (`natcrs_h` and
-`r8_call_h`, src/engine/r8vol.jl; VOLEQNUM cases sn_80804_y_thin, cs_905_y_thin, cs_905_y_thinv).
+TOTHT (r8vol2.f:889) set its height argument, VOLS's H, to 47.49 for some trees of 47.5 ft and more; the routine keeps the height of its caller since 0.4.4 (nvel_r8vol2_height_argument.patch),
+so "BOARD SECTION" and "NORMAL HT" show the height of the tree.
 
 ## Values live never sets
 

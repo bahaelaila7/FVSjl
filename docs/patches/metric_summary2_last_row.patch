@@ -1,0 +1,17 @@
+--- a/metric/vdbsqlite/dbssumry.f
++++ b/metric/vdbsqlite/dbssumry.f
+@@ -403,8 +403,12 @@
+       IPRDLEN  = 0
+       DPACC    = 0. 
+       IPRDLEN  = IOSUM(14,ICYC)
+-      DPACC    = OACC(7)/GROSPC
+-      DPMORT   = OMORT(7)/GROSPC
++      DPMORT   = 0.
++      IF (ICYC.LE.NCYC) THEN
++C       NO ACCRETION OR MORTALITY ON THE LAST RECORD (AS IN VDBSQLITE)
++        DPACC    = OACC(7)/GROSPC
++        DPMORT   = OMORT(7)/GROSPC
++      ENDIF
+       DPMAI    = BCYMAI(ICYC) 
+       IF (ICYC.LE.NCYC) THEN
+         DPRTPA   = ONTREM(7)/GROSPC

@@ -33,10 +33,6 @@ function _tt_r4_ii(code::AbstractString, geo::AbstractString)
     return 0
 end
 
-"Region-4 Matney gross merch cubic-foot volume (r4vol.f, M=3 path). Returns CFGRS."
-r4vol_cubic(voleq::AbstractString, dbhob::Float32, httot::Float32, mtopp::Float32, ht1prd::Float32)::Float32 =
-    r4vol_volumes(voleq, dbhob, httot, mtopp, ht1prd)[2]
-
 "Region-4 Matney volumes (r4vol.f): returns (CF0 total-stem cubic [VOL(1)], CFGRS gross merch cubic [VOL(4)])."
 function r4vol_volumes(voleq::AbstractString, dbhob::Float32, httot::Float32, mtopp::Float32, ht1prd::Float32;
                        logs = nothing)::Tuple{Float32,Float32}

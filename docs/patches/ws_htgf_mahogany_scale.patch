@@ -1,0 +1,10 @@
+--- a/ws/htgf.f
++++ b/ws/htgf.f
+@@ -622,6 +622,7 @@
+           HTG(I)=HTMAX - H
+         ENDIF
+         IF(HTG(I).LT.0.1)HTG(I)=0.1
++        HTG(I)=SCALE*XHT*HTG(I)*XHT2
+ C
+   161   CONTINUE
+         IF(DEBUG)WRITE(JOSTND,*)

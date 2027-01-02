@@ -13,6 +13,7 @@
 # Golden = FVSec_g16 (relinked oracle) 1990 row — NOT the stale ect01.sum.save different-build artifact.
 # RE-BLESSED 2026-12-20 from /workspace/.fvsup/oracles/FVSec_up (upstream FVS 5fa2d247 + NVEL 3d9780d; FVSec_ctl reproduces
 # the previous 1615/986/5073 row): MCuFt 986→948, BdFt 5073→4960, col 26 16.4→15.8; TCuFt 1615 (the CFTOPK trim) unchanged.
+# 2027-01-02: from the corrected FVS (test/fixtures/make_repaired.py eastcascades): accretion 78→80, the growth of Douglas-fir (docs/FVS_SOURCE_BUGS.md).
 # =============================================================================
 using Test
 using FVSjl

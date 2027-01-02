@@ -15,7 +15,6 @@
 const EC_FORMAX = 900.0f0                          # ec/sitset.f DATA FORMAX/900./
 # ec/sitset.f SDICON — per-species Reineke SDImax reference (for the non-site-species SDIDEF expansion).
 const EC_SDICON = Float32[645,648,766,766,766,766,674,766,700,645,900,766,900,900,900,766,900,900,900,900,900,900,900,900,900,900,900,900,900,900,766,900]
-const EC_PMSDIU = 85.0f0                            # ec/grinit.f PMSDIU
 
 function _ec_load_site_tables()
     pcoml = String[]

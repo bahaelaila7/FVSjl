@@ -898,7 +898,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
     # The IND1 gradd.f:192 DENSE walked (BAAA/OVER for the ESTAB that follows): the SPESRT below re-sorts it. Not kept
     # across the room ESCPRS (the records it merges no longer index that DENSE).
     _dense_ind1 = (itrnrm >= 1 && t.n + itrnrm <= maxtre) ? collect(_ind1_order(s)) : Int32[]
-    if itrnrm >= 1 && t.n == 0                         # that DENSE had no tree: BAAA, OVER, BA, AVH and RMSQD are 0 for ESTAB, not those of the sprouts
+    if itrnrm >= 1 && t.n == 0 && s.control.ev_x.api_trees === nothing                         # that DENSE had no tree: BAAA, OVER, BA, AVH and RMSQD are 0 for ESTAB, not those of the sprouts
         s.estab.dense_snap = EstabDenseSnap(Int32[], Float32[], Float32[], Int32[], Int32[], 0f0, 0f0, 0f0,
                                             s.variant isa Northeast ? zeros(Float32, 50) : Float32[], s.variant isa Olympic ? zeros(Float32, length(s.density.point_ba)) : Float32[])
     end
@@ -1033,6 +1033,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
             t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0     # no esuckr.f sets HT2TD: docs/patches/esuckr_ht2td_unset.patch
             t.defect[n]      = Int32(0); t.special[n] = Int32(0)
             t.cut_code[n]    = t.stale_cut[n]      # KUTKOD(ITRN) is not set: the slot's old code
+            t.lbirth[n]      = false               # its age was not read with the tree
             t.cull[n]        = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)
             zero_fiavbc_bio!(t, n)   # estab.f:1216-1224 / esuckr.f: ABVGRD_BIO … FOLI_CARB, CARB_FRAC = 0
             t.old_random[n]  = 0f0; t.old_crown_pct[n] = 0f0

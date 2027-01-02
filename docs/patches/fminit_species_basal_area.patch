@@ -1,0 +1,16 @@
+--- a/fire/base/fminit.f
++++ b/fire/base/fminit.f
+@@ -99,6 +99,13 @@
+       CCCHNG  = 0.0
+       PRV8    = 0.0
+       PRV9    = 0.0
++C
++C     FMCBA FILLS FMTBA ONLY IF THERE ARE TREES. A STAND THAT STARTS BARE
++C     MUST NOT GET THE SPECIES OF THE STAND BEFORE IT IN FMCFMD.
++C
++      DO I=1,MAXSP
++        FMTBA(I) = 0.0
++      ENDDO
+ C
+       DO I=1,5
+         DO J=1,4

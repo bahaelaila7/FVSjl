@@ -1,6 +1,6 @@
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    01-01-2027  21:18:10
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -211,7 +211,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184  97  63  5.1  1610  1073  5474     0     0     0     0  77  184  97  63  5.1       0    0     0     0.0 321 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    01-01-2027  21:18:10
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -407,7 +407,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184  97  69  5.1  1610  1073  5474     0     0     0     0  77  184  97  69  5.1       0    0     0     0.0 321 21
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    01-01-2027  21:18:10
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -594,7 +594,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184  97  63  5.1  1610  1073  5474     0     0     0     0  77  184  97  63  5.1       0    0     0     0.0 321 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    01-01-2027  21:18:10
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -780,7 +780,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184  97  66  5.1  1610  1073  5474     0     0     0     0  77  184  97  66  5.1       0    0     0     0.0 321 22
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    01-01-2027  21:18:10
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -967,7 +967,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184  97  63  5.1  1610  1073  5474     0     0     0     0  77  184  97  63  5.1       0    0     0     0.0 321 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    01-01-2027  21:18:10
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -1012,7 +1012,7 @@ KEYWORD    PARAMETERS:
  STAND3                     U2   0.9500E+01 0.1383E+02   YES   STAND2                     U1   0.9000E+01 0.1055E+02   YES
  STAND5                     U2   0.8000E+01 0.1387E+02   YES   STAND1                     U1   0.7000E+01 0.1551E+02   YES
 
- SELECTED RESOURCE= 0.5376052E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.5376052E+02  PERCENT OF TARGET=  35.8
+ SELECTED RESOURCE= 0.5376622E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.5376622E+02  PERCENT OF TARGET=  35.8
 
 
  YEAR= 2020  MASTER CYCLE= 4  POLICY= 1  TARGETED RESOURCE=  0.1500000E+03  MSPLABEL= ALL
@@ -1022,7 +1022,7 @@ KEYWORD    PARAMETERS:
  STAND3                     U2   0.9500E+01 0.1696E+02   YES   STAND2                     U1   0.9000E+01 0.7696E+01   YES
  STAND5                     U2   0.8000E+01 0.1712E+02   YES   STAND1                     U1   0.7000E+01 0.1182E+02   YES
 
- SELECTED RESOURCE= 0.5359587E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.5359587E+02  PERCENT OF TARGET=  35.7
+ SELECTED RESOURCE= 0.5359616E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.5359616E+02  PERCENT OF TARGET=  35.7
 
  ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -1070,7 +1070,7 @@ YEAR   AGE   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT    INF
 2000    70     485    92   2033     390    92   2033      41     9    201     80   100      8    10    3.5   3.5
 2010    80     325    41    686     325    41    686      21     2     37    100   100      7     5    3.6   3.6
 2020    90     255    37    610     255    37    610      22     3     48    100   100      8     8    3.8   3.8
-2030   100     192    38    655     192    38    655      20     3     57    100   100     11     9    4.1   4.1
+2030   100     192    38    660     192    38    660      20     3     58    100   100     11     9    4.1   4.1
 
 
 ----------------------------------------------------------------------------------------------------------------------------
@@ -1159,10 +1159,10 @@ MEAN DMI = Average dwarf mistletoe rating for infected-only trees in the stand. 
 YEAR   AGE   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT    INF   INF   MORT  MORT    DMR   DMI
 ----   ---   -----  ----  -----   -----  ----  -----   -----  ----  -----   ----  ----   ----  ----   ----  ----
 1990    60     536    77   1610     345    77   1610      36     8    173     64   100      7    11    3.6   3.6
-2000    70     393    40    668     393    40    668      18     3     51    100   100      5     8    3.1   3.1
+2000    70     393    40    670     393    40    670      18     3     52    100   100      5     8    3.1   3.1
 2010    80     325    39    624     325    39    624      19     4     60    100   100      6    10    3.4   3.4
-2020    90     260    42    677     260    42    677      12     2     29    100   100      5     4    3.0   3.0
-2030   100     194    36    618     194    36    618      15     4     63    100   100      8    10    3.7   3.7
+2020    90     260    42    678     260    42    678      12     2     29    100   100      5     4    3.0   3.0
+2030   100     194    36    619     194    36    619      15     4     63    100   100      8    10    3.7   3.7
 
 
 ----------------------------------------------------------------------------------------------------------------------------
@@ -1206,9 +1206,9 @@ YEAR   AGE   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT    INF
 ----   ---   -----  ----  -----   -----  ----  -----   -----  ----  -----   ----  ----   ----  ----   ----  ----
 1990    60    1179   170   3542     759   170   3542      78    18    381     64   100      7    11    3.6   3.6
 2000    70    1032   186   4188     661   186   4188      89    19    427     64   100      9    10    3.7   3.7
-2010    80     905   198   4813     574   198   4813      79    19    468     63   100      9    10    4.0   4.0
-2020    90     800   202   5376     508   202   5376      78    19    508     63   100     10     9    4.2   4.2
-2030   100     703   204   5842     452   204   5842      72    18    522     64   100     10     9    4.2   4.2
+2010    80     905   198   4815     574   198   4815      79    19    468     63   100      9    10    4.0   4.0
+2020    90     800   202   5377     508   202   5377      78    19    508     63   100     10     9    4.2   4.2
+2030   100     703   204   5845     452   204   5845      72    18    522     64   100     10     9    4.2   4.2
 
 
 ----------------------------------------------------------------------------------------------------------------------------
@@ -1251,13 +1251,13 @@ MEAN DMI = Average dwarf mistletoe rating for infected-only trees in the stand. 
 YEAR   AGE   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT   /ACRE  SQFT  CU FT    INF   INF   MORT  MORT    DMR   DMI
 ----   ---   -----  ----  -----   -----  ----  -----   -----  ----  -----   ----  ----   ----  ----   ----  ----
 1990    60     536    77   1610     345    77   1610      36     8    173     64   100      7    11    3.6   3.6
-2000    70     393    41    674     393    41    674      18     3     52    100   100      5     8    3.1   3.1
+2000    70     393    41    676     393    41    676      18     3     52    100   100      5     8    3.1   3.1
 2010    80     325    39    625     325    39    625      19     4     60    100   100      6    10    3.4   3.4
-2020    90     260    42    680     260    42    680      12     2     29    100   100      5     4    3.0   3.0
-2030   100     194    36    622     194    36    622      15     3     60    100   100      8    10    3.7   3.7
+2020    90     260    42    681     260    42    681      12     2     29    100   100      5     4    3.0   3.0
+2030   100     194    36    624     194    36    624      15     3     61    100   100      8    10    3.7   3.7
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    01-01-2027  21:18:10
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -1274,7 +1274,7 @@ KEYWORD    PARAMETERS:
  ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    01-01-2027  21:18:10
 
  NOTE:  PROCESSING STAND NUMBER:    1 STAND ID: STAND1                      MGMT ID (AS INPUT): U1
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1296,9 +1296,9 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184  97  63  5.1  1610  1073  5474     0     0     0     0  77  184  97  63  5.1      10   61    19    17.9 321 23
 2000  70   485  92  208 113  72  5.9  2033  1640  8346   135  1662  1509  7628  25   69  42  35  3.6      10   34     3    23.4 201 23
-2010  80   325  41   99  65  43  4.8   686   448  2354    44   338   323  1669  25   66  50  35  4.0      10   30     4    24.5 201 24
-2020  90   255  37   88  62  44  5.1   610   152   824    39   260   152   824  25   62  50  38  4.6      10   34     3    22.0 201 24
-2030 100   192  38   86  63  47  6.1   655   203  1046     0     0     0     0  38   86  63  47  6.1       0    0     0    20.4 201 24
+2010  80   325  41   99  65  43  4.8   686   448  2354    44   339   323  1670  25   66  50  35  4.0      10   30     4    24.5 201 24
+2020  90   255  37   88  62  44  5.1   610   151   824    39   260   151   824  25   62  50  38  4.6      10   34     3    22.0 201 24
+2030 100   192  38   86  63  47  6.1   660   202  1045     0     0     0     0  38   86  63  47  6.1       0    0     0    20.3 201 24
 
 
 
@@ -1325,7 +1325,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    01-01-2027  21:18:10
 
  NOTE:  PROCESSING STAND NUMBER:    2 STAND ID: STAND2                      MGMT ID (AS INPUT): U1
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1377,7 +1377,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    01-01-2027  21:18:10
 
  NOTE:  PROCESSING STAND NUMBER:    3 STAND ID: STAND3                      MGMT ID (AS INPUT): U2
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1397,11 +1397,11 @@ STAND ID: STAND3                        MGMT ID: U2                          cas
          NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
-1990  60   536  77  184  97  63  5.1  1610  1073  5474   121  1239  1073  5474  25   71  39  36  3.3      10   33     4    17.9 321 23
-2000  70   393  40  103  65  43  4.3   668   344  1832    44   294   273  1427  25   68  51  39  3.6      10   30     5    20.2 321 24
-2010  80   325  39   96  67  47  4.7   624   162   867    51   304   162   867  25   65  53  32  4.1      10   37     2    18.9 201 24
-2020  90   260  42   98  70  42  5.4   677   302  1562    48   332   284  1468  25   62  49  41  4.7      10   31     4    20.1 201 24
-2030 100   194  36   82  59  47  5.8   618   145   711     0     0     0     0  36   82  59  47  5.8       0    0     0    16.5 201 24
+1990  60   536  77  184  97  63  5.1  1610  1073  5474   121  1239  1073  5474  25   71  39  36  3.3      10   34     4    17.9 321 23
+2000  70   393  40  103  65  43  4.3   670   344  1832    44   294   273  1427  25   68  51  39  3.6      10   30     5    20.2 321 24
+2010  80   325  39   96  67  47  4.7   624   162   867    51   304   162   867  25   65  53  32  4.1      10   38     2    18.9 201 24
+2020  90   260  42   98  70  42  5.4   678   302  1562    48   332   284  1468  25   62  49  41  4.7      10   31     4    20.1 201 24
+2030 100   194  36   82  59  47  5.8   619   145   711     0     0     0     0  36   82  59  47  5.8       0    0     0    16.5 201 24
 
 
 
@@ -1429,7 +1429,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    01-01-2027  21:18:10
 
  NOTE:  PROCESSING STAND NUMBER:    4 STAND ID: STAND4                      MGMT ID (AS INPUT): NONE
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1450,12 +1450,12 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184  97  66  5.1  1610  1073  5474     0     0     0     0  77  184  97  66  5.1      10   51    22    17.9 321 22
 2000  70   469  85  193  99  73  5.8  1903  1472  7529     0     0     0     0  85  193  99  73  5.8      10   53    25    21.0 321 22
-2010  80   411  90  197  99  81  6.3  2188  1846  9452     0     0     0     0  90  197  99  81  6.3      10   51    25    23.1 201 12
-2020  90   364  92  196  98  89  6.8  2443  2215 11399     0     0     0     0  92  196  98  89  6.8      10   47    26    24.6 201 12
-2030 100   319  93  193  97  96  7.3  2656  2381 12214     0     0     0     0  93  193  97  96  7.3       0    0     0    23.8 201 12
+2010  80   411  90  197  99  81  6.3  2189  1847  9459     0     0     0     0  90  197  99  81  6.3      10   51    25    23.1 201 12
+2020  90   364  92  196  98  89  6.8  2444  2214 11398     0     0     0     0  92  196  98  89  6.8      10   47    26    24.6 201 12
+2030 100   319  93  193  97  96  7.3  2657  2381 12214     0     0     0     0  93  193  97  96  7.3       0    0     0    23.8 201 12
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    01-01-2027  21:18:10
 
  NOTE:  PROCESSING STAND NUMBER:    5 STAND ID: STAND5                      MGMT ID (AS INPUT): U2
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1476,10 +1476,10 @@ STAND ID: STAND5                        MGMT ID: U2                          cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184  97  63  5.1  1610  1073  5474   121  1239  1073  5474  25   71  39  36  3.3      10   34     4    17.9 321 23
-2000  70   393  41  103  65  43  4.4   674   361  1917    44   300   291  1521  25   68  51  39  3.6      10   30     5    20.5 321 24
+2000  70   393  41  103  65  43  4.4   676   361  1917    44   300   291  1521  25   68  51  39  3.6      10   30     5    20.5 321 24
 2010  80   325  39   96  67  47  4.7   625   161   859    51   305   161   859  25   65  53  32  4.1      10   38     2    19.1 201 24
-2020  90   260  42   98  70  42  5.5   680   320  1639    49   328   289  1484  25   62  48  41  4.7      10   31     4    20.5 201 24
-2030 100   194  36   81  58  47  5.8   622   160   790     0     0     0     0  36   81  58  47  5.8       0    0     0    16.9 201 24
+2020  90   260  42   98  70  42  5.5   681   320  1639    49   328   289  1484  25   62  48  41  4.7      10   31     4    20.5 201 24
+2030 100   194  36   81  58  47  5.8   624   160   790     0     0     0     0  36   81  58  47  5.8       0    0     0    16.9 201 24
 
 
 
@@ -1507,7 +1507,7 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    12-27-2026  20:05:18
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- BLUE MOUNTAINS PROGNOSIS               RV:11/20/13    01-01-2027  21:18:10
 
 
                                        COMPOSITE YIELD STATISTICS
@@ -1518,10 +1518,10 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1610  1073  5474   154  1338  1073  5474   42  58  45  10  38  10      5 0.600000 NONE
- 2000  70   409  1091   763  3925    72   592   518  2644   33  54  42  10  32   8      5 0.800000 NONE
- 2010  80   324   865   523  2706    59   272   162   849   34  55  40  10  34   7      5 0.800000 NONE
- 2020  90   256   917   598  3085    48   256   181   944   35  51  48  10  33   7      5 0.800000 NONE
- 2030 100   196   964   578  2952     0     0     0     0   43  59  56   0   0   0      5 0.000000 NONE
+ 2000  70   409  1092   763  3925    72   592   518  2644   33  54  42  10  32   8      5 0.800000 NONE
+ 2010  80   324   865   524  2708    59   272   162   849   34  55  40  10  34   7      5 0.800000 NONE
+ 2020  90   256   918   597  3085    48   256   181   944   35  51  48  10  33   7      5 0.800000 NONE
+ 2030 100   196   966   578  2952     0     0     0     0   43  59  56   0   0   0      5 0.000000 NONE
 
 ********   FVS06 ERROR:  KEYWORD RECORD WAS INCORRECTLY READ. RECORDS READ= 150
 

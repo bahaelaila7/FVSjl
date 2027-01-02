@@ -1,0 +1,36 @@
+--- a/vbase/svstart.f
++++ b/vbase/svstart.f
+@@ -25,6 +25,9 @@
+ C
+ C
+       INCLUDE 'FMCOM.F77'
++C
++C
++      INCLUDE 'PLOT.F77'
+ C
+ C
+       INCLUDE 'SVDATA.F77'
+@@ -77,6 +80,12 @@
+           FMICR(I)  = ICR(I)
+           FIRKIL(I) = 0.0
+         ENDDO
++C
++C       THE HABITAT CODE AND THE MAXIMUM DENSITY OF THIS STAND, WHICH FMSDIT
++C       AND GRINCR SET LATER.
++C
++        FMKOD=KODTYP
++        CALL SDICAL(0,ATSDIX)
+         CALL FMCBA (IY(1),1)
+       ENDIF
+       IF ( DEBUG ) THEN
+@@ -100,6 +109,10 @@
+ C     initial CWD loadings.
+ C
+       IF ( LFMON ) THEN
++        PERCOV = 0.0
++        DO I=1,MAXSP
++          FMTBA(I) = 0.0
++        ENDDO
+         DO I=1,ITRN
+           FMPROB(I) = 0.0
+           FMICR(I)  = 0

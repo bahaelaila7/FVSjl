@@ -80,8 +80,10 @@ end
 end
 
 "Chapman-Richards HT-DBH inverse (regent.f DK): 1/HTT12·LOG(1−((H−4.5)/HTT11)^(1/HTT13))."
-@inline ak_regent_dinv(sp::Integer, h::Float32)::Float32 =
-    1f0 / AK_HTT12[sp] * flog(1f0 - fpow((h - 4.5f0) / AK_HTT11[sp], 1f0 / AK_HTT13[sp]))
+@inline function ak_regent_dinv(sp::Integer, h::Float32)::Float32
+    x = fpow((h - 4.5f0) / AK_HTT11[sp], 1f0 / AK_HTT13[sp])
+    return x >= 1f0 ? -1f0 : 1f0 / AK_HTT12[sp] * flog(1f0 - x)       # -1: the height is at or above the limit of the curve, as `curtis_arney_dbh`
+end
 
 "ak/dgbnd.f — SIZCAP diameter cap only."
 @inline function ak_dgbnd(dbh::Float32, ddg::Float32, sizcap1::Float32, sizcap3::Float32)::Float32

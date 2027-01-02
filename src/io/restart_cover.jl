@@ -24,8 +24,7 @@ function _w_cover!(c::FvsCommon, K::KeyRun, code::Int)
         iov, iun, itun, _ = _cvb_habitat(q.ihtype)
         for (f, y) in (:IOV => iov, :IUN => iun, :ITUN => itun, :INF => _cvb_inf(variant_code(s.variant), Int(s.plot.forest_idx)), :IGFHAB => q.ihtype == 520, :ICEHAB => q.ihtype == 530); setval!(c, f, y); end
     end
-    m = Int(val(c, :ICYC)) + 1                                                           # CVPUT writes cycles 1 to IP1, also those an earlier stand left (/CVCOM/ is not cleared)
-    for r in Iterators.flatten((sort!(CoverRow[r for r in values(K.cover_mem) if r.slot <= m]; by = r -> r.slot), q.rows))
+    for r in q.rows                                                                      # CVPUT writes cycles 1 to IP1
         (i, j) = (r.slot, r.ithn); j == 2 && (c[:LTHIND][i] = 1); c[:ICVAGE][i] = r.icvage
         for (f, g) in _RST_CVROW; c[f][i, j] = getfield(r, g); end
         for (f, g) in _RST_CVROWV; for (m, y) in enumerate(getfield(r, g)); c[f][i, j, m] = y; end; end
@@ -40,7 +39,6 @@ function _w_cover!(c::FvsCommon, K::KeyRun, code::Int)
         code == 6 && (i = Int(val(c, :ICYC)) + 1; (c[:PGT0][i, 1], c[:TOTLCV][i, 1], c[:SBMASS][i, 1], c[:TWIGS][i, 1]) = (y.pgt0, y.totlcv, b, w))
     end
     copyto!(c[:TRECW], 1, c[:CRWDTH], 1, Int(s.trees.n))
-    for i in 1:m; K.cover_mem[i] = _cover_row(c, q, i, 1, true); end                         # what the next stand finds after this one has stopped
     return
 end
 
@@ -69,7 +67,7 @@ function _r_cover!(c::FvsCommon, K::KeyRun, code::Int)
     for (f, g) in _RST_CVCALV; _rst_load!(k, g, c[f]); end
     k.computed = true; k.residc = 0f0; fill!(k.residh, 0f0); q.sage0 = q.sage; q.show = Int.(c[:ISHOW][1:Int(val(c, :NSHOW))])
     q.rep_path = q.joshrb == 16 ? "" : "fort.$(q.joshrb)"; q.lcvnoh && (q.nohead_path = "fort.$(q.jcvnoh)")
-    ic = Int(val(c, :ICYC)); empty!(K.cover_mem); for i in 1:ic+1; K.cover_mem[i] = _cover_row(c, q, i, 1, true); end      # CVGET brings them back over what is there
+    ic = Int(val(c, :ICYC))
     code == 7 && return
     any(!iszero, c[:PCON]) && (q.shrub_const = ShrubConst(c[:PCON][:], (c[:TCON][1], c[:TCON][2]), c[:HCON][:], c[:CCON][:]))
     empty!(q.rows)

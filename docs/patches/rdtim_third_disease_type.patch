@@ -1,0 +1,10 @@
+--- a/rd/rdtim.f
++++ b/rd/rdtim.f
+@@ -35,6 +35,7 @@
+ 
+       RRGEN(1,1) = 0.0
+       RRGEN(2,1) = 0.0
++      RRGEN(3,1) = 0.0
+       IF (ITRN .LT. 1) RETURN
+ 
+       IDI = MAXRR

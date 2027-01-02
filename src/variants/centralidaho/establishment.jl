@@ -10,9 +10,6 @@
 # So the ONLY stochastic input is the per-stand EMSQR (2 draws); the rest is deterministic given call order.
 #
 # BNORML(IAGE) — ci/blkdat.f:120-121 (index 1..22). IAGE≥1 clamps into range.
-const _CI_BNORML = Float32[1.0, 1.0, 1.0, 1.046, 1.093, 1.139, 1.186, 1.232, 1.278, 1.325,
-                           1.371, 1.418, 1.464, 1.510, 1.557, 1.603, 1.649, 1.696, 1.742, 1.789]
-@inline _ci_bnorml(iage::Integer) = @inbounds _CI_BNORML[clamp(Int(iage), 1, length(_CI_BNORML))]
 
 # UHAB(H.T.group 1..5, sp) / UPRE(prep 1..4, sp) / UPHY(phys 1..5, sp) — ci/essubh.f DATA (nonzero rows only).
 # Coefficients are identical to the shared IE species (CI is IE-derived). Stored [index, sp]; zero elsewhere.

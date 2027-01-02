@@ -1,0 +1,11 @@
+--- a/metric/fire/vbase/fmpofl.f
++++ b/metric/fire/vbase/fmpofl.f
+@@ -667,7 +667,7 @@
+       SSUM=0.
+       DO I=1,MXI
+          P=PRB(I)
+-         IF(SSUM+P.GT.40.47) P=40.57-SSUM
++         IF(SSUM+P.GT.40.47) P=40.47-SSUM
+          SSUM=SSUM+P
+          AVHT=AVHT+HT(I)*P
+          IF(SSUM.GE.40.47) EXIT

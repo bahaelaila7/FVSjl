@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """sweep.py: runs the cases of a folder made by cases.py in live FVS and in FVSjl and compares all that both write (docs/testing/FINAL_SWEEP.md).
 
-  python3 test/harness/sweep/sweep.py <folder> [--processes N] [--only ID ...] [--keep] [--stop-at 100] [--trace]
+  python3 test/harness/sweep/sweep.py <folder> ... [--processes N] [--only ID ...] [--keep] [--stop-at 100] [--hold] [--trace]
 
 Every case gets a line in <folder>/results.jsonl: equal, different (with the places), or which program stopped. A run that was interrupted goes on where it was. Two
 references run: live FVS, and FVS with the repairs of docs/patches that FVSjl has as well (FVS_REPAIRED). A case is equal when FVSjl agrees with the second one; "by" says whether live FVS gives the
 same ("live") or not ("repaired"; "first" keeps what live FVS has instead). A third one (FVS_CLEAN) decides where FVS uses a variable that it has not set ("locals at 0"); it must have the same patches as the second one (patches.txt in both folders), or it is not used: FVSjl could be equal to it because a repair is missing in both. --keep leaves the folders of the cases that differ in <folder>/diff. --trace records in <folder>/trace which functions Julia
 compiled, and in each result how many of them the case was the first to need ("new").
 """
-import argparse, collections, json, os, queue, re, select, shutil, sqlite3, subprocess, threading, time, traceback
+import argparse, collections, json, os, queue, re, select, shutil, sqlite3, subprocess, sys, threading, time, traceback
+sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import classes, evidence
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.environ.get("FVSJL_ROOT", os.path.abspath(HERE + "/../../.."))
 ORACLES = os.environ.get("FVS_ORACLES", "/workspace/.fvsup/oracles"); REPAIRED = os.environ.get("FVS_REPAIRED", "/workspace/.postswap/sweep-final/ref2")
 INSECTS = os.environ.get("FVS_INSECTS", "/workspace/.postswap/sweep-final/ref4ins")   # the repaired reference with the models of insects and blister rust, which FVS is built without today
+UNTRAPPED = os.environ.get("FVS_UNTRAPPED", REPAIRED + "_nt")                             # the same programs without the stop at an invalid number, division by 0, overflow and underflow
 CLEAN = os.environ.get("FVS_CLEAN", "/workspace/.postswap/sweep-final/refclean")          # the repaired reference with all locals at 0 at the start of every call: nothing in it is undefined
 _patches = lambda d: open(d + "/patches.txt").read() if os.path.exists(d + "/patches.txt") else None
 CLEAN_OK = _patches(CLEAN) is not None and _patches(CLEAN) == _patches(REPAIRED)
@@ -186,17 +189,27 @@ def one(x, w, folder, k, limit, keep):
     t = time.time(); rc, why = fvs(live, fresh("live"), x, limit); tl = time.time() - t; by = "insects" if ins else "live"
     r2, why2 = (rc, why) if ins else fvs(second, fresh("repaired"), x, limit)
     rj, tj = w.run(v, fresh("jl"), x, limit); jl = isinstance(rj, int) and rj != 99
-    r = dict(id=x["id"], stand=x["stand"], form=x["form"], level=x["level"], live=rc, ref=r2, jl=rj, tl=round(tl, 2), tj=round(tj, 2), new=w.new())
+    r = dict(id=x["id"], stand=x["stand"], form=x["form"], level=x["level"], live=rc, ref=r2, jl=rj, tl=round(tl, 2), tj=round(tj, 2), new=w.new()); r.update({"refused": x["refused"]} if x.get("refused") else {})
     diff = against("live", rc) if jl and rc is not None else None
+    if r2 is None and rc is not None and jl and not ins and "-8" in why2 and os.path.exists(f"{UNTRAPPED}/FVS{v.lower()}"):      # only the corrected FVS stops, at a trap: the one that goes on
+        r2, why2 = fvs(f"{UNTRAPPED}/FVS{v.lower()}", fresh("repaired"), x, limit); r["untrapped"] = True
     if r2 is not None and jl and not ins:                                                # the reference is FVS with the repairs that FVSjl has too; "first": what live FVS has instead
         d2 = against("repaired", r2)
         if diff or diff is None: r["first"] = diff[:6] if diff else why; by = "repaired"
         elif d2: by = "live, not repaired"                                   # equal to live FVS where the reference is not: a repair is missing in FVSjl
         diff, rc = d2, r2
     elif rc is None: rc = r2; why += " | " + why2
+    if jl:                                                                               # before a second run changes the folders (classes.py)
+        n = next((n for n, c in (("repaired", None if ins else r2), ("live", r["live"])) if c is not None), "jl")
+        r.update(unread=classes.unread(ds[n], x), lacks=n != "jl" and classes.lacks(ds[n], ds["jl"]), inside=classes.inside(ds["jl"], rj))
+        if x.get("wants") and n != "jl": e = evidence.evidence(ds[n]); r["acts"] = sorted(w for w in {*x["wants"]} if evidence.acted(e, w)); r["wants"] = x["wants"]     # only then the case counts for the extension
     err = open(ds["jl"] + "/jl_error.txt").read() if os.path.exists(ds["jl"] + "/jl_error.txt") else ""
     if not jl: r.update(state="FVSjl stops" if rc is not None else "both stop", error=(err or str(rj))[:1500], why=why)
-    elif rc is None: r.update(state="FVS stops", why=why)
+    elif rc is None:
+        r.update(state="FVS stops", why=why); exe = f"{UNTRAPPED}{'ins' if ins else ''}/FVS{v.lower()}"
+        if "-8" in why and os.path.exists(exe):                                            # stopped by a trap, often where nothing is wrong (an underflow to 0): compared with the program that goes on. Different: its number may be none, FVS cannot run the case
+            n = "live" if ins else "repaired"; r3, why3 = fvs(exe, fresh(n), x, limit); d3 = against(n, r3) if r3 is not None else [("stops", why3, 1, "")]
+            r.update(untrapped=d3[:6]) if d3 else r.update(state="equal", by="no traps")
     else:
         if len(list_units(x["key"])) > 1:                                                 # the tree lists of the same case with one unit
             n = "live" if by in ("live", "insects") else "repaired"; key = one_unit(x["key"]); rules[n].add("s.trl, one unit")
@@ -212,31 +225,41 @@ def one(x, w, folder, k, limit, keep):
         r["clean"] = d3[:12] or "equal"
         if r["state"] == "different" and not d3: r.update(state="equal", by="locals at 0")
     if keep and r["state"] in ("different", "FVSjl stops"): shutil.rmtree(f"{folder}/diff/{x['id']}", ignore_errors=True); shutil.copytree(f"{folder}/w{k}", f"{folder}/diff/{x['id']}")
-    return r
+    return {k: v for k, v in r.items() if k not in ("unread", "lacks", "inside") or v} | {"class": classes.classify(r)}
 
 
-if __name__ == "__main__":
-    a = argparse.ArgumentParser(); a.add_argument("folder"); a.add_argument("--processes", type=int, default=1); a.add_argument("--only", nargs="*"); a.add_argument("--keep", action="store_true")
-    a.add_argument("--stop-at", type=int, default=100); a.add_argument("--limit", type=int, default=60); a.add_argument("--trace", action="store_true")
-    a.add_argument("--free", type=float, default=5, help="stop when less than this many GB of the disk are free"); a = a.parse_args(); folder = os.path.abspath(a.folder); path = folder + "/results.jsonl"
-    done = {json.loads(l)["id"] for l in open(path)} if os.path.exists(path) else set(); q = queue.Queue(); lock = threading.Lock(); n = collections.Counter()
+def run(folder, a, workers):
+    """The cases of one folder that have no result yet; the number of each class."""
+    path = folder + "/results.jsonl"; done = {json.loads(l)["id"] for l in open(path)} if os.path.exists(path) else set(); q = queue.Queue(); lock = threading.Lock(); n = collections.Counter()
     for x in map(json.loads, open(folder + "/cases.jsonl")):
         if (x["id"] in a.only) if a.only else (x["id"] not in done): q.put(x)
     total = q.qsize()
-    if not CLEAN_OK: print(f"{CLEAN} is not used: its patches.txt is missing or not that of {REPAIRED}", flush=True)
     if a.trace: os.makedirs(folder + "/trace", exist_ok=True)
 
     def lane(k):
-        w = Worker(f"{folder}/trace/{k}" if a.trace else None)
-        while sum(n[s] for s in ("different", "FVSjl stops")) < a.stop_at and shutil.disk_usage(folder).free > a.free * 1e9:
+        workers[k] = w = workers[k] or Worker(f"{folder}/trace/{k}" if a.trace else None)
+        while n["different"] < a.stop_at and shutil.disk_usage(folder).free > a.free * 1e9:
             try: x = q.get_nowait()
             except queue.Empty: break
-            try: r = one(x, w, folder, k, a.limit, a.keep)
-            except Exception: r = dict(id=x["id"], stand=x["stand"], form=x["form"], level=x["level"], live=None, jl=None, tl=0, tj=0, new=0, state="harness", error=traceback.format_exc()[-800:])
+            for last in (False, True):                                                                  # once again after an error of this program (a folder that the system had not made yet)
+                try: r = one(x, w, folder, k, a.limit, a.keep); break
+                except Exception:
+                    if last: r = {"id": x["id"], "stand": x["stand"], "form": x["form"], "level": x["level"], "live": None, "jl": None, "tl": 0, "tj": 0, "new": 0, "state": "harness", "error": traceback.format_exc()[-800:], "class": "different"}
             with lock:
-                n[r["state"]] += 1
+                n[r["class"]] += 1
                 with open(path, "a") as h: h.write(json.dumps(r) + "\n")
-        if w.p: w.p.stdin.close(); w.p.wait()
         shutil.rmtree(f"{folder}/w{k}", ignore_errors=True)
     th = [threading.Thread(target=lane, args=(k,)) for k in range(a.processes)]; [t.start() for t in th]; [t.join() for t in th]
-    print(folder, "of", total, dict(n))
+    print(folder, "of", total, dict(n), flush=True); return n
+
+
+if __name__ == "__main__":
+    a = argparse.ArgumentParser(); a.add_argument("folders", nargs="+", help="one after the other, in the same Julia processes"); a.add_argument("--processes", type=int, default=1); a.add_argument("--only", nargs="*"); a.add_argument("--keep", action="store_true")
+    a.add_argument("--stop-at", type=int, default=100); a.add_argument("--hold", action="store_true", help="no further folder after one with a different case"); a.add_argument("--limit", type=int, default=60); a.add_argument("--trace", action="store_true")
+    a.add_argument("--free", type=float, default=5, help="stop when less than this many GB of the disk are free"); a = a.parse_args(); workers = [None] * a.processes
+    if not CLEAN_OK: print(f"{CLEAN} is not used: its patches.txt is missing or not that of {REPAIRED}", flush=True)
+    for f in a.folders:
+        n = run(os.path.abspath(f), a, workers)
+        if a.hold and n["different"] or n["different"] >= a.stop_at: break
+    for w in workers:
+        if w and w.p: w.p.stdin.close(); w.p.wait()

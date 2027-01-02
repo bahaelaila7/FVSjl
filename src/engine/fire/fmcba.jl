@@ -119,6 +119,18 @@ function _fmcba_dead_add!(s::StandState, isz::Int, sh::Float32, ss::Float32, tba
     return nothing
 end
 
+"TOTCRA: the crown areas of the trees per acre (fmcba.f:189-203), with the crown widths `cw`, in the order of FVS's records."
+function _fm_crown_area(s::StandState, cw::Vector{Float32}, vtrip::Bool)::Float32
+    # SO alone feeds PERCOV through COVOLP (so/fmcba.f:588-593): CW(I)=CW(I)*CW(I)*3.1415927/4*FMPROB(I) — ((CW·CW)·π)/4·P, not the
+    # other variants' CAREA = ((π·CW)·CW)/4 — summed in record order and put through PCCU = CCCOEF·(SUM/43560) (covolp.f)
+    so = s.variant isa SouthCentralOregon; a = Ref(0f0)
+    _fm_record_walk(s.trees, vtrip) do i, pr
+        pr > 0f0 && (a[] += so ? cw[i] * cw[i] * 3.1415927f0 / 4f0 * pr : 3.1415927f0 * cw[i] * cw[i] / 4f0 * pr)
+    end
+    return a[]
+end
+_fm_percov(totcra::Float32)::Float32 = (1f0 - fexp(-totcra / 43560f0)) * 100f0   # fmcba.f:228-229 PERCOV=(1.0-EXP(-TOTCRA/43560.))·100 — EXP is expf
+
 """
     fmcba!(s) -> StandState
 
@@ -176,7 +188,7 @@ function _so_snag_params!(s::StandState)
     return
 end
 
-function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
+function fmcba!(s::StandState; vtrip::Bool = false)
     fs = s.fire
     (fs === nothing || !fs.active) && return s
     t = s.trees; coef = s.coef
@@ -217,7 +229,6 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
 
     # per-species basal area, total crown area (for percent cover), and the big DBH
     tba = zeros(Float32, nsp)
-    totcra = 0f0
     _nc_fm = s.variant isa Klamath
     _wc_fm = s.variant isa WestCascades
     _pn_fm = s.variant isa PacificNorthwest
@@ -247,11 +258,8 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
         pr > 0f0 || return
         sp = Int(t.species[i]); d = t.dbh[i]
         tba[sp] += _fmcba_tba(s.variant, pr, d)
-        # SO alone feeds PERCOV through COVOLP (so/fmcba.f:588-593): CW(I)=CW(I)*CW(I)*3.1415927/4*FMPROB(I) — ((CW·CW)·π)/4·P, not the
-        # other variants' CAREA = ((π·CW)·CW)/4 — summed in record order and put through PCCU = CCCOEF·(SUM/43560) (covolp.f)
-        totcra += s.variant isa SouthCentralOregon ? (cwrec[i] * cwrec[i] * 3.1415927f0 / 4f0 * pr) :
-                                                     (3.1415927f0 * cwrec[i] * cwrec[i] / 4f0 * pr)
     end
+    totcra = _fm_crown_area(s, cwrec, vtrip)
 
     # FMTBA is summed under `IF (ITRN.GT.0)` (bm/fmcba.f:237-257, the same in every variant that has it): without a tree record
     # FMCFMD reads that of the last year with trees. MEASURED FVSbm 41136536010497 (pilot BM-1-16, THINBTA of all trees in 2005,
@@ -299,7 +307,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
     # cover type (OLDCOVTYP). The default is a SPECIES index feeding DKRCLS/FULIVI; the hardcoded 75 was
     # SN-only and indexed a 0 decay-class on LS (dkr_cls[75]=0) ⇒ an @inbounds OOB write in the cwd fill.
     tr = dbg_any(s) && _tr_on(s) && dbg(s, "FMCBA"); east = _tr_east(s.variant)
-    tr && east && trl(s, "PERCOV = ", (1f0 - fexp(-totcra / 43560f0)) * 100f0)       # {cs,ls,ne,sn}/fmcba.f, before the warning
+    tr && east && trl(s, "PERCOV = ", _fm_percov(totcra))       # {cs,ls,ne,sn}/fmcba.f, before the warning
     if covtyp == 0
         # fmcba.f "NO INITIAL BASAL AREA" (IYR = IY(1): jl's first FMCBA has no previous cover type) ⇒ RCDSET(2,.TRUE.)
         (fs.covtyp == Int32(0) && _fmcba_bare_warns(s)) && (rcdset!(s, 2); mr_fmcba_warn!(s; once = true))
@@ -376,7 +384,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
     if s.variant isa SouthCentralOregon
         fs.percov = covolp(Float32(s.control.cc_coef), totcra)                          # so/fmcba.f CALL COVOLP
     else
-        fs.percov = (1f0 - fexp(-totcra / 43560f0)) * 100f0   # fmcba.f:228-229 PERCOV=(1.0-EXP(-TOTCRA/43560.))·100 — EXP is expf
+        fs.percov = _fm_percov(totcra)
     end
     # SO (FCCS/Ottmar) resolves BOTH the live (herb,shrub) and the 11-class dead pool from one COVRINI→FUELINI
     # lookup keyed by COVTYP, the FMSSTAGE structural stage ISSX (with the PERCOV≥60 SE-open→SE-closed bump),
@@ -422,7 +430,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
     # (fmcba.f:375-393). The "hard" (J=2) column comes from ffe_dead_fuel_loading; the "soft" (J=1) column
     # is 0 by default. FUELINIT (hard) / FUELSOFT (soft) override per-size-class values (STFUEL, fmcba.f:320-371).
     # IDC = each species' decay-rate class (DKRCLS).
-    if load_dead && !fs.fuels_init
+    if !fs.fuels_init
         deffuel = s.variant isa Northeast ? ne_dead_fuel_loading(s) :
                   s.variant isa CentralStates ? cs_dead_fuel_loading(coef, Int(s.plot.forest_type)) :
                   _ls_ffe(s.variant) ? ls_dead_fuel_loading(s) :

@@ -142,6 +142,7 @@ end
 
 "organon/start2.f CALTST — calibration β with t-test toward 1.0 and [0.5,2.0] clamp."
 function oc_caltst(yxs::Float32, xss::Float32, yss::Float32, n::Int)
+    xss <= 0f0 && return 1f0                 # every predicted value is zero: no calibration (docs/patches/livecrash_organon_caltst_zero.patch)
     beta = yxs/xss
     idegf = n - 1
     degf = Float32(idegf)
@@ -605,7 +606,7 @@ function oc_organon_prepare!(s::StandState)
     dbg_prepare_trees!(s, count(==(1), iorg), species, dbh1, ht1or, cr1, expan1, stage, bhage)
     res = organon_prepare_swo(species, dbh1, ht1or, cr1, expan1, radgro, n, npts, stage, bhage,
                               si_1, si_2, sdd[7], sdd[4], sdd[18], 0f0, ieven)
-    dbg_prepare_out!(s, count(==(1), iorg), iorg, dbh1, res.ht, res.cr, res.acalib)
+    dbg_prepare_out!(s, count(==(1), iorg), iorg, dbh1, res.ht, res.cr, res.tmpcal)
     # --- write ORGANON-dubbed HT/CR back into the valid-ORGANON records that were MISSING them
     #     (oc/cratet.f:349-365: only IORG=1 trees are reloaded; KNTOHT/KNTOCR count the imputed ones) ---
     @inbounds for i in 1:n

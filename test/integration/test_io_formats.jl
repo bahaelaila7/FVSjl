@@ -9,7 +9,11 @@ using FVSjl: read_tree_records, read_trees_csv, write_trees_csv, read_tree_file,
 
 include(joinpath(@__DIR__, "..", "oracle", "oracle.jl"))
 
-const TRE = joinpath(Oracle.FVSSN_TESTS, "snt01.tre")
+const SNT = joinpath(Oracle.FVSSN_TESTS, "snt01.tre")
+const SNT_FMT = "(T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,T52,I2,T66,5I1,T54,7I1,T75,F3.0)"      # the TREEFMT card of snt01.key
+_renumbered(r) = (v = Any[getfield(r, f) for f in fieldnames(TreeRecord)]; v[2] = Int32(1000r.plot + r.id); TreeRecord(v...))      # the default format takes the number of the tree from the columns of the plot, too
+const SNT_RECS = _renumbered.(FVSjl.read_tree_file(SNT; fmt = SNT_FMT))
+const TRE = FVSjl.write_tree_file(SNT_RECS, tempname() * ".tre")      # the same trees in the default format
 
 # CSV stores stripped species codes; normalize for comparison.
 strip_sp(r::TreeRecord) = TreeRecord(
@@ -20,6 +24,8 @@ strip_sp(r::TreeRecord) = TreeRecord(
 @testset "CSV trees: lossless round-trip" begin
     recs = read_tree_file(TRE)
     @test length(recs) == 30
+    @test strip_sp.(recs) == strip_sp.(SNT_RECS)
+    @test_throws ErrorException read_tree_file(SNT)              # a file that does not fit the format
     tmp = tempname() * ".csv"
     write_trees_csv(recs, tmp)
     back = read_trees_csv(tmp)

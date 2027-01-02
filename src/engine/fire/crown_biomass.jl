@@ -78,7 +78,6 @@ function r8_natcrs_cuft(s::StandState, sp::Int, d::Float32, h::Float32)
     else
         v, _, _ = _R8CLARK_VOL(eq, d, h, mtopp, topd, stump, prod)
         v1 = v[1]; v4 = v[4]; v7 = v[7]
-        isempty(c.voleq_cf) || (h = r8_call_h(eq, _natcrs_intfor(s), d, h))        # the board call's H (r8vol.jl TOTHT)
     end
     bfeq = isempty(c.sp_bf_vol_eq) ? eq : c.sp_bf_vol_eq[sp]
     if lv_veqnnb_blank(s, sp)                                      # BFVOLUME's method: the board call has no equation, HT1PRD = 0
@@ -156,10 +155,9 @@ Per-tree crown biomass by FFE size class `XV(0:5)` (FMCROWE, fmcrowe.f) for spec
 `sp` (SN code), DBH `d` (in), height `h` (ft), crown ratio `ic` (percent). Returns
 `(foliage, 0–0.25", 0.25–1", 1–3", 3–4"+, 0)`.
 
-The arithmetic is a faithful transcription of fmcrowe.f, including its quirks: the
-bole-tip cone/frustum weights are scaled by `SG/P2T` (≈×2000) while the sub-breast-
-height cylinder is added as a RAW volume (no `SG/P2T`) — a known FMCROWE
-inconsistency — so the returned values are in FFE-internal units, not literal tons.
+All weights in pounds. FVS adds the cylinder of a small bole below breast height in cubic feet; corrected in the eastern
+variants, whose crown has the bole (fmcrowe_bole_below_breast_height.patch). In the western ones the bole is counted apart from the
+crown, and the class weights take it off a crown that does not have it: a question to the developers of FVS, kept as it is.
 
 Crown biomass feeds canopy bulk density, the fuel pools and the carbon reports; the fire and carbon tests compare those
 with the reference programs.
@@ -373,6 +371,7 @@ function crown_biomass(s::StandState, sp::Integer, d::Float32, h::Float32, ic::I
             d > 1f0    && (u3 = _conem(3f0, d, angle, sg, mypi))
         end
         temp = mypi * d * d / 4f0 / 12f0 / 12f0 * min(4.5f0, h)   # cylinder below 4.5 ft
+        east && (temp = sg * temp / _FM_P2T)
         k = d <= 0.25f0 ? 1 : d <= 1f0 ? 2 : d <= 3f0 ? 3 : 4
         k <= 1 && (u1 += temp); k <= 2 && (u2 += temp); k <= 3 && (u3 += temp); u4 += temp
     end
@@ -471,7 +470,7 @@ function ffe_fmcrow!(s::StandState)
     @inbounds for i in 1:n
         t.ffe_grow[i] < 1 && (t.ffe_grow[i] += Int32(1))
         t.ffe_grow[i] < 1 && continue
-        xv = tr ? _tr_fmcrow(s, i, hpct[i]) : crown_biomass(s, Int(t.species[i]), t.dbh[i], t.height[i], Int(t.crown_pct[i]); hp = hpct[i])
+        xv = tr ? _tr_fmcrow(s, i, hpct[i]) : crown_biomass(s, Int(t.species[i]), t.dbh[i], t.height[i], Int(abs(t.crown_pct[i])); hp = hpct[i])
         for k in 1:6; t.ffe_crownw[k, i] = xv[k]; end
     end
     return s

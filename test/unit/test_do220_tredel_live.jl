@@ -1,13 +1,11 @@
 # test_do220_tredel_live.jl — the LSTART DO-220 DG follows its record through an inventory-year TREDEL.
 #
 # dgdriv.f DO 220 (ie/dgdriv.f:755-795; kt/tt/ci/bc/on/em the same) leaves DG(I) on every inventory record; cycle 1's
-# DGDRIV copies it into WK1 (dgdriv.f DO 5 WK1(I)=DG(I)), read by the Hamilton MORTS vigor G and the WRD RDPR
-# Live_Merch_CuFt. DG is a tree attribute TREMOV moves, so a thin in the inventory year (CUTS → TREDEL swap-from-end,
+# DGDRIV copies it into WK1 (dgdriv.f DO 5 WK1(I)=DG(I)), read by the Hamilton MORTS vigor G. DG is a tree attribute TREMOV moves, so a thin in the inventory year (CUTS → TREDEL swap-from-end,
 # before cycle 1's DGDRIV) keeps each survivor's DO-220 DG. jl derives that DG per record from the calibration stash
 # (calib.dub_wk2/dub_wk3), which now follows its record through TREDEL/COMCUP (_record_move_hook/_dub_stash_trim!);
 # before, the compacted list no longer matched the stash length, the cycle-1 loads were skipped and WK1 fell to 0
-# (MEASURED: this IE fixture's 2012 row BA 152 / TCuFt 1224 / BdFt 5129 jl vs 151 / 1223 / 5127 FVSie_up; FVStt_up
-# rootdis TTSP1 RD_Sum 2012 Live_Merch_CuFt 11.813 live vs 0 jl).
+# (MEASURED: this IE fixture's 2012 row BA 152 / TCuFt 1224 / BdFt 5129 jl vs 151 / 1223 / 5127 FVSie_up).
 #
 #   ie_thin_wk1   synthetic IE stand (tally_dsdat/ie_tallyone_dsd.tre), THINDBH 2002 0 999 1.0 WL (all WL removed at
 #                 the inventory year), AUTOES on. Expectation = every FVSie_up .sum row (re-run 2026-12-22: identical).

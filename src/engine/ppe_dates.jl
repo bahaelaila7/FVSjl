@@ -74,7 +74,7 @@ function _act_stores(s::StandState)
     s.dfb isa DfbState && (one(s.dfb.windthr, 2210); num(s.dfb.mansched_years, 2209))
     s.wsbwe isa WsbweState && (one(s.wsbwe.setprb, 2153); one(s.wsbwe.defol_sched, 2151); one(s.wsbwe.com.sprayw, 2157))
     s.cover isa CoverState && num(s.cover.idts, 900)
-    s.mistletoe isa MistletoeState && add(s.mistletoe.acts, x -> (Int(x.code),), x -> x.date, x -> (x.p1, x.p2), (x, d) -> DMActivity(Int32(d), x.code, x.p1, x.p2, x.seq))
+    s.mistletoe isa MistletoeState && add(s.mistletoe.acts, x -> (Int(x.code),), x -> x.date, x -> (x.p1, x.p2, x.p3), (x, d) -> DMActivity(Int32(d), x.code, x.p1, x.p2, x.seq, x.p3))
     return S
 end
 

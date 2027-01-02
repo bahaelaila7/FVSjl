@@ -29,7 +29,6 @@ const RD_ITOTRR = 4        # number of modeled root diseases
 # Disease index → name (rd/rdin.f RRTYPE echo; 1=P-annosus 2=S-annosus 3=Armillaria
 # 4=Phellinus). RRTYPE 3 in the turnkey oracle echoes "ARMILLARIA".
 const RD_DISEASE_NAMES = ("ANNOSUS-P", "ANNOSUS-S", "ARMILLARIA", "PHELLINUS")
-const RD_DISEASE_CODES = ('P', 'S', 'A', 'W')   # rd/rdpr.f CHTYPE
 
 # AbstractRootDiseaseState is forward-declared in core/state.jl (StandState field type).
 
@@ -117,7 +116,6 @@ mutable struct RootDiseaseState <: AbstractRootDiseaseState
     #   RRATES, the stump lists (PROBDA/DBHDA/ROOTDA), and the RDEND/RDGROW carry
     #   arrays. Typed `Any` so the struct need not forward-declare RDDriver.
     driver::Any               # ::Union{Nothing,RDDriver}
-    wk1::Vector{Float32}      # WK1(I) = DG(I) at the start of this cycle's DGDRIV (dgdriv.f:161); RDPR CFVPA reads it
     icyc::Int32               # RD cycle counter (FVS ICYC; 0 at LSTART, +1 per grow cycle)
     sum_rows::Vector{Any}     # RDSUM accumulator: (year, rd_sum_report) per cycle (FVS_RD_Sum / dbsrd.f DBSRD1)
     det_rows::Vector{Any}     # RDDETAIL accumulator: (year, rd_det_report) per cycle (FVS_RD_Det / dbsrd.f DBSRD2)
@@ -320,7 +318,6 @@ function rd_init_defaults!(rd::RootDiseaseState)
     rd.propn  = Float32[]
     rd.driver = nothing
     rd.backing = nothing
-    rd.wk1    = Float32[]
     rd.icyc   = Int32(0)
     rd.sum_rows = Any[]
     rd.det_rows = Any[]
@@ -591,19 +588,12 @@ function rd_sum_report(rd::RootDiseaseState, s::StandState, year::Integer, iage:
         tun   += d.probiu[i] / pden
         tin   += d.probit[i] / pden
         tdie  += d.rdkill[i] / pden
-        # CFV as RDPR sees it: GRADD converts CFV to per-acre (CFV·PROB) for the percentile tables
-        # and divides back only IF PROB>0 (gradd.f DO 160/170) ⇒ a record left with PROB=0 reads CFV=0.
-        p_i   = t.tpa[i]
-        cfv_i = p_i > 0.0f0 ? (t.cuft_vol[i] * p_i) / p_i : 0.0f0
-        tdvol += d.rdkill[i] * cfv_i / pden
+        # CFV and MCFV as RDPR sees them: GRADD converts them to per-acre (CFV·PROB) for the percentile tables and divides back only
+        # IF PROB>0 (gradd.f DO 160/170) ⇒ 0 for a record left with PROB=0.
+        p_i   = t.tpa[i]; vol(v) = p_i > 0.0f0 ? (v * p_i) / p_i : 0.0f0
+        tdvol += d.rdkill[i] * vol(t.cuft_vol[i]) / pden
         bapa  += tclas * (3.14159f0 * (t.dbh[i] / 24.0f0)^2) / pden
-        # rdpr.f:213 TCLAS·WK1(I): WK1 = the start-of-cycle DG (dgdriv.f) in the US builds, whose vols.f:198 `WK1(I)=VM` is
-        # commented out; BC's canada/bc/vols.f:167/221 still loads WK1 with the defect-corrected merch cubic, and VOLS runs
-        # after DGDRIV (fvs.f:211 at inventory, GRADD each cycle) ⇒ BC's RDPR sums the merch volume (MEASURED FVSbc_dbfix
-        # YSM029-250 rootdis 2018 Live_Merch_CuM 10.595 live, 0 with the DG snapshot).
-        wk1 = isempty(rd.wk1) || s.variant isa BritishColumbia ? t.wk1[i] :              # BC: VOLS'. The inventory RDPR (fvs.f:357): the previous stand's WK1
-              (i <= length(rd.wk1) ? rd.wk1[i] : 0.0f0)
-        cfvpa += tclas * wk1 / pden
+        cfvpa += tclas * vol(t.merch_cuft_vol[i]) / pden            # rdpr.f:213 with docs/patches/rdpr_merch_volume.patch
     end
     rrrate = idi <= length(d.rrrate) ? d.rrrate[idi] : 0.0f0
     ncent  = idi <= length(rd.ncents) ? Int(rd.ncents[idi]) : 0
@@ -1629,9 +1619,6 @@ BBCLEAR, END (RRDOUT/BBOUT recognized no-ops). Populates `s.root_disease`.
 function kw_rdin!(s::StandState, rec, kr::KeywordReader)
     if s.root_disease === nothing
         s.root_disease = RootDiseaseState()
-        # IBBOUT / ISDOUT are not reset by rdinit.f, so a stand inherits the previous stands' BBOUT / INFSIMS output requests
-        s.root_disease.ibbout = kr.rd_ibbout; s.root_disease.isdout = kr.rd_isdout
-        s.root_disease.imcout = kr.rd_imcout
     end
     rd = s.root_disease
     rd.irtspc = copy(rd_irtspc_for(s.variant))  # rdblk1<v>.f — per-variant host crosswalk
@@ -1687,7 +1674,6 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
             # rdin.f:1096-1100: ISDOUT = 0, or (field 2 non-blank) 25 / INT(field 3) when field 3 > 0 — RDIOUT's unit
             rd.isdout = Int32(0)
             r.present[2] && (rd.isdout = Int32(25); (r.present[3] && r.values[3] > 0f0) && (rd.isdout = Int32(trunc(Int, r.values[3]))))
-            kr.rd_isdout = rd.isdout
             xe(s, :rdin, 801, r.name, rd.ninsim)
             rd.isdout > 0 && xe(s, :rdin, 802, rd.isdout)
         elseif k == "INFKILL"               # rd/rdin.f option 13 :1403-1495
@@ -1768,7 +1754,7 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
         elseif k == "PLOTINF"               # rd/rdin.f option 36 :2618-2703
             rd_in_plotinf!(rd, s, r, kr)
         elseif k == "BBOUT"                 # rd/rdin.f option 35 :2587-2616: IBBOUT = 999 ⇒ RDOAGM calls RDBOUT
-            rd.ibbout = true; kr.rd_ibbout = true
+            rd.ibbout = true
             xe(s, :rdin, 3501, r.name)
         elseif k == "RRDOUT"                # rd/rdin.f option 12 :1395: IRDOUT = 1 ⇒ RDPR calls RDDOUT (rdpr.f:107) ⇒ DBSRD2
             rd.irdout = true
@@ -1780,7 +1766,6 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
         elseif k == "SMCOUT"                # rd/rdin.f option 34 :2576-2577: IMCOUT = 26, or field 1 when > 0
             rd.imcout = Int32(26)
             (r.present[1] && r.values[1] > 0f0) && (rd.imcout = Int32(trunc(Int, r.values[1])))
-            kr.rd_imcout = rd.imcout
             xe(s, :rdin, 3401, r.name, rd.imcout)
         elseif k == "COMMENT"               # rd/rdin.f option 11 :1361-1387: echo records up to one starting with 'END '
             xe(s, :rdin, 1101, r.name)
@@ -2814,7 +2799,6 @@ end
 # rd/rdinit.f spore-model per-disease defaults (no spore centers in the turnkey path,
 # so SPPROP stays 0 ⇒ the HABSP spore multiplier is identically 1). Kept as the faithful
 # defaults; the SPORE keyword that changes them is a later chunk.
-const RD_SPPROP0 = 0.0f0
 const RD_SPYTK0  = 3.0f0
 
 """
@@ -3771,7 +3755,6 @@ const RD_YRSITF = reshape(Float32[2.0,2.0,1.1111,1.1111,  0.0,0.0,0.0,0.0,
 const RD_RSITFN = reshape(Float32[0.166667,0.166667,0.297,0.2377,  0.0,0.0,0.0,0.0],
                           RD_ITOTRR, 2)                            # RSITFN(idi,i)
 const RD_DSFAC  = Float32[1.0, 0.75]
-const RD_SPYTK  = 3.0f0
 const RD_SPTRAN = 0.5f0
 const RD_ISTEP_MAX = 41                        # rd/RDARRY.F77 PROBI(IRRTRE,41,2)
 
@@ -4525,7 +4508,7 @@ RDSPRD then RDINF). Mutates `rd.driver`.
 # AREANU ≤ 0, rdinf.f:26). Shared by RDCNTL DO 300 and RDJUMP's post-entry jump (rdjump.f:93).
 function _rd_inf_apply!(rd::RootDiseaseState, d::RDDriver, t, idi::Int, areanu::Float32, order::Vector{Int},
                         istep::Int, fintf::Float32, pint::Float32)
-    (areanu > 0.0f0 && !isempty(order)) || return
+    areanu > 0.0f0 || return
     ksp_o   = Int[Int(t.species[i]) for i in order]
     fprob_o = Float32[d.fprob[i] for i in order]
     pin_o   = Float32[d.probi[i, istep, 2] for i in order]
@@ -4548,6 +4531,7 @@ function _rd_inf_apply!(rd::RootDiseaseState, d::RDDriver, t, idi::Int, areanu::
         end
         tr && d.fprob[i] > 0.0f0 && _rdp(rd, "(' IN RDINF PROBI PROBIU',2F10.2)", d.probi[i, istep, 2], d.probiu[i])
     end
+    rd_sum!(d.probit, d.probi, istep)                     # rdinf.f:142: RDSHRK's host density after a post-entry jump
     return
 end
 
@@ -4608,9 +4592,9 @@ function rd_spup!(rd::RootDiseaseState, d, s::StandState, i::Integer, isl::Integ
     adjbor = 0.0f0
     rd.lspflg[1] = true
     rd.isdate[1] = Int32(s.control.cycle_year[Int(s.control.cycle) + 1])   # ISDATE(1) = IY(ICYC)
-    # rdspup.f:97-137, once per cycle (LBORAX(2), reset by RDTREG only when LBORAX(1)): the first BORATE (2430) due this
+    # rdspup.f:97-137, once per cycle (LBORAX(2), reset by RDTREG): the first BORATE (2430) due this
     # cycle sets BOTRT/BODBH (the others are deleted, OPDEL1) and is done; every SPORE (2431) due sets SPINF/SPDBH (RDCNTL
-    # marks those done). Without a BORATE keyword LBORAX(2) is never reset, so only the first entry ever reads SPORE here.
+    # marks those done).
     if !rd.lborax[2]
         if rd.lborax[1]
             due = _rd_opfind(rd, s, 2430)
@@ -5134,6 +5118,8 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
         else
             rd.lborax[2] = false
         end
+    else
+        rd.lborax[2] = false                                       # SPORE cards are read every cycle (rd_spore_every_cycle.patch)
     end
 
     # --- FPROB: outside-center density (rdtreg.f DO 839/841/843/844) ---
@@ -5642,7 +5628,8 @@ function rd_mn1_compress!(s::StandState)
     # OLDPCT is CRATET's (cratet.f:513, LSTART) when COMPRS merges it (comprs.f:839/898/955): seed it on the inventory
     # records first, so compress! merges it as FVS does (seeding after the compression lost the backdated percentile).
     s.control.oldpct_preseeded = s.control.oldpct_preseeded || _seed_cycle1_oldpct!(s)
-    q = _ev_dense(s; cycle0 = true); s.control.ev_x.rd_dense = (q..., dr016 = _ev_dr016(s, q.tprob))     # grincr.f:291-296 and EVTSTV read the DENSE of the inventory
+    q = _ev_dense(s; cycle0 = true)
+    s.control.ev_x.rd_dense = nothing; _ev_cur_dists!(s); s.control.ev_x.rd_dense = (q..., dr016 = _ev_dr016(s, q.tprob))     # grincr.f:291-296 and EVTSTV read the DENSE and the volumes of the inventory
     compress!(s, Int(rd.ircomp), 0.5)
     s.density.ind_resorted = true                           # rdmn1.f:172 RDPSRT(ITRN,DBH,IND,.TRUE.): CRATET's order of IND ends here
     mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s))             # rdmn1.f:201-206
@@ -5818,17 +5805,11 @@ end
 """
     rd_cycle_start!(s)
 
-Start-of-cycle WRD bookkeeping, at the DGDRIV seam (before `diameter_growth!` overwrites
-`diam_growth`):
-1. Size the RD driver to the tree list. Records appended by last cycle's establishment were
-   entered into the disease area by RDESTB at establishment time (estab.f → rdestb.f), so they
-   must carry that state BEFORE this cycle's TRIPLE (RDTRIP splits it). Resizing here (with the
-   RDESTB init in `_rd_resize_driver!`) instead of first at the RD seam keeps them from being
-   tripled with zero disease state; on a non-tripling cycle it is the same RDESTB init on the same
-   pre-mortality PROB, just earlier.
-2. Snapshot WK1(I) = DG(I) (bm/dgdriv.f:161 and the other variants' dgdriv WK1=DG), the value
-   RDPR's CFVPA sums; records added since the last sizing are establishment records, whose DG
-   FVS zeroes at birth (estab.f:645, esuckr.f:318) ⇒ WK1 = 0.
+Start of a cycle, at the DGDRIV seam: size the RD driver to the tree list. Records appended by last cycle's establishment were
+entered into the disease area by RDESTB at establishment time (estab.f → rdestb.f), so they must carry that state BEFORE this
+cycle's TRIPLE (RDTRIP splits it). Resizing here (with the RDESTB init in `_rd_resize_driver!`) instead of first at the RD seam
+keeps them from being tripled with zero disease state; on a non-tripling cycle it is the same RDESTB init on the same
+pre-mortality PROB, just earlier.
 """
 function rd_cycle_start!(s::StandState)
     rd = s.root_disease
@@ -5837,10 +5818,6 @@ function rd_cycle_start!(s::StandState)
     d = rd.driver::RDDriver
     m = d.n
     m == n || (rd.driver = _rd_resize_driver!(rd, d, n, s))
-    # dgdriv.f DO 5 `WK1(I)=DG(I)`, which load_wk1! has just done for every record: last cycle's regeneration with the DG of its
-    # closing ESGENT, a sprout with 0 (esuckr.f:322), and in cycle 1 the DG that the calibration's DO 220 leaves
-    # (_cycle1_do220_dg), or COMPRS after it.
-    rd.wk1 = t.wk1[1:n]
     return
 end
 
@@ -5858,7 +5835,6 @@ PROBIT, PROBL, FFPROB, PROBI/PROPI over 1:ISTEP); RDKILL/OAKL/BBKILL are NOT mov
 FVS). ROOTH/XMTH are not carried by the jl driver. Gate = RDATV LGO + TPAREA≠0 (rdtdel.f).
 """
 function rd_tdel!(rd::RootDiseaseState, ivac::Int, irec::Int)
-    (irec <= length(rd.wk1) && ivac <= length(rd.wk1)) && (rd.wk1[ivac] = rd.wk1[irec])   # TREMOV WK1 (tremov.f:94)
     _rdt(rd, "RDTDEL") && _tr_rdtdel(rd.tr, rd)
     rd_active(rd) || return                           # RDATV: LGO = RRTINV .OR. RRMAN
     d = rd.driver
@@ -5911,34 +5887,6 @@ not carried by the jl driver (as rd_tdel!). Gate: RDATV LGO, TPAREA≠0 (rdcmpr.
 function rd_cmpr!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool)
     rd = s.root_disease
     rd isa RootDiseaseState || return
-    # rd.wk1 mirrors the base WK1 (dgdriv.f DO 5), which COMPRS itself merges for every multi-member class with TXP≠0:
-    # WK1(IREC1) = Σ WK1·WK5 / TXP, IREC1 first (comprs.f:841/900/957). RDPR's Live_Merch_CuFt reads it.
-    if !isempty(rd.wk1)
-        tw = s.trees
-        # Records booked since the cycle-start snapshot are this cycle's sprouts/regeneration, whose WK1 FVS zeroes at
-        # birth (esuckr.f:318, estab.f:650); ESCPRS merges them like any member (MEASURED FVStt_up ttfs RRTYPE 3 +
-        # SIMFIRE 2002: the cycle-1 sprout ESCPRS classes holding a sprout kept their IREC1 WK1 ⇒ 2012 Live_Merch_CuFt
-        # 29.32 jl vs 28.37 live).
-        length(rd.wk1) < tw.n && append!(rd.wk1, zeros(Float32, tw.n - length(rd.wk1)))
-        nw = length(rd.wk1)
-        for mem_in in classes
-            length(mem_in) == 1 && continue
-            mem = copy(mem_in)
-            @inbounds for ii in 2:length(mem)
-                mem[1] > mem[ii] && ((mem[1], mem[ii]) = (mem[ii], mem[1]))
-            end
-            any(r -> r > nw, mem) && continue
-            @inbounds begin
-                xp = tw.tpa[mem[1]] + (wk2 ? tw.mort_pa[mem[1]] : 0f0)
-                txp = xp; wk1i = rd.wk1[mem[1]] * xp
-                for k in 2:length(mem)
-                    r = mem[k]; xr = tw.tpa[r] + (wk2 ? tw.mort_pa[r] : 0f0)
-                    txp += xr; wk1i += rd.wk1[r] * xr
-                end
-                txp == 0f0 || (rd.wk1[mem[1]] = wk1i / txp)
-            end
-        end
-    end
     (rd_active(rd) && rd.driver !== nothing) || return
     tparea = 0.0f0
     @inbounds for idi in Int(rd.minrr):Int(rd.maxrr); tparea += rd.parea[idi]; end
@@ -6005,7 +5953,7 @@ end
 
 ESTAB calls RDESTB for each record as it books it (estb/estab.f:1247/1336/1426, strp/estab.f:640), and ESUCKR for each stump
 sprout (docs/patches/esuckr_root_disease.patch): enter the records
-booked since the driver was last sized (rows d.n+1:ITRN, WK1=0 as estab.f sets) before a mid-ESTAB ESCPRS, so RDCMPR
+booked since the driver was last sized (rows d.n+1:ITRN) before a mid-ESTAB ESCPRS, so RDCMPR
 merges their disease state the way the oracle's COMMON holds it. jl otherwise applies RDESTB lazily at the next sizing.
 """
 function rd_estb_sync!(s::StandState)
@@ -6014,7 +5962,6 @@ function rd_estb_sync!(s::StandState)
     d = rd.driver::RDDriver
     n = s.trees.n
     d.n < n || return
-    @inbounds for i in (d.n + 1):min(n, length(rd.wk1)); rd.wk1[i] = 0f0; end
     rd.driver = _rd_resize_driver!(rd, d, n, s)
     return
 end
@@ -6026,12 +5973,11 @@ After a COMPRS compaction to `n` records (comprs.f:1007 TREDEL): the driver now 
 FVS, whose RD arrays are fixed-size COMMON — the rows past `n` keep what TREDEL left there (RDTDEL moves a survivor
 down and marks only WK22/RROOTT −1 at its old slot). A record ESTAB/ESUCKR later books into such a slot gets RDESTB's
 resets (FPROB/FFPROB(,2)/PROBI/PROBIU/WK22, rdestb.f) on top of the slot's stale ROOTL/RRKILL/RDKILL/OAKL/FFPROB(,1)
-— `_rd_resize_driver!` copies those stale rows and applies RDESTB past `d.n`. WK1 of a booked record is 0 (estab.f WK1=0).
+— `_rd_resize_driver!` copies those stale rows and applies RDESTB past `d.n`.
 """
 function rd_truncate_driver!(s::StandState, n::Int)
     rd = s.root_disease
     rd isa RootDiseaseState || return
-    @inbounds for i in (n + 1):length(rd.wk1); rd.wk1[i] = 0f0; end
     rd.driver === nothing && return
     d = rd.driver::RDDriver
     d.n > n && (d.n = n)
@@ -6089,14 +6035,6 @@ function rd_triple_driver!(rd::RootDiseaseState, nlive::Int)
         rd_trip_rec!(dn, u, i, 0.25f0, istep)
         rd_trip_rec!(dn, l, i, 0.15f0, istep)
         rd_trip_rec!(dn, i, i, 0.60f0, istep)       # rdtrip.f WEIGHT=0.6, ITFN=I (in place)
-    end
-    # triple.f:68 WK1(ITFN)=WK1(I): both children carry the parent's WK1 unweighted.
-    if length(rd.wk1) >= nlive
-        w1 = zeros(Float32, newn)
-        @inbounds for i in 1:nlive
-            w1[i] = rd.wk1[i]; w1[nlive + 2i - 1] = rd.wk1[i]; w1[nlive + 2i] = rd.wk1[i]
-        end
-        rd.wk1 = w1
     end
     rd.driver = dn
     return

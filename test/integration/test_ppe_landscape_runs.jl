@@ -185,9 +185,13 @@ end
     a, b = ppe_land_pair("s18"); k = findlast(startswith("ACT BASE THINBBA 1991"), act(a))
     @test length(act(a)) == 55 && k == 45 && act(a)[1:k+5] == act(b)[1:k+5]
     @test count(startswith("ACT ECON PRETEND 2010 DONE IN 2010"), act(b)) == 3 && count(startswith("ACT ESTB BURNPREP 2020 NOT DONE"), act(b)) == 3
-    # s19: the layout of the root disease model's reports has changed since 2014
-    a, b = ppe_land_pair("s19")
-    @test length(act(a)) == 86 && act(a) == act(b)
+    # s19: the layout of the root disease model's reports has changed since 2014. In the part without a group of its own the program of 2014 lists the bark
+    # beetles of 2020 behind the thinning of that year: the fault of OPCOPY's running number (docs/patches/opcopy_running_number.patch; the corrected
+    # program of today has FVSjl's order for this part as a stand of its own).
+    a, b = ppe_land_pair("s19"); x = act(a); k = findfirst(i -> x[i] != act(b)[i], eachindex(x))
+    @test length(x) == 86 && k == 69 && startswith(x[k], "ACT BASE THINBBA 2020 DONE IN 2020 90.0") && startswith(x[k+1], "ACT RDIS BBTYPE4 2020 NOT DONE")
+    x[k:k+1] = x[k+1:-1:k]
+    @test x == act(b)
     @test length(rows(a)) == 27 && rows(a) == rows(b)
     # s20: climate cards. The program of 2014 has one climate state for all stands (it never calls CLPUT and CLGET), so the stands grow differently;
     # both stands have climate data, or the last one read would switch the model off for all. When each card was carried out is the same.

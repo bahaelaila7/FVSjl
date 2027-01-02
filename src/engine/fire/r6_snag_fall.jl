@@ -97,9 +97,6 @@ function r6_fall_base(code::Symbol, ksp::Integer, dbh::Float32, itype::Integer, 
     return _R6FL_SNFL[spg, mois, otsh, otrt, jadj, sml]
 end
 
-"BM snag fall BASE (kept for callers/tests): FMR6FALL CASE('BM') — BM has one species-group column, so no KODFOR."
-bm_r6_fall_base(ksp::Integer, dbh::Float32, itype::Integer)::Float32 = r6_fall_base(:BM, ksp, dbh, itype, 0)
-
 """
     r6_htls(code, ksp, y) -> Float32
 

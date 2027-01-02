@@ -167,13 +167,10 @@ function _so_regent_dg(s::StandState, sp::Int, ifor::Int, d::Float32, h::Float32
     h < 4.5f0 && (dkk = d)                             # regent.f:605
     # --- DG (LESTB=false, regent.f:597-692) ---
     local dg::Float32
-    if sp in SO_RG_HARDWOOD                            # WC hardwoods — double-DDS quirk, then DGBND
+    if sp in SO_RG_HARDWOOD                            # WC hardwoods
         dg = (dk < 0f0 || dkk < 0f0) ? htg*0.2f0*bark*xrdgro : (dk - dkk)*bark*xrdgro
         ht_calibrated(s, sp) && (dg = 0.1f0*htg*xrdgro)   # regent.f IF(LHTDRG.AND.IABFLG.EQ.0) DG(K)=0.1*HTG(K)*XRDGRO
         dg < 0f0 && (dg = 0.1f0); dg > dgmx && (dg = dgmx)
-        dds = dg*(2f0*bark*d + dg)*scale2
-        dg = sqrt(fpow(d*bark, 2f0) + dds) - bark*d
-        dg < 0f0 && (dg = 0f0); dg > dgmx && (dg = dgmx)  # common block (681-688): re-converts
         dds = dg*(2f0*bark*d + dg)*scale2
         dg = sqrt(fpow(d*bark, 2f0) + dds) - bark*d
     elseif sp == 9 || sp == 27                         # SH/WO — XDWT blend; GO TO 23 skips DGBND

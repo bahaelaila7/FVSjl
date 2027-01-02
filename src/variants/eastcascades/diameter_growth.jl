@@ -74,7 +74,6 @@ const EC_MAPLOC = Int[
     1 1 1 1 1 1 1;  1 1 1 1 1 1 1;  1 1 1 1 1 1 1;  1 1 1 1 1 1 1;
     1 1 1 1 1 1 1;  1 1 1 1 1 1 1;  1 2 3 3 1 1 1;  1 1 1 1 1 1 1]
 # MAPDSQ(7,32) — all ones in ec/dgf.f ⇒ DGDSQ always uses DGDS col 1.
-const EC_MAPDSQ = ones(Int, 32, 7)
 # DGDS[ispc, idsq] (ec/dgf.f DATA DGDS(4,32) → jl [ispc,idsq]; only col 1 nonzero).
 const EC_DGDS = Float32[
     0.0        0.0 0.0 0.0;  -0.0001683  0.0 0.0 0.0;  -0.000261   0.0 0.0 0.0;
@@ -91,7 +90,6 @@ const EC_DGDS = Float32[
 
 # EC species index sets for the DDS branches (ec/dgf.f SELECT CASE).
 const EC_NATIVE_SP = Set{Int}([1,2,3,4,5,6,7,8,9,10,12,16,31])  # EC-native equations
-const EC_DUMMY_SP  = (4, 6, 16)                                  # DUMMY=1 (SF/GF/WF)
 const EC_SL0_SP    = Set{Int}([1,2,3,4,5,6,7,8,9,10,12,16,31])   # slope==0 → SASP=SL0DUM
 const EC_ELCAP_SP  = Set{Int}([19,23,24,25,26,27,29,30,32])      # TEMEL capped at 30
 

@@ -1,0 +1,15 @@
+--- a/base/apisubs.f
++++ b/base/apisubs.f
+@@ -173,7 +173,11 @@
+         if (action=="set") icr(:ntrees) = int(attr,4)
+       case ("species")
+         if (action=="get") attr = isp(:ntrees)
+-        if (action=="set") isp(:ntrees) = int(attr,4)
++        if (action=="set") then
++          isp(:ntrees) = int(attr,4)
++c         reestablish the species order sort, as fvsAddTrees does.
++          call spesrt
++        endif
+       case ("age")
+         if (action=="get") attr = abirth(:ntrees)
+         if (action=="set") abirth(:ntrees) = real(attr,4)

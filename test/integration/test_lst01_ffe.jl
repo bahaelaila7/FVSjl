@@ -167,7 +167,8 @@ end
         # (The "proven faithful" claim above missed the fire-kill booking: FMEFF's crown-fire / scorched-kill / scorched-
         # survivor FMSCRO calls and FMSADD's class-mean fire snags, fmeff.f:352-608 — with those ported jl renders 11.9.)
         # 2026-10-05 (east-resid FMSNAG/TFALL/TSOFT + east-cert FMSVL2 NATCRS): jl renders 12.0 = live.
-        @test round(Int, carb[2003][5] * 10) == 120
+        # 12.1 with docs/patches/fmcrowe_bole_below_breast_height.patch.
+        @test round(Int, carb[2003][5] * 10) == 121
         # the fire raises Stand-Dead sharply then it falls away (LS fast snag fall): 2013 ≪ 2003.
         @test carb[2013][5] < 0.5 * carb[2003][5]
     end

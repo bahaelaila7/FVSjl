@@ -192,7 +192,6 @@ const SO_IBSERV_24 = Float32[184,429,356,162,74]
 const SO_ASPTEM_SP = (11, 16, 24)                                  # ASPECT − 45° (0.7854 rad)
 const SO_ELCAP_SP  = Set{Int}([21,25,26,28,29,30,31,33])           # TEMEL capped at 30
 const SO_SL0_SP    = (14, 17)                                      # slope==0 → SASP = SLODUM
-const SO_ISIC_SP   = (11, 16, 24)                                  # use IBSERV(ISIC) not OBSERV
 
 # so/maical.f DATA ISPNUM(33): SO species → the FIA-code proxy fed to ADJMAI.
 const SO_MAI_ISPNUM = Int32[119,117,202,15,264,122,108,93,101,122,101,15,21,101,101,101,101,101,101,101,746,746,746,746,746,746,746,746,746,746,746,202,746]

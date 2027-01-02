@@ -41,7 +41,7 @@ function _fm_surface_inputs(s::StandState)
     @inbounds for i in 1:t.n
         t.height[i] <= fs.user.canmht || continue
         sp = Int(t.species[i])
-        xv = _ffe_crownw(s, i, sp, t.dbh[i], t.height[i], Int(round(t.crown_pct[i])))
+        xv = _ffe_crownw(s, i, sp, t.dbh[i], t.height[i], Int(round(abs(t.crown_pct[i]))))
         woody = woody + (xv[1] + 0.5f0 * xv[2]) * t.tpa[i] * _FM_P2T    # FMPROB: after a burn without the trees it killed (fmeff.f:548)
     end
     woody = woody + fs.flive[2]

@@ -33,7 +33,6 @@ const IE_KFOR = Int[1,1,3,2,1,1,1,1,1,3,2,1,1,1,1]
 # ie/sitset.f BAMAXA(30) and MAPSS(30) (site-species by ITYPE).
 const IE_BAMAXA = Float32[140,220,250,310,240,270,310,310,200,310,290,330,380,440,500,500,390,390,440,180,
                           290,400,350,390,260,300,220,220,160,300]
-const IE_MAPSS = Int[10,10, 3,3,3,3,3,3,3, 8,8, 4,4, 6,6,6, 5, 9,9,9,9,9, 11, 9, 11, 9,9,9, 12, 3]
 
 # ie/sitset.f MAPSIT(30,MAXSP): default per-species site index by ITYPE (0 = keep input SITEAR).
 # Non-zero only for LM(13), PI(15), JU(16), PY(17), AS(18), CO(19), MM(20), PB(21), OH(22).

@@ -1,0 +1,330 @@
+--- a/fire/base/fmmain.f
++++ b/fire/base/fmmain.f
+@@ -108,7 +108,7 @@
+ C         IF (IYR.EQ.IFMYR1) THEN
+             DO I=1,ITRN
+                FMPROB(I) = PROB(I)
+-               FMICR(I)  = ICR(I)
++               FMICR(I)  = IABS(ICR(I))
+                FIRKIL(I) = 0.0
+             ENDDO
+ C         ELSE
+--- a/fire/base/fmsdit.f
++++ b/fire/base/fmsdit.f
+@@ -80,7 +80,7 @@
+ 
+       DO I=1,ITRN
+         FMPROB(I) = PROB(I)
+-        FMICR(I)  = ICR(I)
++        FMICR(I)  = IABS(ICR(I))
+       ENDDO
+       DO I=1,MAXTRE
+         FIRKIL(I) = 0.0
+--- a/fire/base/fmdout.f
++++ b/fire/base/fmdout.f
+@@ -225,7 +225,7 @@
+          D = DBH(I)
+          H = HT(I)
+          X = -1.0
+-         CRWNRTO=ICR(I)
++         CRWNRTO=IABS(ICR(I))
+          LMERCH = .FALSE.
+ 
+          CALL FMSVL2(JS,D,H,X,VT,CRWNRTO,
+--- a/fire/base/fmcrbout.f
++++ b/fire/base/fmcrbout.f
+@@ -121,7 +121,7 @@
+           H = HT(I)
+           X = -1.0
+           LMERCH = .FALSE.
+-          CRWNRTO = ICR(I)
++          CRWNRTO = IABS(ICR(I))
+           LIVEDEAD='L'
+           IF (LVWEST) LMERCH = .TRUE.
+           CALL FMSVL2(JS,D,H,X,VT,CRWNRTO,
+--- a/fire/vbase/fmpofl.f
++++ b/fire/vbase/fmpofl.f
+@@ -497,7 +497,7 @@
+       IF (MXI.LE.0) RETURN
+       IF (FLM1.LE.0.0 .AND. FLM2.LE.0) RETURN
+ 
+-      CBH=HT(1:MXI)*(1.-(ICR(1:MXI)*.01))
++      CBH=HT(1:MXI)*(1.-(IABS(ICR(1:MXI))*.01))
+       CALL RDPSRT(MXI,CBH,INDX,.TRUE.)
+ 
+ C     SAVE THE RANDOM NUMBER STATUS
+--- a/metric/fire/vbase/fmpofl.f
++++ b/metric/fire/vbase/fmpofl.f
+@@ -646,7 +646,7 @@
+       IF (MXI.LE.0) RETURN
+       IF (FLM1.LE.0.0 .AND. FLM2.LE.0) RETURN
+ 
+-      CBH=HT(1:MXI)*(1.-(ICR(1:MXI)*.01))
++      CBH=HT(1:MXI)*(1.-(IABS(ICR(1:MXI))*.01))
+       CALL RDPSRT(MXI,CBH,INDX,.TRUE.)
+ 
+ C     SAVE THE RANDOM NUMBER STATUS
+--- a/canada/fire/bc/fmcrow.f
++++ b/canada/fire/bc/fmcrow.f
+@@ -123,7 +123,7 @@
+         SPIE = ISPMAP(SPIW)
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         ITR = ITRUNC(I)
+         HP  = HPCT(I)
+         SG  = V2T(SPIW)
+--- a/canada/fire/on/fmcrow.f
++++ b/canada/fire/on/fmcrow.f
+@@ -79,7 +79,7 @@
+         SPI = ISPMAP(ISP(I))
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         SG  = V2T(ISP(I))
+ C----------
+ C  INITIALIZE ALL THE CANOPY COMPONENTS TO ZERO, AND SKIP THE REST
+--- a/fire/ak/fmcrow.f
++++ b/fire/ak/fmcrow.f
+@@ -125,7 +125,7 @@
+ 
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         ITR = ITRUNC(I)
+         HP  = HPCT(I)
+         SG  = V2T(SPIW)
+--- a/fire/bm/fmcrow.f
++++ b/fire/bm/fmcrow.f
+@@ -118,7 +118,7 @@
+ 
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         ITR = ITRUNC(I)
+         HP  = HPCT(I)
+         SG  = V2T(ISP(I))
+--- a/fire/ca/fmcrow.f
++++ b/fire/ca/fmcrow.f
+@@ -152,7 +152,7 @@
+ 
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         ITR = ITRUNC(I)
+         HP  = HPCT(I)
+         SG  = V2T(SPIW)
+--- a/fire/ci/fmcrow.f
++++ b/fire/ci/fmcrow.f
+@@ -162,7 +162,7 @@
+ C
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         ITR = ITRUNC(I)
+         HP  = HPCT(I)
+         SG  = V2T(ISP(I))
+--- a/fire/cr/fmcrow.f
++++ b/fire/cr/fmcrow.f
+@@ -145,7 +145,7 @@
+ 
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         ITR = ITRUNC(I)
+         HP  = HPCT(I)
+         SG  = V2T(SPIW)
+--- a/fire/cs/fmcrow.f
++++ b/fire/cs/fmcrow.f
+@@ -82,7 +82,7 @@
+         SPI = ISPMAP(ISP(I))
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         SG  = V2T(ISP(I))
+         IF (DEBUG) WRITE(JOSTND,8) ISP(I),SPI
+     8   FORMAT(' FMCROW ISP(I) = ',I2,' SPI=',I5)
+--- a/fire/ec/fmcrow.f
++++ b/fire/ec/fmcrow.f
+@@ -143,7 +143,7 @@
+ C
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         ITR = ITRUNC(I)
+         HP  = HPCT(I)
+         SG  = V2T(ISP(I))
+--- a/fire/em/fmcrow.f
++++ b/fire/em/fmcrow.f
+@@ -128,7 +128,7 @@
+ C
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         ITR = ITRUNC(I)
+         HP  = HPCT(I)
+         SG  = V2T(ISP(I))
+--- a/fire/ie/fmcrow.f
++++ b/fire/ie/fmcrow.f
+@@ -132,7 +132,7 @@
+         SPIE = ISPMAP(SPIW)
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         ITR = ITRUNC(I)
+         HP  = HPCT(I)
+         SG  = V2T(SPIW)
+--- a/fire/kt/fmcrow.f
++++ b/fire/kt/fmcrow.f
+@@ -110,7 +110,7 @@
+ 
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         ITR = ITRUNC(I)
+         HP  = HPCT(I)
+         SG  = V2T(ISP(I))
+--- a/fire/ls/fmcrow.f
++++ b/fire/ls/fmcrow.f
+@@ -75,7 +75,7 @@
+         SPI = ISPMAP(ISP(I))
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         SG  = V2T(ISP(I))
+ C----------
+ C  INITIALIZE ALL THE CANOPY COMPONENTS TO ZERO, AND SKIP THE REST
+--- a/fire/nc/fmcrow.f
++++ b/fire/nc/fmcrow.f
+@@ -111,7 +111,7 @@
+ 
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         ITR = ITRUNC(I)
+         HP  = HPCT(I)
+         SG  = V2T(ISP(I))
+--- a/fire/ne/fmcrow.f
++++ b/fire/ne/fmcrow.f
+@@ -83,7 +83,7 @@
+         SPI = ISPMAP(ISP(I))
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         SG  = V2T(ISP(I))
+         IF (DEBUG) WRITE(JOSTND,8) ISP(I),SPI
+     8   FORMAT(' FMCROW ISP(I) = ',I2,' SPI=',I5)
+--- a/fire/oc/fmcrow.f
++++ b/fire/oc/fmcrow.f
+@@ -152,7 +152,7 @@
+ 
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         ITR = ITRUNC(I)
+         HP  = HPCT(I)
+         SG  = V2T(SPIW)
+--- a/fire/op/fmcrow.f
++++ b/fire/op/fmcrow.f
+@@ -144,7 +144,7 @@
+ 
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         ITR = ITRUNC(I)
+         HP  = HPCT(I)
+         SG  = V2T(SPIW)
+--- a/fire/pn/fmcrow.f
++++ b/fire/pn/fmcrow.f
+@@ -144,7 +144,7 @@
+ 
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         ITR = ITRUNC(I)
+         HP  = HPCT(I)
+         SG  = V2T(SPIW)
+--- a/fire/sn/fmcrow.f
++++ b/fire/sn/fmcrow.f
+@@ -179,7 +179,7 @@
+         SPI = ISPMAP(ISP(I))
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         SG  = V2T(ISP(I))
+ C----------
+ C  INITIALIZE ALL THE CANOPY COMPONENTS TO ZERO, AND SKIP THE REST
+--- a/fire/so/fmcrow.f
++++ b/fire/so/fmcrow.f
+@@ -135,7 +135,7 @@
+ 
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         ITR = ITRUNC(I)
+         HP  = HPCT(I)
+         SG  = V2T(SPIW)
+--- a/fire/tt/fmcrow.f
++++ b/fire/tt/fmcrow.f
+@@ -146,7 +146,7 @@
+ C
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         ITR = ITRUNC(I)
+         HP  = HPCT(I)
+         SG  = V2T(SPIW)
+--- a/fire/ut/fmcrow.f
++++ b/fire/ut/fmcrow.f
+@@ -135,7 +135,7 @@
+ 
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         ITR = ITRUNC(I)
+         HP  = HPCT(I)
+         SG  = V2T(SPIW)
+--- a/fire/wc/fmcrow.f
++++ b/fire/wc/fmcrow.f
+@@ -144,7 +144,7 @@
+ 
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         ITR = ITRUNC(I)
+         HP  = HPCT(I)
+         SG  = V2T(SPIW)
+--- a/fire/ws/fmcrow.f
++++ b/fire/ws/fmcrow.f
+@@ -151,7 +151,7 @@
+ 
+         D   = DBH(I)
+         H   = HT(I)
+-        IC  = ICR(I)
++        IC  = IABS(ICR(I))
+         ITR = ITRUNC(I)
+         HP  = HPCT(I)
+         SG  = V2T(ISP(I))

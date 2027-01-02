@@ -25,10 +25,9 @@ function ec_htcalc(sindx::Float32, ispc::Int, ag::Float32)::Float32
         c = -0.12528f0 + 0.039636f0 * A - 0.0004278f0 * A * A + 1.7039f-6 * fpowi(A, 3)
         return 4.5f0 + 1.46897f0 * A + 0.0092466f0 * A * A - 0.00023957f0 * fpowi(A, 3) +
                1.1122f-6 * fpowi(A, 4) + (S - 4.5f0) * c - 73.57f0 * c
-    elseif ispc == 3                               # DF — Cochran PNW-251 (asymmetric parens verbatim)
-        return 4.5f0 + fexp(-0.37496f0 + 1.36164f0 * L - 0.00243434f0 * fpowi(L, 4)) -
-               79.97f0 * (-0.2828f0 + 1.87947f0 * fpow(1f0 - fexp(-0.022399f0 * A), 0.966998f0)) +
-               (S - 4.5f0) * (-0.2828f0 + 1.87947f0 * (1f0 - fpow(fexp(-0.022399f0 * A), 0.966998f0)))
+    elseif ispc == 3                               # DF — Cochran PNW-251 as published (htcalc_douglas_fir_exponent.patch)
+        b = -0.2828f0 + 1.87947f0 * fpow(1f0 - fexp(-0.022399f0 * A), 0.966998f0)
+        return 4.5f0 + fexp(-0.37496f0 + 1.36164f0 * L - 0.00243434f0 * fpowi(L, 4)) - 79.97f0 * b + (S - 4.5f0) * b
     elseif ispc == 4 || ispc == 6 || ispc == 16    # SF/GF/WF — Cochran PNW-252
         x2 = -0.30935f0 + 1.2383f0 * L + 0.001762f0 * fpowi(L, 4) - 5.4f-6 * fpowi(L, 9) +
              2.046f-7 * fpowi(L, 11) - 4.04f-13 * fpowi(L, 18)

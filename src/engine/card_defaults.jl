@@ -35,7 +35,7 @@ function blank_prms(s::StandState, kw::AbstractString)::Vector{Float32}
     elseif kw == "FIXMORT"; return Float32[0, 0, 0, d, 0, 0]
     elseif kw == "HTGSTOP"; return Float32[0, 0, 0, 0, 1, 0]
     elseif kw in ("TOPKILL", "SETSITE"); return zeros(Float32, 6)
-    elseif kw == "CRNMULT"; return zeros(Float32, 5)                                # 0: no upper limit given (crown.f)
+    elseif kw == "CRNMULT"; return Float32[0, 1, 0, 0, 0]                           # the last 0: no upper limit given (crown.f). Multiplier: docs/patches/initre_crnmult_blank.patch
     elseif kw == "FERTILIZ"; return Float32[200, 0, 0, 1]                           # base/ffin.f
     elseif kw in ("MCDEFECT", "BFDEFECT"); return fill(REQ, 6)                      # volkey.f:59-65 takes all six or none
     # fire/base/fmin.f, metric/fire/base/fmin.f

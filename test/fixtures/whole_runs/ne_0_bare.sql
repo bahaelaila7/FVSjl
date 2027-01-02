@@ -1,0 +1,1 @@
+delete from FVS_TREEINIT_COND

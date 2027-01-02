@@ -119,11 +119,6 @@ function write_dbs_cases!(dbpath::AbstractString, caseid::AbstractString, standi
     return dbpath
 end
 
-"The DBS column names, in FVS_Summary order (for the `.sum`-row mapping below)."
-const FVS_SUMMARY_COLS = (:Year, :Age, :Tpa, :BA, :SDI, :CCF, :TopHt, :QMD, :TCuFt, :MCuFt,
-    :SCuFt, :BdFt, :RTpa, :RTCuFt, :RMCuFt, :RSCuFt, :RBdFt, :ATBA, :ATSDI, :ATCCF, :ATTopHt,
-    :ATQMD, :PrdLen, :Acc, :Mort, :MAI, :ForTyp, :SizeCls, :StkCls)
-
 # one FVS_Summary row tuple from a SummaryRow (dbssumry.f arg order)
 _dbs_row(r::SummaryRow) = (r.year, r.age, r.tpa, r.ba, r.sdi, r.ccf, r.topht, Float64(r.qmd),
     r.cuft, r.mcuft, r.scuft, r.bdft, r.rem_tpa, r.rem_cuft, r.rem_mcuft, r.rem_scuft,
@@ -1807,7 +1802,7 @@ function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64;
     mdef = div(df - div(df, 10000) * 10000, 100); bdef = df - div(df, 100) * 100
     # EstHt = (REAL(NORMHT)+5)/100 in REAL (Float32) arithmetic, else HT (dbstrls.f:199-203 / dbscuts.f)
     estht = t.norm_ht[i] > 0 ? Float64((Float32(t.norm_ht[i]) + 5f0) / 100f0) : Float64(t.height[i])
-    actpt = (1 <= pid <= length(s.control.ipvec)) ? Int(s.control.ipvec[pid]) : pid   # IPVEC(ITRE), carried COMMON
+    actpt = (1 <= pid <= length(s.control.ipvec)) ? Int(s.control.ipvec[pid]) : pid   # IPVEC(ITRE)
     return Any[_fvs_tree_id(t.tree_id[i]), Int(i), _jsp(c, sp),
         strip(c.code_plants[sp]), _fiajsp3(c.code_fia[sp]),
         Int(t.mort_code[i]), Int(t.special[i]), pid,           # TreeVal, SSCD, PtIndex
@@ -1831,9 +1826,8 @@ function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64;
         Float64(t.cuft_vol[i]), Float64(list_merch(s)[i]), Float64(t.saw_cuft_vol[i]),
         Float64(t.bdft_vol[i]), mdef, bdef, div(Int(t.trunc[i]) + 5, 100),  # BdFt, MDefect, BDefect, TruncHt
         estht, actpt,                                          # EstHt, ActPt (dbstrls.f: (ITRUNC+5)/100)
-        # TreeAge: ABIRTH only when the SLOT's LBIRTH is set (intree.f:190-195 / dbstreesin.f AGE / triple.f:82 —
-        # LBIRTH stays with the slot through TREDEL and ESTAB, see TreeList.slot_lbirth), else 0
-        Float64(t.merch_top_cf[i]), Float64(t.merch_top_bf[i]), t.slot_lbirth[i] ? Float64(t.birth_age[i]) : 0.0]
+        # TreeAge: ABIRTH only when LBIRTH is set (intree.f:190-195, dbstreesin.f AGE, triple.f:82): the age was read with the tree
+        Float64(t.merch_top_cf[i]), Float64(t.merch_top_bf[i]), t.lbirth[i] ? Float64(t.birth_age[i]) : 0.0]
 end
 
 # FIAJSP as FVS writes it (CSPECIE3 = FIAJSP(ISP), dbstrls.f:222): every variant's blkdat.f DATA holds 3-digit zero-padded
@@ -1909,7 +1903,7 @@ function _treelist_dead_row(s::StandState, i::Integer; estimated::Bool = false)
     df = Int(t.defect[i])
     mdef = div(df - div(df, 10000) * 10000, 100); bdef = df - div(df, 100) * 100
     estht = t.norm_ht[i] > 0 ? Float64((Float32(t.norm_ht[i]) + 5f0) / 100f0) : Float64(t.height[i])
-    actpt = (1 <= pid <= length(s.control.ipvec)) ? Int(s.control.ipvec[pid]) : pid   # IPVEC(ITRE), carried COMMON
+    actpt = (1 <= pid <= length(s.control.ipvec)) ? Int(s.control.ipvec[pid]) : pid   # IPVEC(ITRE)
     # intree.f:543-544: input dead records are stored from MAXTRE DOWNWARD (IREC2), so TreeIndex = MAXTRE+1-k.
     rimp = Any[_fvs_tree_id(t.tree_id[i]), variant_maxtre(s.variant) + 1 - (i - t.n), _jsp(c, sp),
         strip(c.code_plants[sp]), _fiajsp3(c.code_fia[sp]),
@@ -2531,8 +2525,8 @@ writer call (a duplicate request is dropped, prtrls.f:98-122) — and mark them 
 activities (date 0) are copied into every cycle (OPEXPN step04); a cycle's activities are taken in
 date/sequence order. At the pre-projection call (`lstart`, fvs.f:328) FVS has the cycle-1 option pointers
 set (OPCSET(1), fvs.f:179), so `icyc` must be 1 there; field-4 code 1 suppresses the cycle-0 list and
-code 2 marks the request done at cycle 0 (so it does not repeat at the end of cycle 1). TEM is NOT reset
-between requests (OPGET fills only TEM(1:NPRMS)) — reproduced.
+code 2 marks the request done at cycle 0 (so it does not repeat at the end of cycle 1). Values that a request
+does not have are 0 (docs/patches/prtrls_values_of_request.patch).
 """
 function prtrls_requests!(s::StandState, iwho::Integer, icyc::Integer; lstart::Bool = false)
     c = s.control
@@ -2562,14 +2556,11 @@ function prtrls_requests!(s::StandState, iwho::Integer, icyc::Integer; lstart::B
     isempty(todo) && return out
     sort!(todo)
     ntodo = length(todo)
-    tem = zeros(Float32, 6)
     dup = zeros(Float32, 5, 5); numreq = 0
     for (itodo, (_, _, k, q)) in enumerate(todo)
         a = c.list_acts[k]
         nprms = length(a.params)
-        for j in 1:min(nprms, 6)
-            tem[j] = a.params[j]
-        end
+        tem = zeros(Float32, 6); copyto!(tem, 1, a.params, 1, min(nprms, 6))     # docs/patches/prtrls_values_of_request.patch
         if ntodo > 1                                  # prtrls.f:98-122 duplicate-request filter
             key = (tem[1], tem[2], tem[3], tem[4], tem[6])
             if itodo == 1
@@ -2588,7 +2579,7 @@ function prtrls_requests!(s::StandState, iwho::Integer, icyc::Integer; lstart::B
             (nprms >= 3 && tem[3] == 2f0) && continue
             push!(c.list_done, (k, q))
         end
-        push!(out, copy(tem))
+        push!(out, tem)
         # prtrls.f:176-192: a database-only list flag (ITREELIST/ICUTLIST/IATRTLIST = 2) makes the matching DBS writer
         # set KODE=0 and PRTRLS RETURNs — the remaining requests of this cycle are neither written nor marked done.
         dbonly = iwho == 1 ? (c.dbs_treelist && c.dbs_treelist_mode == 2) :

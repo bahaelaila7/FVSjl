@@ -297,16 +297,15 @@ function ffe_east_snag_vol_at(s::StandState, sp::Int, d::Float32, htd::Float32, 
         mcf = _snag_merch_cuft_on(s, sp, d, htd)
         vmax = _fm_cuft(s, sp, d, htd; merch = false)
     end
-    hv = fmsvol_h(s, sp, d, htd)                         # H as NATCRS left it
     if topkill && mcf > 0f0
         cc = s.control
         merch_std = (stmp = cc.sp_stump_ht, topd = cc.sp_top_diam, scfstmp = cc.sp_scf_stump,
                      scftop = cc.sp_scf_topd, bftopd = cc.sp_bf_topd, bfstmp = cc.sp_bf_stump)
         # fmsvol.f:109 BARK = BRATIO(JS,D,H): the variant bratio.f (SN Fort Bragg IFOR=20 via the calib bark)
-        _, mcf, _ = cftopk(merch_std, sp, d, hv, vmax, mcf, 0f0, vmax, variant_bratio(s, sp, d, htd),
+        _, mcf, _ = cftopk(merch_std, sp, d, htd, vmax, mcf, 0f0, vmax, variant_bratio(s, sp, d, htd),
                            unsafe_trunc(Int, xht * 100f0))
     end
-    return max(0.005454154f0 * hv, mcf)
+    return max(0.005454154f0 * htd, mcf)
 end
 function _snag_bole_tons(s::StandState, i::Int; soft::Bool = false)::Float32
     fs = s.fire; sn = fs.snags; coef = s.coef
@@ -1128,6 +1127,7 @@ function _fmsalv!(s::StandState)::Bool
     end
     cutvol = 0f0
     for a in todo
+        dbg_any(s) && dbg_parms_at!(s, :cuts, Int(a.icflag))
         if a.icflag == Int32(2501)
             isalvs = trunc(Int, a.params[1]); isalvc = trunc(Int, a.params[2])
             fs.salv_isalvs = Int32(isalvs); fs.salv_isalvc = Int32(isalvc)

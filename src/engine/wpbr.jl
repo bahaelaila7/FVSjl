@@ -1886,7 +1886,7 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
     end
     blocks = _wpbr_host_blocks(s, w)
     ifint = max(1, Int(round(fint)))
-    s.fire === nothing || (resize!(w.icr0, n); copyto!(w.icr0, 1, t.crown_pct, 1, n))
+    s.fire === nothing || (resize!(w.icr0, n); (w.icr0 .= abs.(view(t.crown_pct, 1:n))))
 
     # brtreg.f:298-316 — BRCREM, BRSTYP, then the rust-index update: BRIBA (RIMETH=2, stand BA) or BRICAL
     # (RIMETH≥3, exposure-time curve at stand age NAGE=IAGE+IY(ICYC+1)−IY(1)). THPROB/TRETN/PITCA are the

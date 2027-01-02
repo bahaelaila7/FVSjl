@@ -150,13 +150,14 @@ Write tree records to a CSV file with a named header.
 
 ### read_keywords_yaml
 
-`read_keywords_yaml(path) -> Vector{KeywordRecord}`
+`read_keywords_yaml(path; variant) -> Vector{KeywordRecord}`
 
 Read keyword records from a YAML keyword file. Accepts the ORDER-AWARE hierarchical
 form (`stand:` → ordered section blocks) AND the flat form (`keywords:` list); within
 either, each entry may be the **structured** `{KEYWORD: {named params}}` map, the
 positional `keyword:`/`params:` map, or a verbatim `raw:` line. The list order is the
-keyword order in every case, so reading is a lossless inverse of the writer.
+keyword order in every case, so reading is a lossless inverse of the writer. `variant` (without it the file's own `variant:`) tells which
+card the names of `_KW_METRIC_NAMES` stand for.
 
 ### write_keywords_yaml
 
@@ -319,7 +320,8 @@ for a new one.
 
 Schedule activity `iactk` (base/oplist.f; e.g. 228 is THINDBH) in year `idt` with the parameters `prms` (at most 20). 1: `idt` is
 not positive; 2: `idt` is before this cycle or not before the end of the projection; 3: no stand in progress; 4: `iactk` is not
-an activity code, or is COMPUTE's.
+an activity code, or is COMPUTE's. Give all values of the activity: one that is missing at the end is 0, not that of the keyword's
+blank field.
 
 ### fvsFFEAttrs
 
@@ -447,4 +449,8 @@ Crown competition factor (RELDEN): Σ over trees of the open-grown crown area
 
 ### stand_top_height
 
-`stand_top_height(state)`: average height of the 40 thickest trees per acre, feet.
+`stand_top_height(state; cratet_ind = false)`
+
+Average height of the 40 thickest trees per acre, feet (avht40.f). FVS walks its index IND in the order of the last sort: CRATET's in the first cycle (`cratet_ind`; cratet.f sorts
+twice, RDPSRT(.TRUE.) and then RDPSRT(.FALSE.) on the result, and the sort is not stable), a fresh RDPSRT(DBH,IND,.TRUE.) afterwards (gradd.f:186, cuts.f:302, :1840, esnutr.f:129, :325).
+BC and ON take the 100 thickest per hectare (metric/so/avht40.f: TARG = 100.0/HAtoACR).

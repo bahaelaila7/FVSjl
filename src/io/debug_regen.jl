@@ -174,6 +174,7 @@ _esn_xtpa(s) = get(_mrep(s).e, :esn_xtpa, 0f0)::Float32                 # XTPA =
 "OPADD of the next tally (esnutr.f:281, :304): OPNEW's text comes ahead of the call of ESTAB, the engine's `esn_op_add!` behind it writes none."
 function _esn_opnew!(s, kdt::Int, prms)
     o = _opcom(s); (o === nothing || !dbg(s, "OPNEW")) && return
+    k = dbg_parms_ahead(s, "PLANT"); o.impl -= k        # ESTAB, CROWN and CWIDTH come behind it
     n = length(prms); ipend = o.impl + n - 1; dbg_opnew!(s, o, kdt, 427, n, ipend, 0, true)
     if o.imgl <= o.iept + 1 && ipend <= o.itoprm
         o.impl += n; o.imgl += 1                                          # as they are when OPNEW leaves
@@ -182,6 +183,7 @@ function _esn_opnew!(s, kdt::Int, prms)
     else
         dbg_opnew!(s, o, kdt, 427, n, ipend, 0, false)
     end
+    o.impl += k
     _mrep(s).e[:esn_opnew] = true
     return
 end
@@ -278,6 +280,7 @@ mutable struct EstabTrace
     itodo::Int; itpp::Int; time::Float32; ihab::Int; slo::Float32; emsqr::Float32
     rows::Vector{Tuple{Int,Float32,Int,Float32,Float32}}      # ICODE HEIGHT IASEP ESPROB HTIMLT
     estab::Bool; essubh::Bool
+    nnew::Int                                                 # records of this plot: their MISPUTZ comes behind the table
 end
 _ld(T, x::String) = x
 _et(T::EstabTrace, f::String) = T.p == "" ? f : replace(f, r"^\((/?,?(?:72\('='\),/,)?)'" => SubstitutionString("(\\1' "))
@@ -289,7 +292,7 @@ function estab_trace_open!(s, ntally::Int, per::Int, yr::Int, nptids::Int, idup:
     dbg_any(s) || return nothing
     tr = dbg(s, "ESTAB"); ts = dbg(s, "ESSUBH"); e = s.estab; p = _metric_estab(s.variant) ? " " : ""
     T = EstabTrace(p, ntally, yr + per - 1, Int(e.prep_idsdat), _estab_ifo(s), Float32[], zeros(Float32, 0, 0), 0f0, 0f0, _mrep(s).e[:estab_ba], Float32(nptids * idup),
-                   mydo > 0 ? 1 : 0, mydo, 0, Float32(per), max(Float32(per) - 5f0, 0f0), fill(0.1f0, MAXSP), 0, 0, 0f0, 0, 0f0, 0f0, [], tr, ts)
+                   mydo > 0 ? 1 : 0, mydo, 0, Float32(per), max(Float32(per) - 5f0, 0f0), fill(0.1f0, MAXSP), 0, 0, 0f0, 0, 0f0, 0f0, [], tr, ts, 0)
     zh = Float32(T.idsdat); z = _et_z(s)
     tr && rpt(s, _et(T, _ET_7000), T.kdt, T.idsdat, ntally)
     if ntally == 1
@@ -353,13 +356,15 @@ function estab_trace_card!(s, T::EstabTrace, nn::Int, a, sp::Int, pt0::Float32, 
     return
 end
 
-"The end of a plot's trace (strp/estab.f:519-553)."
+"The end of a plot's trace (strp/estab.f:519-553, :657)."
 function estab_trace_end!(s, T::EstabTrace, nn::Int, iprep::Int, ncount::Int, esave::Float32)
-    T.estab || return
-    rpt(s, _et(T, _ET_7014), _oddseed(esave))
-    asp = s.estab.eshap.pasp[Int(s.estab.eshap.iptids[nn])]
-    rpt(s, _et(T, _ET_6002), nn, T.ihab, unsafe_trunc(Int, asp * 57.2958f0 + 0.5f0), T.slo, iprep, T.itpp, 0, ncount)
-    T.mode == 1 && rpt(s, _ET_6006, ((T.itpp + i, r...) for (i, r) in enumerate(T.rows))...)
+    if T.estab
+        rpt(s, _et(T, _ET_7014), _oddseed(esave))
+        asp = s.estab.eshap.pasp[Int(s.estab.eshap.iptids[nn])]
+        rpt(s, _et(T, _ET_6002), nn, T.ihab, unsafe_trunc(Int, asp * 57.2958f0 + 0.5f0), T.slo, iprep, T.itpp, 0, ncount)
+        T.mode == 1 && rpt(s, _ET_6006, ((T.itpp + i, r...) for (i, r) in enumerate(T.rows))...)
+    end
+    for _ in 1:T.nnew; _tr_misput(s, true); end; T.nnew = 0
     return
 end
 
@@ -1127,7 +1132,7 @@ function so_rg_tree!(s, i, k, sp, d, h, lestb::Bool, lskiph::Bool, pot, htgr0, c
     rptl(s, "K,DK,DKK,DG,BARK,XRDGRO= ", k, dk, dkk, dg, bark, xrdgro)
     lh && ib == 0 && (dg = 0.1f0 * htg * xrdgro)
     dg < 0f0 && (dg = 0.1f0)
-    rptl(s, "HARDWOOD EQU DG(K),DGMX,LHTDRG= "); rptl(s, ib2(min(dg, dgmx)), dgmx, lh)
+    rptl(s, "HARDWOOD EQU DG(K),DGMX,LHTDRG= "); rptl(s, min(dg, dgmx), dgmx, lh)
     return
 end
 
@@ -1347,11 +1352,11 @@ end
 "The random step of ponderosa pine (CIVAR) and of the woodland and hardwood species; `raw` is HTGR before its floor."
 function tt_rg_ran!(s, k, civar::Bool, htgr0, zz, xrh, con, wk4, scale, htgr, raw, htg, xwt)
     if civar
-        rptl(s, "CI SECTION K,ZZRAN,XRHGRO,SCALE,", "CON,HTGR= ", k, zz, xrh, scale, con, htgr)
+        rptl(s, "CI SECTION K,ZZRAN,XRHGRO,SCALE,", "CON,HTGR= ", k, zz, xrh, scale, con, raw)
     else
         rpt(s, _RW_9984, htgr0, zz, xrh, wk4); rptl(s, "UT SECTION K,ZZRAN,XRHGRO,", "HTGR= ", k, zz, xrh, raw)
-        raw < 0.1f0 && rptl(s, "CR/UT RESETTING HTGR ", "TO 0.1 FOOT")
     end
+    raw < 0.1f0 && rptl(s, "CR/UT RESETTING HTGR ", "TO 0.1 FOOT")
     rptl(s, "WEIGHTING K,HTGR,HTG,XWT= ", k, htgr, htg, xwt)
 end
 function tt_rg_cu!(s, i, k, sp, civar::Bool, d, h, hk, htg, bark, xrdgro, dgmx, lestb::Bool, icrk)
@@ -1470,7 +1475,7 @@ _bc_dadj(h, ah, dm) = (r = abs(ah - 4.5f0) < 0.01f0 ? 0f0 : clamp((h - 4.5f0) / 
 function bc_rg_h2!(s, i, sp, j, kp, d, h1, h2, htgrl, v2::Bool, xrh, ah, dm)
     v2 && (rptl(s, "CALLING CCFCAL V2"); rptl(s, "BACK FROM CCFCAL V2"))
     rptl(s, "REGENT: CALLING SEISTHG, LV2ATV", v2)
-    v2 || bc_sthg_logistic(bc_stand_zone(s)[1]) || (rptl(s, "REGENT: PRE-HTGRL"); rptl(s, "REGENT: POST-HTGRL"))
+    v2 || bc_logistic(bc_resolve_stcoef(sp, reverse(bc_stand_zone(s))...)) || (rptl(s, "REGENT: PRE-HTGRL"); rptl(s, "REGENT: POST-HTGRL"))
     rptl(s, "REGENT: LV2ATV", v2); rptl(s, "REGENT: LSPPOK", false); rptl(s, "REGENT: HTGRL", htgrl); rptl(s, "REGENT: KPER(J)", kp)
     rptl(s, "REGENT: REGYR", 5f0); rptl(s, "REGENT: XRHGRO", xrh); rptl(s, "REGENT: H1", h1); rptl(s, "REGENT: H2", h2); rptl(s, "REGENT: POST-H2")
     rptl(s, "REGENT PRE-D2: D2,J,H2,BB,AA,DADJ", d, j, h2, BC_RG_HHT2[sp], BC_RG_HHT1[sp], _bc_dadj(h1, ah, dm))

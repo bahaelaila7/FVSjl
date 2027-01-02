@@ -1,0 +1,12 @@
+--- a/vbase/ptbal.f
++++ b/vbase/ptbal.f
+@@ -78,7 +78,9 @@
+ C----------
+ C  FIND THE MAXIMUM VALUE OF ITRE...THAT WILL BE TAKEN AS THE
+ C  ACTUAL POINT COUNT.
++C  A POINT WITHOUT TREES HAS NO BASAL AREA, ALSO ONE ABOVE THE MAXIMUM.
+ C----------
++        PTBAA = 0.
+         NP=-1
+         DO I=1,ITRN
+           II=IND(I)

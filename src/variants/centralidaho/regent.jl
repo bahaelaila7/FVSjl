@@ -28,7 +28,6 @@ const CI_RG_AB = Float32[1.11436, -0.011493, 0.43012f-4, -0.72221f-7, 0.5607f-10
 # juniper/MC=99.0 (fully regent, XMAX=99); DEFAULT (CIVAR conifers + aspen sp13)=3.0. jl previously overwrote the
 # large-tree DG for ALL D<XMAX (conifers XMAX=5 ⇒ the [3,5) medium-conifer band lost its large-tree DG; QMD/BA
 # deficit as trees mature past 3"), mirroring the UT bug (see src/variants/utah/regent.jl UT_RG_BREAK).
-const CI_RG_BREAK = Float32[3,3,3,3,3,3,3,3,3,3, 3,3,3, 99,99, 3, 1, 3, 1]
 @inline _ci_ut_species(sp::Int) = sp == 13 || sp == 14 || sp == 15 || sp == 17 || sp == 19  # ci/regent.f UTVAR branch
 
 """ci/regent.f sp17/19 (CW/OH) Curtis-Arney height→DBH inverse (P2=1709.7229,P3=5.8887,P4=−0.2286)."""

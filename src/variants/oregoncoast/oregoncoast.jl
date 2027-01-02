@@ -71,12 +71,6 @@ end
 # derived site species value (SITEAR(7)) itself is supplied by the stand's site-index loader.
 # oc/sitset.f:68-73 R6ADJ — per-species site-index adjustment relative to the Hann-Scrivani DF
 # site index (SITEAR(I)=HGUESS·R6ADJ(I) for a species with no keyword site index; oc/sitset.f:197).
-const OC_R6ADJ = Float32[
-    0.90,0.70,0.80,1.00,1.00,1.00,1.00,0.95,0.90,0.90,
-    0.90,0.90,0.90,0.90,0.94,1.00,0.94,0.94,0.90,0.90,
-    0.76,0.76,1.00,0.40,0.76,0.28,0.42,0.34,0.28,0.40,
-    0.56,0.76,0.28,0.76,0.56,0.76,0.76,0.76,0.40,0.70,
-    0.40,0.76,0.76,0.40,0.76,0.25,0.25,0.25,0.56,1.00]
 
 # oc/sitset.f = ca/sitset.f + its own R5SDI + the ORGANON DF↔PP site conversion (and no CALCSDI→LZEIDE reset): the R6
 # forests (IFOR≥6) ECOCLS the stand's plant association (ca/habtyp.f KODTYP → PCOM; FIA PV_CODE decoded in

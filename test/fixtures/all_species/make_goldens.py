@@ -6,7 +6,7 @@ Reference: the repaired FVS (FVS_REPAIRED, test/harness/sweep/reference); FVSon_
 Writes <case>.txt.gz, the main report with version, date and time masked, and tables.sha256 as in ../insects."""
 import gzip, hashlib, os, re, shutil, sqlite3, struct, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__))
-REF = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/ref11') + '/FVS%s'
+REF = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/refG') + '/FVS%s'
 ONLY = sys.argv[1] if len(sys.argv) > 1 else ''
 CASES = sorted(f[:-7] for f in os.listdir(here) if f.endswith('.key.in') and re.search(ONLY, f[:-7]))
 

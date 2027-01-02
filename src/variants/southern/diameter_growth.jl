@@ -1316,7 +1316,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             @inbounds for sp in 1:MAXSP
                 _rgt && t.n > 0 && sp <= 15 && rptl(s, "REGENT: BEFORE GOTO 90 TEST")      # regent.f:1705 (no trees)
                 i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
-                _rgt && rptl(s, "REGENT: LHTCAL(ISPC), STG%FIT(ISPC)", true, s.calib.bc_stg_ip[sp] > 0)
+                _rgt && rptl(s, "REGENT: LHTCAL(ISPC), STG%FIT(ISPC)", true, false)
                 i2 = isct[sp, 2]
                 rhcon_sp = bc_v2_rhcon_sei(s, sp, regch)
                 snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
@@ -1357,13 +1357,12 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             # V3 (ICH/IDF/SBS/SBPS) small-tree HEIGHT calibration (regent.f:1775-1925): the same sums with the V3 EDH —
             # the log-linear ST_COEF model (:1836-1841) or, in an SBS zone, the logistic one over the SBSCC partition of the
             # CURRENT records (:1748-1772, :1828-1834; no MAX(CCFL,36) floor here). A species without an ST_COEF fit leaves
-            # at :1779 (GO TO 90) before N is counted ⇒ no NUMCAL/CORTEM. HCOR is computed but only the V2 growth reads it
-            # (regent.f:1301), so for V3 it reaches only the FVS27 trap and the FVS_CalibStats 'SM' rows.
+            # at :1779 (GO TO 90) before N is counted ⇒ no NUMCAL/CORTEM. Only the V2 growth reads HCOR (regent.f:1301);
+            # for V3 it reaches the FVS27 trap, the FVS_CalibStats 'SM' rows and the DEBUG line of DGDRIV.
             ba_c = _bc_bd_ba; relden_c = _bc_bd_relden; _bc_pct = _bc_bd_pct
             scale3 = s.control.growth_finth > 0f0 ? 5f0 / s.control.growth_finth : 1f0
             ipst, rhcon = bc_regcons!(s)
-            sbs = bc_sthg_logistic(_bc_zone)                  # :1755/:1831 SBS (+ SBPS, the patched routing)
-            sbscc1, sbscc2, sbsccf = sbs ? bc_sbs_ccf(s, t.n) : (Float32[], Float32[], 0f0)
+            part = bc_sthg_logistic(_bc_zone) ? bc_sbs_ccf(s, t.n) : (Float32[], Float32[], 0f0)
             asp = s.plot.aspect; slp = s.plot.slope
             @inbounds for sp in 1:min(MAXSP, length(ipst))
                 _rgt && t.n > 0 && sp <= 15 && rptl(s, "REGENT: BEFORE GOTO 90 TEST")      # regent.f:1705 (no trees)
@@ -1382,15 +1381,9 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                     _rgt && bc_rg_cal_rec!(s, i, hk)
                     for j in 1:_bc_nper
                         rdj = _bc_rdnext[j]
-                        hk += if sbs                              # :1828-1835 CCFS/CCFL with RDJ = RDNEXT(J)
-                            bc_v3_sthg_sbs(ipst[sp], h_bd, (sbscc2[i]*rdj)/sbsccf,
-                                           ((sbsccf - sbscc1[i])*rdj)/sbsccf, rhcon[sp], asp, slp; ccfl_floor = false)
-                        else                                      # :1823 BAL=(1-PCT/100)·BAJ
-                            bc_v3_sthg(sp, ipst[sp], h_bd, (1f0 - _bc_pct[i] / 100f0) * _bc_banext[j], rdj, rhcon[sp],
-                                       asp, slp; guard = false)
-                        end
-                        _rgt && bc_rg_cal_edh!(s, sp, ipst[sp], h_bd, _bc_banext[j], rdj, (1f0 - _bc_pct[i] / 100f0) * _bc_banext[j], rhcon[sp],
-                                               sbs ? bc_v3_sthg_sbs(ipst[sp], h_bd, (sbscc2[i]*rdj)/sbsccf, ((sbsccf - sbscc1[i])*rdj)/sbsccf, rhcon[sp], asp, slp; ccfl_floor = false) : nothing)
+                        bal = (1f0 - _bc_pct[i] / 100f0) * _bc_banext[j]      # :1823
+                        dh = bc_v3_growth(sp, ipst[sp], i, h_bd, bal, rdj, part, rhcon[sp], asp, slp; guard = false); hk += dh
+                        _rgt && bc_rg_cal_edh!(s, sp, ipst[sp], h_bd, _bc_banext[j], rdj, bal, rhcon[sp], bc_logistic(ipst[sp]) ? dh : nothing)
                     end
                     edh = hk - h_bd                               # HK=HK+EDH (:1862); EDH=HK-H (:1865)
                     snp += t.tpa[i]
@@ -1403,7 +1396,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 sm_cal_skip!(s, sp, nh) && continue
                 cornew = (sny / snp) / (snx / snp)
                 cornew <= 0f0 && (cornew = 1f-4)
-                sm_cal_trap!(s, sp, nh, cornew)
+                c.htg_cor_init[sp] = flog(sm_cal_trap!(s, sp, nh, cornew))
             end
         end
     end
@@ -1706,6 +1699,7 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
     # WK2 itself stays the un-multiplied ln(DDS), which DGSCOR reads for its DDS>4/DDS>5 residual damping
     # (dgscor.f:25-29). Folding ln(WK4) into wk2 pushed large trees across those thresholds and zeroed/damped
     # their FRM (EC 212810748020004: 40"+ DF all DG≈0.8 vs live's 0.6–1.4 spread). THISYR = IY(ICYC)+FINT/2.
+    dbg_any(s) && dbg_parms_at!(s, :dgdriv)                     # MULTS(1, …)
     s.climate === nothing || clim_acts!(s, 2803)                # CLGMULT's GROWMULT cards, before its LCLIMATE test (clgmult.f:36-54)
     _cw = (s.climate !== nothing && s.climate.active) ?
           climate_growth_wk4!(s, Float32(current_cycle_year(s)) + Float32(newp) / 2f0) : nothing
@@ -1861,16 +1855,8 @@ em/htgf.f:394-411): `HTG(ITFN)=EXP(CON+HDGCOF*ALOG(DG(ITFN)))+BIAS` with the cen
 by SCALE·XHT — the upper copy floors first, the lower copy (IE/KT/EM) scales first (`floor_first=false`). DG ≤ 0 ⇒ the
 EXP term is 0 (docs/FVS_SOURCE_BUGS.md "htgf.f ALOG(DG)"). No MISHGF; the caller applies the stale-slot size cap.
 """
-@inline function ni_copy_htg(dgc::Float32, con::Float32, hdgcof::Float32, bias::Float32, scale::Float32, xht::Float32,
-                             floor_first::Bool)::Float32
-    v = (dgc > 0f0 ? fexp(con + hdgcof * flog(dgc)) : 0f0) + bias
-    if floor_first
-        v < 0.1f0 && (v = 0.1f0); v = v * scale * xht
-    else
-        v = v * scale * xht; v < 0.1f0 && (v = 0.1f0)
-    end
-    return v
-end
+@inline ni_copy_htg(dgc::Float32, con::Float32, hdgcof::Float32, bias::Float32, scale::Float32, xht::Float32)::Float32 =
+    max(0.1f0, (dgc > 0f0 ? fexp(con + hdgcof * flog(dgc)) : 0f0) + bias) * scale * xht
 
 """
     htgf_triple_cap!(state, stash)
@@ -1927,7 +1913,6 @@ function triple_records!(s::StandState, stash)
         copy_tree!(t, u, i); copy_tree!(t, l, i)
         dbg_any(s) && (_tr_misput(s); _tr_misput(s))             # triple.f:111 MISPUT
         # base/triple.f:94-99 stores FOLI_BIO … CARB_FRAC in slot ITRN; the copies get them here (docs/patches/triple_biomass_slot.patch)
-        t.slot_lbirth[u] = t.slot_lbirth[l] = t.slot_lbirth[i]   # triple.f:82 LBIRTH(ITFN)=LBIRTH(I)
         # REGENT's per-copy sub-4.5' DBH(K)=D+0.001*HK (BM; see stash dbh0): copies start from the central
         # record's PRE-REGENT DBH plus their own bump, not the central's already-bumped DBH.
         if haskey(stash, :dbh0) && stash.dbh0[i] > 0f0
@@ -1964,7 +1949,7 @@ function triple_records!(s::StandState, stash)
         kk = t.sort_key[i]
         t.sort_key[u] = 3 * kk; t.sort_key[i] = 3 * kk + 1; t.sort_key[l] = 3 * kk + 2
     end
-    s.variant isa BritishColumbia && dbg_line!(s, :triple, "(' CALLING REASS, CYCLE=',I2)", dbg_icyc(s))      # behind the MISPUT of the copies
+    s.variant isa BritishColumbia && nlive > 0 && dbg_line!(s, :triple, "(' CALLING REASS, CYCLE=',I2)", dbg_icyc(s))      # behind the MISPUT of the copies
     t.n = 3 * nlive
     s.wpbr === nothing || wpbr_brtrip!(s, nlive)   # triple.f BRTRIP (WPBR per-slot state; inert w/o BRUST)
     organon_orgtrip!(s, nlive)                     # triple.f:103 ORGTRIP (OC, OP)

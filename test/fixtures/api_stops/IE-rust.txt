@@ -1,0 +1,12 @@
+cmd --keywordfile=s.key
+stop 2 -1
+stop 2 -1
+dims
+trees tpa dbh ht species
+addtrees 12
+settree species const 1 3 0
+trees tpa dbh ht cratio species
+stop 1 -1
+trees tpa dbh ht cratio species
+finish
+summary

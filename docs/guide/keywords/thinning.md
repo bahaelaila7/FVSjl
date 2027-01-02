@@ -394,8 +394,14 @@ CUTEFF           0.9
 - `scf_min`(5) — minimum removed sawlog cubic volume, ft³/acre.
 - `bf_min`(6) — minimum removed board-foot volume, bd ft/acre.
 
-**BC and ON:** the card has four values in another order: field 2 minimum merchantable volume (m³/ha), 3 net merchantable volume in ft³/acre (ON only; BC computes no board feet), 4 basal area (m²/ha), 5 total volume (m³/ha). The names above
-stand for the fields of the US card; in a YAML file of these variants, please write the card with its fields: `- { keyword: MINHARV, params: [2030, 0, 0, 8] }` is a minimum basal area of 8 m²/ha from 2030 on.
+**BC and ON:** the card has other fields and metric units. In a YAML file the names stand for the fields of this card when the file (`variant:`)
+or the call names the variant:
+
+- `year`(1) — date the thresholds take effect.
+- `cf_min`(2) — minimum removed merchantable volume, m³/ha.
+- `bf_min`(3) — minimum removed net merchantable volume, ft³/acre (ON only; BC has no such volume).
+- `ba_min`(4) — minimum removed basal area, m²/ha.
+- `tcf_min`(5) — minimum removed total volume, m³/ha.
 
 **Example:**
 ```text

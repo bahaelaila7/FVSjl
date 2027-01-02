@@ -1,0 +1,11 @@
+--- a/wsbwe/bwein.f
++++ b/wsbwe/bwein.f
+@@ -387,7 +387,7 @@
+          CFOUR='NULL'
+       ENDIF
+       IS=INT(ARRAY(3))+1
+-      IF (IS.GE.0.OR.IS.LE.3) GOTO 320
++      IF (IS.GE.1.AND.IS.LE.4) GOTO 320
+       CALL BWEERR(IREAD,IRECNT,JOSTND,ICCODE,.TRUE.,4)
+       GOTO 10
+   320 CONTINUE

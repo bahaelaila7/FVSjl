@@ -118,8 +118,8 @@ function _bm_case_table(cn::AbstractString, rg::AbstractString, table::AbstractS
     return gold, jl
 end
 
-@testset "BM WRD 177426703020004 rootdis FVS_RD_Sum vs live FVSbm_g16 (WK1, PRINF, NINSIM)" begin
-    # bm/dgdriv.f:161/746-769 WK1 keeps the measured DG (Live_Merch_CuFt 2022 was 7.05 vs 14.77); rdcntl.f DO 800 PRINF
+@testset "BM WRD 177426703020004 rootdis FVS_RD_Sum vs FVSbm (volume, PRINF, NINSIM)" begin
+    # Live_Merch_CuFt is the merchantable volume (rdpr_merch_volume.patch); rdcntl.f DO 800 PRINF
     # stored at RDMORT time (Ave_Pct_Root_Inf 2032 was 32.952 vs 33.00258); rdinsd.f:404 /(REAL(NINSIM)+1E-6).
     gold, jl = _bm_case_table("177426703020004", "rootdis", "FVS_RD_Sum")
     @test jl !== nothing

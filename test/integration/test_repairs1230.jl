@@ -3,18 +3,22 @@
 # the last argument of an Event Monitor function (base/algevl.f), the bark factor in Ontario (canada/on/dgf.f), the bound of the quadratic mean diameter (cs/ls dgf.f), the weight of the base model in
 # the calibration (pn/wc/op dgf.f), the crowns of dead trees (tt/crown.f), of tripled copies (bm/so regent.f) and of limber pine (ie/ci crown.f), other
 # conifers in BC (canada/bc/becset.f), the height growth of infected trees (mistoe/misintbc.f), the diameter classes of the mistletoe report (metric/newmist/misprt.f) and the best trees of the last plot (estb/esfltr.f). See docs/FVS_SOURCE_BUGS.md.
+# In one run of several stands a stand without trees has the fuel model of its own (stands_ws, stands_bm: fire/<v>/fmcba.f); no record loses more trees than it has
+# (limit_ie: base/gradd.f); the net merchantable volume of the second summary table of Ontario (netvol_on: metric/vdbsqlite/dbssumry.f).
 # Goldens: the repaired reference (test/harness/sweep/reference), test/fixtures/repairs1230/make_goldens.py, which also shows that stock FVS differs in each.
+# REPAIRS_CASES=<regular expression> runs some cases only.
 using Test, FVSjl, SQLite, DBInterface
 @testset "faults of FVS corrected 2026-12-30" begin
     dir = joinpath(@__DIR__, "..", "fixtures", "repairs1230")
     variant(n) = startswith(n, "econ") || n == "best_trees" ? "ie" : n == "evt_last" ? "sn" : n == "tt_dead" ? "tt" : (n == "bc_oc" || endswith(n, "_bc")) ? "bc" : String(last(split(n, '_')))
     cell(x) = x === missing || x === nothing ? "N" : x isa AbstractFloat ? Float64(x) : string(x)
     same(x, y) = x isa Float64 ? (occursin("0x", y) && x == parse(Float64, y)) : x == y
-    cases = sort!([f[1:end-4] for f in readdir(dir) if endswith(f, ".txt")]); @test !isempty(cases)
+    cases = sort!([f[1:end-4] for f in readdir(dir) if endswith(f, ".txt") && occursin(Regex(get(ENV, "REPAIRS_CASES", "")), f)]); @test !isempty(cases)
     for n in cases
         gold = [split(l, '|') for l in eachline(joinpath(dir, n * ".txt"))]; out = Vector{Any}[]
         mktempdir() do td
-            cp(joinpath(dir, n * ".key"), joinpath(td, "s.key")); n in ("bc_oc", "mist_bc", "classes_bc") && cp(joinpath(dir, "..", "bcv2sei", "stands.db"), joinpath(td, "stands.db"))
+            cp(joinpath(dir, n * ".key"), joinpath(td, "s.key")); db = occursin(r"^(stands|age)_", n) ? "tiered/" * variant(n) : n in ("bc_oc", "mist_bc", "classes_bc") ? "bcv2sei" : ""
+            isempty(db) || cp(joinpath(dir, "..", db, "stands.db"), joinpath(td, "stands.db"))
             cd(() -> redirect_stdio(() -> FVSjl.fvs_main(["--keywordfile=s.key"]; variant = FVSjl.variant_from_code(variant(n))), stdout = devnull), td)
             db = SQLite.DB(joinpath(td, "out.db"))
             for t in unique(first.(gold))

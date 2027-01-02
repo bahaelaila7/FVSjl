@@ -163,10 +163,10 @@ function cuts_entry_tredel!(s::StandState; save_ptbal::Bool = false)
         @inbounds for i in 1:n; t.tpa[i] <= 1f-10 && (any = true; break); end
         if any && n <= length(d.point_bal)
             copyto!(d.ptbal_stale, 1, d.point_bal, 1, n); d.ptbal_stale_n = n
-            if s.control.cycle > 0                           # the sums over the shorter list would round differently
-                point_density!(s)
-                d.dense_stale = vcat(Float32[stand_ba(s), stand_top_height(s), stand_qmd(s), stand_ccf(s), stand_tprob(s)], d.point_ba, d.point_ccf, d.point_tpa)
-            end
+            ci = s.control.cycle == Int32(0) && !d.ind_resorted  # the sums over the shorter list would round differently
+            if s.control.cycle == Int32(0); point_basal_area!(s; cratet_ind = ci); stand_pct!(s; cratet_ind = ci); copyto!(d.ptbal_stale, 1, d.point_bal, 1, n); end
+            point_density!(s)
+            d.dense_stale = vcat(Float32[stand_ba(s), stand_top_height(s; cratet_ind = ci), stand_qmd(s), stand_ccf(s), stand_tprob(s)], d.point_ba, d.point_ccf, d.point_tpa)
         end
     end
     svs_tdel!(s, 1f-10)                                      # SVTDEL (tredel.f:73)
@@ -265,15 +265,19 @@ end
 const _CUT_METHOD_FLAGS = (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int32(8), Int32(9), Int32(10), Int32(12), Int32(14), Int32(1),
                            Int32(11), Int32(17), Int32(15), Int32(16), Int32(13))
 
-function cuts!(s::StandState; fint::Float32 = 5f0)
-    mr_op_cuts_entry!(s)
+# `shorten`: the records without trees go here (cuts.f:255-302), in every cycle: the values after the cut (ASDI, ADBHWTBA, ...) are sums in the order of the shorter list.
+function cuts!(s::StandState; fint::Float32 = 5f0, shorten::Bool = false)
+    over = Int32(current_cycle_year(s)) in s.control.years_cut           # CUTS of this cycle has been: what an event of EVMON(2) orders now stays NOT DONE
+    over || mr_op_cuts_entry!(s)
     cheapo_vols!(s, :start)
     dbg_any(s) && dbg_wk4_cuts!(s)
     dbg_cuts_open!(s)
+    shorten && cuts_entry_tredel!(s; save_ptbal = true)
     dbg_any(s) && _tr_fmsalv(s)                             # cuts.f:386, called in every run
     rem = _cuts!(s; fint = fint)
     dbg_any(s) && (dbg_cuts_salv!(s, 0f0); _tr_miscpf(s))   # cuts.f:390, :423, for a CUTS without a due activity
-    mr_op_autos!(s)
+    over || mr_op_autos!(s)
+    dbg_any(s) && Int(s.control.acts.prune_cycle) != Int(s.control.cycle) + 1 && dbg_cuts_test!(s)      # once per cycle, as _cuts_prune!
     # cuts.f:2000-2010: an FFE salvage (SALVTPA > 0) in a CUTS that removed no live tree (TCUT ≤ 0) gets its own SVS picture.
     sv = s.svs
     if sv isa SVSState && sv.salvtpa > 0f0
@@ -432,13 +436,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # OPFIND hands the cycle's activities out by date, then input order (opsort.f); THINAUTO runs after the DO 1400 loop
     # (cuts.f:1850 GO TO 50), so every modifier of the cycle precedes it whatever its date.
     sort!(acts; by = a -> a.icflag == Int32(1) ? typemax(Int) : act_year(s, a.year), alg = MergeSort)
-    # SALVAGE/SALVSP/PILEBURN/FUELMOVE are FFE activities (fmsalv.f/fmtret.f/fmfmov.f), not cuts: a cycle whose only due
-    # activities are those removes no tree, so the CUTS-entry zero-PROB TREDEL below must NOT run here — in FVS the start-of-
-    # cycle DENSE (grincr.f) sees the uncompacted list and compaction happens later; compacting early re-ordered the
-    # swap-from-end records ahead of that DENSE (RDPSRT tie order ⇒ PCT/PBAL ULPs ⇒ growth): jl SALVAGE-only AK
-    # 10706662010497 Acc 63 vs live 62 while the same run without SALVAGE matched. FMSALV itself still runs here (cuts.f:386).
-    # (ESTAB-only cycles — and any other cycle with no cut METHOD due — are handled by the `_CUT_METHOD_FLAGS` guard on the
-    # early compaction below; one rule for the one Fortran mechanism.)
+    # SALVAGE/SALVSP/PILEBURN/FUELMOVE are activities of the fire model (fmsalv.f/fmtret.f/fmfmov.f), not cuts; FMSALV runs here (cuts.f:386).
     # cuts.f:367-370: PRLOST/PRDSNG/PRCRWN are reset at every CUTS entry; a YARDLOSS (activity 203) sets them only for the
     # cut methods after it in this CUTS's date-then-input order (OPMERG → OPSORT(IDATE,ISEQ); cuts.f:1457-1463).
     cc0 = s.control
@@ -457,15 +455,9 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # ties) and the ESTUMP stump order see the compacted list. The .sum driver calls cuts! AHEAD of grow_cycle!
     # (whose CUTS-entry TREDEL runs only after its start-of-cycle DENSE emulation), so a cycle with activities due
     # must compact here; a thin then re-DENSEs the compacted list, as FVS's post-cut density does. Idempotent.
-    # Only a due cut METHOD needs that: with none due (e.g. only an ESTAB PLANT/NATURAL), FVS's CUTS removes nothing and
-    # no DENSE follows, so the growth DGF reads the previous GRADD DENSE over the uncompacted list — grow_cycle!'s own
-    # density emulation + CUTS-entry TREDEL reproduce that. Compacting here first re-summed BA over the compacted list:
-    # MEASURED FVScs_up 152156768010661 PLANT 2017: cycle-2 BA 300.1094 (93 records) vs jl 300.10934 (27) ⇒ every EC
-    # large-tree DG 1 ULP off ⇒ 2057 TCuFt 12316 vs 12317.
-    # (Same cause, FVSwc_up 449724406489998 PLANT 2026: 87 cycle-2 DG off ⇒ 2036 TCuFt 8379 vs 8377. FVS calls CUTS every
-    # cycle — grincr.f:302 — and re-DENSEs only when trees were removed, ONTREM(7)>0 at :318-321.)
+    # Without a cut no DENSE follows (grincr.f:318-321): `save_ptbal` keeps the densities of the last one for the growth of this cycle.
     _cut_point_density!(s, acts)
-    any(a -> a.icflag in _CUT_METHOD_FLAGS, acts) && cuts_entry_tredel!(s; save_ptbal = true)
+    cuts_entry_tredel!(s; save_ptbal = true)
     resize!(s.control.ev_wk3, s.trees.n); fill!(s.control.ev_wk3, 0f0)
     fill!(view(s.trees.yard_loss, 1:s.trees.n), 0f0)          # YRDLOS (cuts.f:362)
     resize!(s.control.ev_dsng, s.trees.n); fill!(s.control.ev_dsng, 0f0)   # cuts.f:358-361 DSNG/SSNG zeroed per CUTS
@@ -502,12 +494,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     autoes_pre_cuft = 0f0
     if s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai || s.variant isa CentralIdaho ||
        s.variant isa SoutheastAlaska   # estb/ak esnutr.f LAUTAL (see the stash below)
-        ind = _ontcur_ind(s)
-        @inbounds for k in s.trees.n:-1:1                        # PCTILE sums from the smallest tree up (gradd.f:289, 315)
-            i = Int(ind[k])
-            autoes_pre_tpa  += s.trees.tpa[i]
-            autoes_pre_cuft += s.trees.tpa[i] * s.trees.cuft_vol[i]   # ONCUR: OCVCUR(7) total cubic vol
-        end
+        autoes_pre_tpa = _ontcur_tpa(s); autoes_pre_cuft = _ocvcur(s)
     end
     # SETPTHIN/THINPT point state for this CUTS call (cuts.f:461-462 JPNUM=0, LPTALL=.FALSE.; :315-321 LPTGROUP, JPT):
     # SETPTHIN sets it in activity order (pass 2); ITHNPN/ITHNPA persist across cycles in s.control (CONTRL).
@@ -890,8 +877,13 @@ end
 function _cut_point_density!(s::StandState, acts)
     (_cut_point_wts(s.control) || acts === nothing || any(a -> a.icflag == Int32(202), acts)) || return
     k = s.control.cuts; d = s.density
+    if s.control.ev_x.api_dense !== nothing && !isempty(d.dense_stale)       # a caller has changed the trees since (api_keep_dense!)
+        x = d.dense_stale; np = length(d.point_ba)
+        k.ptbaa = x[6:5+np]; k.pccf = x[6+np:5+2np]; k.ptpa = x[6+2np:5+3np]
+        return
+    end
     b0 = copy(d.point_ba); l0 = copy(d.point_bal); c0 = copy(d.point_ccf); p0 = copy(d.point_tpa)
-    cratet = _fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) && !d.ind_resorted
+    cratet = s.control.cycle == Int32(0) && !d.ind_resorted
     point_basal_area!(s; cratet_ind = cratet); point_density!(s)
     k.ptbaa = copy(d.point_ba); k.pccf = copy(d.point_ccf); k.ptpa = copy(d.point_tpa)
     copyto!(d.point_ba, b0); copyto!(d.point_bal, l0); copyto!(d.point_ccf, c0); copyto!(d.point_tpa, p0)
@@ -984,7 +976,7 @@ function _cuts_pctile_removals!(s::StandState)
     # .TRUE. re-sort with standing-dead records) unless the CUTS-entry TREDEL re-sorted it (cuts.f:301-302); a fresh
     # RDPSRT(DBH,.TRUE.) otherwise (gradd.f:186). MEASURED FVSut_up 2402179010690 FIAVBC THINBTA 2003 (woodland ties at
     # DBH 1.0-2.4"): the fresh sort put 12 before 40 and 44 before 38 ⇒ RTCuFt / RAbvGrdCarb 1 ULP off.
-    if s.control.cycle == Int32(0) && !s.density.ind_resorted && _fvs_ind_lifecycle(s.variant)
+    if s.control.cycle == Int32(0) && !s.density.ind_resorted
         bm_cratet_ind!(s, ind)
     else
         _rdpsrt!(view(t.dbh, 1:n), ind)
@@ -1623,11 +1615,21 @@ end
 # ONTCUR(7) (cuts.f:460 TREES): the stand TPA as PCTILE (pctile.f) sums it, over IND from the smallest tree up. MEASURED FVSsn 12369930010661 THINAUTO
 # 20 1 in cycle 1, 14 records of 0.1 in: 7448.98926 in CRATET's order, 7448.98877 in that of a fresh sort ⇒ the last tree cut 28.29254 or 28.29205.
 function _ontcur_tpa(s::StandState)::Float32
+    x = s.control.ev_x.api_dense; x === nothing || return x.ontcur::Float32      # a caller has changed the trees since
     t = s.trees; n = t.n
     n == 0 && return 0f0
     ind = _ontcur_ind(s)
     a = 0f0
     @inbounds for k in n:-1:1; a += t.tpa[Int(ind[k])]; end
+    return a
+end
+
+# OCVCUR(7): the total cubic volume, summed likewise (gradd.f:316, fvs.f:244). RDMN1's compression leaves that of the inventory (rdmn1.f:202 sums ONTCUR only).
+function _ocvcur(s::StandState)::Float32
+    x = s.control.ev_x.api_dense; x === nothing || return x.ocvcur::Float32
+    s.control.ev_x.rd_dense === nothing || return s.control.ev_x.dist[7, 4]
+    t = s.trees; ind = _ontcur_ind(s); a = 0f0
+    @inbounds for k in t.n:-1:1; i = Int(ind[k]); a += t.tpa[i] * t.cuft_vol[i]; end
     return a
 end
 
@@ -2019,7 +2021,7 @@ end
 # An inventory point number → FVS sequential point (cuts.f:510-520): ITHNPI = 1 (POINTREF default) matches IPVEC, else the
 # number is taken as sequential when ≤ IPTINV. 0 = not found.
 function _pt_seq_index(s::StandState, jp::Integer)::Int
-    np = Int(s.plot.points_inv); pid = s.control.ipvec   # IPVEC incl. the carried tail beyond IPTKNT
+    np = Int(s.plot.points_inv); pid = s.control.ipvec
     s.control.ithnpi != Int32(1) && return (1 <= jp <= np) ? Int(jp) : 0
     @inbounds for ipchk in 1:min(np, length(pid))
         pid[ipchk] == jp && return ipchk

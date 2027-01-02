@@ -1,0 +1,20 @@
+--- a/base/svestb.f
++++ b/base/svestb.f
+@@ -247,7 +247,7 @@
+           IF(START.GT.X .AND. START.LT.RMVSUM(I)) THEN
+             IF (I1 .GT. 0) THEN
+               IF (ITARGN(I).NE.0) THEN
+-                X = (I)
++                X = RMVSUM(I)
+                 START = START + XINT
+                 IF (DEBUG) WRITE (JOSTND,*) 'TOO BIG'
+                 GOTO 15
+@@ -605,7 +605,7 @@
+             I = NTRPLT(II)
+             IF(START.GT.X .AND. START.LT.RMVSUM(I)) THEN
+               IF (I1 .GT. 0) THEN
+-                X = (I)
++                X = RMVSUM(I)
+                 START = START + XINT
+                 GOTO 215
+               ENDIF

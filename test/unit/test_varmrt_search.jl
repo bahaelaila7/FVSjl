@@ -6,8 +6,8 @@
 # from the oracle source with the 2026-12-25 search guards (docs/patches/livecrash_varmrt_search.patch); <v>.tags says
 # what the unfixed routine did with the case ('same', 'diff' = a different kill, 'hang' = never finished; built without
 # FP traps). Regenerate with test/fixtures/varmrt_search/make_goldens.py. The three Julia search loops are checked bit for
-# bit: _varmrt! (CS here; also SN/NE/LS/CR/CA/OC/EC/WS/NC/SO/UT/AK/BM), _tt_ttmrt! (TT), _varmrt! with Utah's EFFTR and
-# on_varmrt! (ON: Penner EFFTR, whose EXP clamp the same patch moves from ±88 to ±80 — a bit-identical change).
+# bit: _varmrt! (CS here; also SN/NE/LS/CR/CA/OC/EC/WS/NC/SO/UT/AK/BM), _tt_ttmrt! (TT), _varmrt! with Utah's EFFTR and with
+# Ontario's (Penner; on.out also has docs/patches/mortality_limit.patch: no record loses more trees than it has).
 # Every case must also reach its target: SUMKIL = min(TOKILL, the TPA left) to float rounding. The search defects were
 # reported by Dr. Aaron Weiskittel (University of Maine).
 using Test, FVSjl
@@ -63,7 +63,7 @@ function _vs_run(v, c)
         s = StandState(FVSjl.Ontario()); s.plot.basal_area = c.ba
         resize!(s.plot.sp_site_index, length(c.sitear)); s.plot.sp_site_index .= c.sitear
         t = _vs_trees(c.recs); s.trees = t
-        sk = FVSjl.on_varmrt!(killed, efftr, temwk2, s, t, n, c.tokill, c.dq10)
+        sk = FVSjl._varmrt!(killed, efftr, temwk2, s, s.variant, t, n, c.tokill, c.dq10)
     elseif v == "cs"
         s = StandState(CentralStates()); FVSjl.init_blockdata!(s, s.variant); s.plot.avg_height = c.avh
         t = _vs_trees(c.recs); s.trees = t

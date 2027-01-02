@@ -12,10 +12,13 @@ Run from this directory:  python3 make_goldens.py [/path/to/oracles]     (refere
   scf                a stand with FIAVBC, then the same stand with BFVOLUME cards and plain (sawlog volume left in the tree slots)
   ak_0_scf           the same with red alder of 7 to 14 inches, whose board equation ignores the 14 inch top; ak_0_scfm: with board method 5 and VOLEQNUM
 <v>_rd*, <v>_k_*, <v>_m_*, <v>_o_*, <v>_d_*: root disease runs (trees in <case>.tre or in the key), for RDTOUT's input summary; ie_r_ann12 with trees in the disease patches (RRTREIN).
+Cases in which a correction of 2027-01-01 shows (docs/FVS_SOURCE_BUGS.md, "Faults that were listed as unclear"): bc_3_cfim units and top height of the crown fire
+  model; bc_0_2models a fuel model that burns beside one too moist; so_0_cons fuel consumption; cr_7_cover a fire in the year after the period of the cover statistics;
+  ie_1_prep hemlock regeneration on prepared sites; ie_0_growth periods of GROWTH; ie_0_spore two SPORE cards; ne_0_bare fuels of a stand without trees;
+  ws_5_mc mountain-mahogany in cycles of 5 years; so_4_hw small hardwoods in cycles of 5 years; sn_1_tot a volume equation that wrote into the height of the tree.
 <case>.sql, where present, changes the copied stands.db first, one statement a line.
 Writes <case>.txt.gz (main report, version, date and time masked) and tables.sha256 (as in ../insects).
-Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
-vols_scfv_earlier_stand, unapplied_sstage_one_tree_sdi, esuckr_ht2td_unset."""
+The values are those of the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up)."""
 import gzip, hashlib, os, re, shutil, sqlite3, struct, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__))
 BIN = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'

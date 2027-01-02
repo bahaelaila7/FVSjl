@@ -1,0 +1,256 @@
+--- a/rd/rdinit.f
++++ b/rd/rdinit.f
+@@ -744,6 +744,12 @@
+       NSTUMP = 0
+       NTREES = 0
+       NUMBB  = 0
++C
++C     THE OUTPUTS OF BBOUT, INFSIMS AND SMCOUT ARE ASKED FOR STAND BY STAND.
++C
++      IBBOUT = 0
++      IMCOUT = 0
++      ISDOUT = 0
+       NUMTRE = 0
+ 
+       PINSET = 1.0
+--- a/rd/rdinitca.f
++++ b/rd/rdinitca.f
+@@ -756,6 +756,12 @@
+       NSTUMP = 0
+       NTREES = 0
+       NUMBB  = 0
++C
++C     THE OUTPUTS OF BBOUT, INFSIMS AND SMCOUT ARE ASKED FOR STAND BY STAND.
++C
++      IBBOUT = 0
++      IMCOUT = 0
++      ISDOUT = 0
+       NUMTRE = 0
+ 
+       PINSET = 1.0
+--- a/fire/base/fminit.f
++++ b/fire/base/fminit.f
+@@ -119,6 +119,29 @@
+       JLOUT(3)=0
+       JSNOUT=35
+ C
++C     NO VALUE OF THE STAND BEFORE THIS ONE: THE OUTPUT OF MOREOUT, THE NUMBER
++C     OF FUEL MODELS, THE FUEL MOISTURES AND THE DOWN WOOD OF ITS LAST FIRE, AND
++C     THE CARDS OF CFIM (BC SETS ITS START VALUES IN FMVINIT).
++C
++      JCOUT=0
++      NFMODS=0
++      RFINAL=0.
++      DO I=1,2
++        DO J=1,5
++          MOIS(I,J)=0.
++        ENDDO
++      ENDDO
++      DO I=1,6
++        TCWD(I)=0.
++        TCWD2(I)=0.
++      ENDDO
++      CFIM_ON=.FALSE.
++      CFIM_BD=0.
++      CFIM_DC=0.
++      DO I=1,26
++        CFIM_INPUT(I)=0.
++      ENDDO
++C
+       PRESVL(1,1)=0.
+       PRESVL(2,1)=0.
+ C
+@@ -164,6 +187,7 @@
+ C  FROM FAX FROM ELIZABETH REINHARDT
+ C----------
+       DO I = 1,MXDFMD
++        SURFVL(I,1,1) = 0
+         SURFVL(I,1,2) = 109
+         SURFVL(I,1,3) = 30
+         SURFVL(I,2,1) = 1500
+--- a/covr/cvinit.f
++++ b/covr/cvinit.f
+@@ -23,7 +23,7 @@
+ C
+ COMMONS
+ C
+-      INTEGER I,J
++      INTEGER I,J,K
+       ICVBGN = 0
+       JOSHRB = JOSTND
+ C
+@@ -55,5 +55,56 @@
+       DO 20 J=1,MAXCY1
+       LTHIND(J) = .FALSE.
+    20 CONTINUE
++C
++C     NO COVER VALUE OF THE STAND BEFORE THIS ONE: CVOUT PRINTS THEM WHEN THE
++C     DATE OF THE COVER CARD IS NOT REACHED. NSHOW IS THE NUMBER OF SPECIES
++C     ON THE SHOWSHRB CARD.
++C
++      NSHOW = 0
++      DO 40 I=1,MAXCY1
++      ICVAGE(I) = 0
++      DO 30 J=1,2
++      ASHT(I,J) = 0.0
++      CLOW(I,J) = 0.0
++      CMED(I,J) = 0.0
++      CTALL(I,J) = 0.0
++      ISTAGE(I,J) = 0
++      PGT0(I,J) = 0.0
++      SBMASS(I,J) = 0.0
++      SDIAM(I,J) = 0.0
++      STDHT(I,J) = 0.0
++      TCVOL(I,J) = 0.0
++      TIMESD(I,J) = 0.0
++      TOTBMS(I,J) = 0.0
++      TOTLCV(I,J) = 0.0
++      TPCTCV(I,J) = 0.0
++      TPROAR(I,J) = 0.0
++      TRETOT(I,J) = 0.0
++      TWIGS(I,J) = 0.0
++      DO 22 K=1,6
++      CIND(I,J,K) = 0.0
++      HIND(I,J,K) = 0.0
++      INDSP(I,J,K) = 0
++      PIND(I,J,K) = 0.0
++   22 CONTINUE
++      DO 24 K=1,11
++      SCOV(I,J,K) = 0.0
++      TRSH(I,J,K) = 0.0
++   24 CONTINUE
++      DO 26 K=1,12
++      ISSP(I,J,K) = 0
++      SCV(I,J,K) = 0.0
++      SHT(I,J,K) = 0.0
++      SPB(I,J,K) = 0.0
++   26 CONTINUE
++      DO 28 K=1,16
++      CFBXHT(I,J,K) = 0.0
++      PCXHT(I,J,K) = 0.0
++      PROXHT(I,J,K) = 0.0
++      TXHT(I,J,K) = 0.0
++      VOLXHT(I,J,K) = 0.0
++   28 CONTINUE
++   30 CONTINUE
++   40 CONTINUE
+       RETURN
+       END
+--- a/estb/esinit.f
++++ b/estb/esinit.f
+@@ -67,6 +67,17 @@
+       THRES2=0.30
+       CALL ESRNSD (.FALSE.,X)
+       NPTIDS=0
++C
++C     NO PLOT VALUE OF THE STAND BEFORE THIS ONE.
++C
++      DO I=1,MAXPLT
++        PASP(I)=0.0
++        PSLO(I)=0.0
++        IPHAB(I)=0
++        IPHYS(I)=0
++        IPPREP(I)=0
++        XSTORE(I)=0.0
++      ENDDO
+       INQUIRE (UNIT=JOREGT,OPENED=LTEMP)
+       CNAME=TRIM(KWDFIL)//'_RegenRpt.txt'
+ C        CALL MYOPEN (JOREGT,CNAME,4,133, 0,1,1,0,KODE)
+--- a/ci/esinit.f
++++ b/ci/esinit.f
+@@ -90,6 +90,17 @@
+       THRES2=0.30
+       CALL ESRNSD (.FALSE.,X)
+       NPTIDS=0
++C
++C     NO PLOT VALUE OF THE STAND BEFORE THIS ONE.
++C
++      DO I=1,MAXPLT
++        PASP(I)=0.0
++        PSLO(I)=0.0
++        IPHAB(I)=0
++        IPHYS(I)=0
++        IPPREP(I)=0
++        XSTORE(I)=0.0
++      ENDDO
+       INQUIRE (UNIT=JOREGT,OPENED=LTEMP)
+       IF(.NOT.LTEMP) THEN
+         CNAME=TRIM(KWDFIL)//'_RegenRpt.txt'
+--- a/strp/esinit.f
++++ b/strp/esinit.f
+@@ -64,6 +64,16 @@
+       THRES2=0.30
+       CALL ESRNSD (.FALSE.,X)
+       NPTIDS=0
++C
++C     NO PLOT VALUE OF THE STAND BEFORE THIS ONE.
++C
++      DO I=1,MAXPLT
++        PASP(I)=0.0
++        PSLO(I)=0.0
++        IPHAB(I)=0
++        IPHYS(I)=0
++        IPPREP(I)=0
++      ENDDO
+       INQUIRE (UNIT=JOREGT,OPENED=LTEMP)
+       IF(.NOT.LTEMP) THEN
+         CNAME=TRIM(KWDFIL)//'_RegenRpt.txt'
+--- a/canada/bc/esinit.f
++++ b/canada/bc/esinit.f
+@@ -49,6 +49,16 @@
+       THRES2=0.30
+       CALL ESRNSD (.FALSE.,X)
+       NPTIDS=0
++C
++C     NO PLOT VALUE OF THE STAND BEFORE THIS ONE.
++C
++      DO I=1,MAXPLT
++        PASP(I)=0.0
++        PSLO(I)=0.0
++        IPHAB(I)=0
++        IPHYS(I)=0
++        IPPREP(I)=0
++      ENDDO
+       INQUIRE (UNIT=JOREGT,OPENED=LTEMP)
+       IF(.NOT.LTEMP) THEN
+         CNAME=' '
+--- a/oc/grinit.f
++++ b/oc/grinit.f
+@@ -404,6 +404,10 @@
+          MGEXP(I)    = 0.0
+          USER(I)     = 0
+          TWARNING(I) = 0
++         CR2(I)      = 0.0
++         DGRO(I)     = 0.0
++         HGRO(I)     = 0.0
++         MORTEXP(I)  = 0.0
+       ENDDO
+ C
+ C     INITIALIZE THE VOLUME VARIABLES NOT NATIVE TO FVS 
+--- a/op/grinit.f
++++ b/op/grinit.f
+@@ -402,6 +402,10 @@
+          MGEXP(I)    = 0.0
+          USER(I)     = 0
+          TWARNING(I) = 0
++         CR2(I)      = 0.0
++         DGRO(I)     = 0.0
++         HGRO(I)     = 0.0
++         MORTEXP(I)  = 0.0
+       ENDDO
+ C
+ C     INITIALIZE THE VOLUME VARIABLES NOT NATIVE TO FVS 
+--- a/ak/forkod.f
++++ b/ak/forkod.f
+@@ -69,6 +69,11 @@
+      & 7406,7407,7408,8134,8135,8112/
+       DATA NUMFOR/17/,KFOR/1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1/
+       LOGICAL FORFOUND/.FALSE./,USEIGL/.TRUE./
++C
++C  THE TEST OF THE CODE IS THAT OF THIS STAND, NOT OF THOSE BEFORE IT
++C
++      FORFOUND=.FALSE.
++      USEIGL=.TRUE.
+ C
+       SELECT CASE (KODFOR)
+ C       CROSSWALK FOR OLD TONGASS CODES 

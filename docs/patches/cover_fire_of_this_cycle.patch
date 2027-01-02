@@ -1,0 +1,11 @@
+--- a/base/gradd.f
++++ b/base/gradd.f
+@@ -143,7 +143,7 @@
+         IYR2=IY(1)
+       ELSE
+         IYR1=IY(ICYC)
+-        IYR2=IY(ICYC+1)
++        IYR2=IY(ICYC+1)-1
+       ENDIF
+       IFIRES=0
+       IDT=0

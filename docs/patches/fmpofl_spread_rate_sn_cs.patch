@@ -1,0 +1,10 @@
+--- a/fire/vbase/fmpofl.f
++++ b/fire/vbase/fmpofl.f
+@@ -166,6 +166,7 @@
+ 
+         IF ((VARACD .EQ. 'SN') .OR. (VARACD .EQ. 'CS')) THEN
+           CRBURN = 0
++          RFINAL = SFRATE(FMOIS)
+           DO K = 1,3
+             OINIT1(K) = -1
+             OACT1(K) = -1

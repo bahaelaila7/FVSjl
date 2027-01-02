@@ -1,0 +1,26 @@
+--- a/base/fvs.f
++++ b/base/fvs.f
+@@ -447,6 +447,7 @@
+       ORMSQD=RMSQD
+       ODR016=DR016
+       RELDM1=RELDEN
++      CALL SDICAL(0,BTSDIX)
+       CALL SDICLS(0,0.,999.,1,SDIBC,SDIBC2,STAGEA,STAGEB,0)
+       SDIAC=SDIBC
+       SDIAC2=SDIBC2
+--- a/clim/base/clmaxden.f
++++ b/clim/base/clmaxden.f
+@@ -60,7 +60,12 @@
+       SUMWTSFIRST=0
+       WEISUMFIRST=0       
+       FIRSTYEAR  = FLOAT(IY(1))
+-      CURRENTYEAR= FLOAT(IY(ICYC)+ ((IY(ICYC+1)-IY(ICYC))/2) )
++C     AFTER THE LAST CYCLE: THE YEAR ITSELF, NOT THE MIDDLE OF A CYCLE.
++      IF (ICYC.GT.NCYC) THEN
++        CURRENTYEAR= FLOAT(IY(ICYC))
++      ELSE
++        CURRENTYEAR= FLOAT(IY(ICYC)+ ((IY(ICYC+1)-IY(ICYC))/2) )
++      ENDIF
+ 
+       MAXFIRST = 0
+       MAXCURR  = 0

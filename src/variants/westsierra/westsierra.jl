@@ -32,19 +32,6 @@ mort_ri_floor_sp(::WestSierra, sp::Int) = sp == 4 || sp == 23   # ws/morts.f:561
 const WS_RNG_SEED = 55329.0f0            # ws/blkdat.f DATA S0/55329D0/,SS/55329./ (same as CA/SO)
 
 # ws/blkdat.f JSP/FIAJSP/PLNJSP (43 species, WS order).
-const WS_JSP = String[
-    "SP","DF","WF","GS","IC","JP","RF","PP","LP","WB","WP","PM","SF","KP","FP","CP","LM","MP","GP","WE",
-    "GB","BD","RW","MH","WJ","UJ","CJ","LO","CY","BL","BO","VO","IO","TO","GC","AS","CL","MA","DG","BM",
-    "MC","OS","OH"]
-const WS_FIA = String[
-    "117","202","015","212","081","116","020","122","108","101","119","133","011","103","104","109","113",
-    "124","127","137","142","201","211","264","064","065","062","801","805","807","818","821","839","631",
-    "431","746","981","361","492","312","475","299","998"]
-const WS_PLANTS = String[
-    "PILA","PSME","ABCO","SEGI2","CADE27","PIJE","ABMA","PIPO","PICO","PIAL","PIMO3","PIMO","ABAM","PIAT",
-    "PIBA","PICO3","PIFL2","PIRA2","PISA2","PIWA","PILO","PSMA","SESE3","TSME","JUOC","JUOS","JUCA7","QUAG",
-    "QUCH2","QUDO","QUKE","QULO","QUWI2","LIDE3","CHCHC4","POTR5","UMCA","ARME","CONU4","ACMA3","CELE3",
-    "2TN","2TB"]
 
 """
     ws_grinit!(s)

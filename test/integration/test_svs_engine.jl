@@ -8,8 +8,8 @@
 # establishment after a thin (plant_thin), YARDLOSS cut/standing/downed objects (yardloss), and the FFE paths: SVCWD
 # down-wood pieces + FFE NYRS (ffe), a SIMFIRE's FMSVTOBJ/SVMORT(1)/FMSVOUT pictures with FMSVFL fire line + FMSVTREE
 # flames (simfire; simfire_r on round plots with SVIMAGES 4; fire2 = two fires, FMCONS TCWD in #PRE_FIRE_LOAD), and a cycle-1 fire then SALVAGE (FMSALV→SVSALV, "Post
-# salvage" over the CUTS-entry TREDEL'd list) (salvage). Multi-stand runs carry the COMMON state one stand hands the next:
-# TCWD (ms_tcwd, ms_nosvs), the ITRE/DBH left above ITRN (ms_shadow, ms_nosvs), JSVOUT = −1 (ms_jsv); photo reads
+# salvage" over the CUTS-entry TREDEL'd list) (salvage). Runs of several stands (ms_*): each stand starts afresh, in the corrected
+# FVS and in FVSjl; live FVS hands the next stand the fuels of the last fire (ms_tcwd, ms_nosvs) and the trees left above ITRN (ms_shadow, ms_nosvs) (goldens: fixtures/make_repaired.py svs_engine); photo reads
 # PHOTO_REF/PHOTO_CODE from its own photo.db; kwdir runs with a directory named like the keyword file (pictures and the
 # ground file go in it); pileburn / pileburn0 = a PILEBURN's FMCONS (TCWD over the unpiled + piled pools, the AUTOES
 # disturbance TALLY) in cycle 2 / the inventory year, then a SIMFIRE. The key is run by its relative name from the case

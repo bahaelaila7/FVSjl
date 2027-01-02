@@ -52,10 +52,9 @@ end
 function so_htcalc(jfor::Int, sindx::Float32, ispc::Int, ag::Float32)::Float32
     if ispc == 1                                                  # WP Brickell
         return sindx / (0.37504453f0 * fpow((1f0 - 0.92503f0 * fexp(-0.0207959f0 * ag)), -2.4881068f0))
-    elseif ispc == 3 || ispc == 32                                # DF/OS Cochran-251
-        return 4.5f0 + fexp(-0.37496f0 + 1.36164f0 * flog(ag) - 0.00243434f0 * fpowi(flog(ag), 4)) -
-               79.97f0 * (-0.2828f0 + 1.87947f0 * fpow((1f0 - fexp(-0.022399f0 * ag)), 0.966998f0)) +
-               (sindx - 4.5f0) * (-0.2828f0 + 1.87947f0 * (1f0 - fpow(fexp(-0.022399f0 * ag), 0.966998f0)))
+    elseif ispc == 3 || ispc == 32                                # DF/OS Cochran-251 as published (htcalc_douglas_fir_exponent.patch)
+        b = -0.2828f0 + 1.87947f0 * fpow((1f0 - fexp(-0.022399f0 * ag)), 0.966998f0)
+        return 4.5f0 + fexp(-0.37496f0 + 1.36164f0 * flog(ag) - 0.00243434f0 * fpowi(flog(ag), 4)) - 79.97f0 * b + (sindx - 4.5f0) * b
     elseif ispc == 4 || ispc == 6 || ispc == 12 || ispc == 14     # WF/IC/GF/SF Cochran-252
         la = flog(ag)
         x2 = -0.30935f0 + 1.2383f0 * la + 0.001762f0 * fpowi(la, 4) - 5.4f-6 * fpowi(la, 9) + 2.046f-7 * fpowi(la, 11) - 4.04f-13 * fpowi(la, 18)

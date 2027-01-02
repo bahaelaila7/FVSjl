@@ -64,7 +64,8 @@ end
     codes(s) = (o = FVSjl._opcom(s); [Int(o.iact[i, 1]) for i in 1:o.imgl-1])
     @test st("on", "DFB", "END").dfb === nothing && st("ie", "DFB", "END").dfb !== nothing
     @test 2523 in codes(st("ie", "FMIN", kc("PILEBURN", 2001), "END"))
-    @test codes(st("bc", "MISTOE", kc("DMBCA", 2001, 2.5, 30, 60), "END")) == codes(st("bc"))       # always refused, FVS25
+    s = st("bc", "MISTOE", kc("DMBCA", 2001, 2.5, 30, 60), "END"); o = FVSjl._opcom(s); i = findfirst(==(2010), o.iact[:, 1]); k = Int(o.iact[i, 2])
+    @test o.parms[k:k+2] == Float32[2, 20, 50]                                                      # agent, strength and height inside their limits
     @test 95 in codes(st("sn", "ESTAB", kc("SPECMULT", 1, "LP", 2), "END"))
     @test 440 in codes(st("ie", "ESTAB", kc("STOCKADJ", 2001, 0.5), "END")) && !(440 in codes(st("sn", "ESTAB", kc("STOCKADJ", 2001, 0.5), "END")))
 end

@@ -30,34 +30,32 @@ diff --git a/canada/bc/regent.f b/canada/bc/regent.f
                  CCFS = SBSCC2(I) * RDJ/SBSCCF
                  CCFL = (SBSCCF - SBSCC1(I)) * RDJ/SBSCCF
                ENDIF
-@@ -1383,13 +1385,25 @@
+@@ -1383,13 +1385,17 @@
                  HTGRL=(CON+BH*ALOG(H1)+BCCF*RDJ+BBAL*BAL)
                ENDIF
              ELSE
 -              IF (INDEX(BEC%Zone,'SBS') .GT. 0) THEN
-+              IF (INDEX(BEC%Zone,'SBS') .GT. 0 .OR.
-+     >            INDEX(BEC%Zone,'SBPS') .GT. 0) THEN
-+C  GUARD: THE LOGISTIC EXPONENT CAN BE FAR BELOW THE EXP UNDERFLOW
-+C  LIMIT (E.G. AT CCFS/CCFL COEFFICIENT -2034.2). BELOW -87.33654
-+C  (THE SMALLEST REAL WHOSE EXP IS NORMAL) THE DENOMINATOR IS 1.0,
-+C  WHICH IS WHAT IEEE ARITHMETIC GIVES WITHOUT THE TRAP.
+-                HTGRL =
+-     >            (STG%CON(ISPC) +
+-     >            (STG%HT(ISPC) * (H1 * FTtoM))) /
+-     >            (1.0 + (STG%EXPMLT(ISPC) *
+-     >            EXP((STG%HCCFL(ISPC) * H1 * FTtoM / MAX(CCFL,36.)) +
+-     >            (STG%CCFSL(ISPC) * CCFS/MAX(CCFL,36.)))))
++C  THE LOGISTIC MODELS ARE THE ONES WITH A MULTIPLIER. THE ZONE DOES NOT
++C  TELL: SBS ALSO HAS LOG-LINEAR MODELS (BORROWED FROM IDF), AND THE
++C  SBPS SUBZONES HAVE LOGISTIC ONES.
++              IF (STG%EXPMLT(ISPC) .GT. 0.0) THEN
++C  ABOVE 60 THE GROWTH IS 0, BELOW -87.33654 THE DENOMINATOR IS 1.0
++C  (EXP WOULD OVERFLOW OR UNDERFLOW).
 +                SBSX = (STG%HCCFL(ISPC) * H1 * FTtoM / MAX(CCFL,36.))
 +     >            + (STG%CCFSL(ISPC) * CCFS/MAX(CCFL,36.))
-+                IF (SBSX .LT. -87.33654) THEN
-+                  HTGRL = STG%CON(ISPC) +
-+     >              (STG%HT(ISPC) * (H1 * FTtoM))
-+                ELSE
-                 HTGRL =
-      >            (STG%CON(ISPC) +
-      >            (STG%HT(ISPC) * (H1 * FTtoM))) /
-      >            (1.0 + (STG%EXPMLT(ISPC) *
-      >            EXP((STG%HCCFL(ISPC) * H1 * FTtoM / MAX(CCFL,36.)) +
-      >            (STG%CCFSL(ISPC) * CCFS/MAX(CCFL,36.)))))
-+                ENDIF
++                HTGRL = STG%CON(ISPC) + (STG%HT(ISPC) * (H1 * FTtoM))
++                IF (SBSX .GE. -87.33654) HTGRL = HTGRL /
++     >            (1.0 + (STG%EXPMLT(ISPC) * EXP(MIN(60.,SBSX))))
                  HTGRL = HTGRL * CMtoFT * EXP(RHCON(ISPC))
                ELSE
                  IF(DEBUG)WRITE(JOSTND,*)'REGENT: PRE-HTGRL'
-@@ -1752,7 +1766,8 @@
+@@ -1752,7 +1758,8 @@
  
        IF(DEBUG) WRITE(JOSTND,*) 'REGENT: LV2ATV, BEC%Zone',
       &  LV2ATV, BEC%Zone
@@ -67,30 +65,27 @@ diff --git a/canada/bc/regent.f b/canada/bc/regent.f
          SBSCCF = 0.0
          DO I = 1,ITRN
            CALL CCFCAL(ISP(I),DBH(I),HT(I),ICR(I),PROB(I),
-@@ -1828,15 +1843,25 @@
+@@ -1828,15 +1835,16 @@
              ELSE
                BAL = (1.0 - (PCT(I)/100.)) * BAJ
                IF(DEBUG) WRITE(JOSTND,*) 'REGENT: BAL2= ', BAL
 -              IF (INDEX(BEC%Zone,'SBS') .GT. 0) THEN
-+              IF (INDEX(BEC%Zone,'SBS') .GT. 0 .OR.
-+     >            INDEX(BEC%Zone,'SBPS') .GT. 0) THEN
++              IF (STG%EXPMLT(ISPC) .GT. 0.0) THEN
                  CCFS = SBSCC2(I) * RDJ/SBSCCF
                  CCFL = (SBSCCF - SBSCC1(I)) * RDJ/SBSCCF
-+C  GUARD: THE SAME EXP UNDERFLOW AS THE SUBCYCLE COPY ABOVE; BELOW
-+C  -87.33654 THE DENOMINATOR IS 1.0 (THE IEEE RESULT WITHOUT THE TRAP).
-+                SBSX = (STG%HCCFL(ISPC) * H * FTtoM / CCFL) +
-+     >            (STG%CCFSL(ISPC) * CCFS/CCFL)
-+                IF (SBSX .LT. -87.33654) THEN
-+                  EDH = STG%CON(ISPC) +
-+     >              (STG%HT(ISPC) * (H * FTtoM))
-+                ELSE
-                 EDH =
-      >            (STG%CON(ISPC) +
-      >            (STG%HT(ISPC) * (H * FTtoM))) /
-      >            (1.0 + (STG%EXPMLT(ISPC) *
-      >            EXP((STG%HCCFL(ISPC) * H * FTtoM / CCFL) +
-      >            (STG%CCFSL(ISPC) * CCFS/CCFL) ) ) )
-+                ENDIF
+-                EDH =
+-     >            (STG%CON(ISPC) +
+-     >            (STG%HT(ISPC) * (H * FTtoM))) /
+-     >            (1.0 + (STG%EXPMLT(ISPC) *
+-     >            EXP((STG%HCCFL(ISPC) * H * FTtoM / CCFL) +
+-     >            (STG%CCFSL(ISPC) * CCFS/CCFL) ) ) )
++C  ABOVE 60 THE GROWTH IS 0, BELOW -87.33654 THE DENOMINATOR IS 1.0
++C  (EXP WOULD OVERFLOW OR UNDERFLOW).
++                SBSX = (STG%HCCFL(ISPC) * H * FTtoM / MAX(CCFL,36.))
++     >            + (STG%CCFSL(ISPC) * CCFS/MAX(CCFL,36.))
++                EDH = STG%CON(ISPC) + (STG%HT(ISPC) * (H * FTtoM))
++                IF (SBSX .GE. -87.33654) EDH = EDH /
++     >            (1.0 + (STG%EXPMLT(ISPC) * EXP(MIN(60.,SBSX))))
                    EDH = EDH * CMtoFT * EXP(RHCON(ISPC))
                    IF(DEBUG) WRITE(JOSTND,*) 'REGENT: EDH2= ', EDH
                ELSE

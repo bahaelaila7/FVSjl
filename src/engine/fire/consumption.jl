@@ -20,19 +20,15 @@ Consumed fraction of each of the 11 surface fuel classes for natural (unpiled) f
 classes use a moisture-driven diameter-reduction `1 − ((PDIA−DIARED)/PDIA)²` and duff a
 moisture-linear `(83.7 − 0.426·m_duff%)/100`. `mois` is the fuel-moisture matrix.
 """
-# `so`: so/fmcons.f (SO's own FMCONS) never sets PRBURN(1,3) on the no-activity-fuels path — the 1-3" class is not
-# consumed (the shared base fmcons.f sets 0.65). MEASURED private FVSso_g16 FMCONS trace, 15364795010497 2010 FMPOFL:
-# PRBURN(1,1:11) = .9 .9 0 … — jl's 0.65 put 3.0 t/ac of 1-3" fuel into Pot_Smoke (0.4470 vs live 0.4354).
 # `activity`: (IYR−HARVYR) ≤ 5 — a harvest left slash within 5 years (fmscut.f HARVYR) ⇒ fmcons.f:121-170's ACTIVITY,
 # UNPILED branch: PRBURN(1,3) from the 0.25-1" moisture (1.0 below 13.7%, 0 above 34%, else (167−4.89·M%)/100 clamped
 # [0,1]) and the >3" diameter reduction DIARED = 4.35−0.096·M% (0 when MOIS(1,4)>0.45 or negative). The returned
 # PRBURN(1,1:2) are the BURNZ(1,3)>0 values (0.9, or 1.0 when PRBURN(1,3)>0.9); callers re-apply the BURNZ(1,3)=0 rule.
 # SO's own fmcons.f activity branch (HFCORR …) is a different formula: `fmcons_prburn` below.
-function fire_consumption_fractions(mois::AbstractMatrix{Float32}; so::Bool = false, activity::Bool = false)::NTuple{11,Float32}
+function fire_consumption_fractions(mois::AbstractMatrix{Float32}; activity::Bool = false)::NTuple{11,Float32}
     m100 = mois[1, 4]                                  # 3+" (100-hr+) moisture drives the large classes
-    act = activity && !so
-    p3 = so ? 0f0 : 0.65f0
-    if act
+    p3 = 0.65f0
+    if activity
         m2 = mois[1, 2]
         if m2 < 0.137f0
             p3 = 1f0
@@ -59,7 +55,7 @@ const _SO_XDIA  = Float32[0, 75, 85, 100]
 const _SO_XDIA2 = Float32[0, 1, 2, 999]
 
 """
-    fmcons_prburn(fs, mois; so, activity, fmslop, fwind, depth) -> (prburn::NTuple{11,Float32}, prduf::Float32)
+    fmcons_prburn(fs, mois; so, activity, fmslop, fwind) -> (prburn::NTuple{11,Float32}, prduf::Float32)
 
 FMCONS's unpiled PRBURN(1,1:11) (before the PSBURN scaling) and PRDUF (the duff percent EXPOSR reads), on the BURNZ(1,·)
 of the current `fs.cwd`. The base/IE fmcons.f natural and activity branches go through `fire_consumption_fractions` (the
@@ -67,19 +63,19 @@ of the current `fs.cwd`. The base/IE fmcons.f natural and activity branches go t
 (so/fmcons.f:146-225): 1- and 10-hr fuels all consumed; 100-hr PRBURN = 0.9 − (100·M(1,2) − FMCORR − 12)·0.0535 with
 FMCORR = 0.03·LOG(MAX(HFCORR,1E-9))/LOG(2), HFCORR = 0.5·BURNZ(1,3)·(1 + (100·FMSLOP−20)/60 + 0.25·FWIND); the ≥1000-hr
 DIARED from M(1,4) (ALGSLP over PRBURN(1,3) below 44%), ×0.78/0.89 when M(1,2)≤0.15; class 4 1−((5.2−DIARED)/5.2)²,
-classes 5-9 1−((13.7−DIARED)/5.2)²; duff DFRED by M(1,5), ALGSLP'd over DEPTH, PRBURN(1,11) = DFRED·12.1/BURNZ(1,11);
+classes 5-9 1−((13.7−DIARED)/13.7)²; duff DFRED by M(1,5), ALGSLP'd over the duff depth in inches, PRBURN(1,11) = DFRED·12.1/BURNZ(1,11);
 PRDUF = PRBURN(1,11)·100. `fmslop` = FMSLOP (SLOPE, fraction), `fwind` = the common FWIND (midflame wind of the
-fire/potential fire), `depth` = the common DEPTH (the last FMGFMV'd fuel model's depth × DPMOD).
+fire/potential fire). Equations: RMRS-GTR-116 section 4.4.8, Consume, Ottmar et al. 1985 (so_fmcons_consumption.patch).
 """
 function fmcons_prburn(fs, mois::AbstractMatrix{Float32}; so::Bool = false, activity::Bool = false,
-                       fmslop::Float32 = 0f0, fwind::Float32 = 0f0, depth::Float32 = 0f0, cfim = nothing)
+                       fmslop::Float32 = 0f0, fwind::Float32 = 0f0, cfim = nothing)
     burnz = ntuple(11) do j
         z = 0f0
         @inbounds for k in 1:2, l in 1:4; z += fs.cwd[j, k, l]; end
         z
     end
     if !(so && activity)
-        pr0 = fire_consumption_fractions(mois; so = so, activity = activity)
+        pr0 = fire_consumption_fractions(mois; activity = activity)
         small = burnz[3] > 0f0 ? (pr0[3] > 0.9f0 ? 1f0 : 0.9f0) : 1f0
         pr = ntuple(i -> i <= 2 ? small : pr0[i], 11)
         (cfim !== nothing && cfim.on) && (pr = cfim_prburn!(cfim, burnz, pr, mois))      # USECFIM (BC, ON)
@@ -97,7 +93,7 @@ function fmcons_prburn(fs, mois::AbstractMatrix{Float32}; so::Bool = false, acti
     else
         y1 = -0.096f0 * (m4 * 100f0) + 4.6495f0
         y3 = -0.125f0 * (m4 * 100f0) + 6.27f0
-        diared = algslp(p3, _SO_XDIA, Float32[y1, y1, y3, y3])
+        diared = algslp(p3 * 100f0, _SO_XDIA, Float32[y1, y1, y3, y3])
     end
     if mois[1, 2] <= 0.15f0
         if m4 <= 0.4f0
@@ -108,21 +104,21 @@ function fmcons_prburn(fs, mois::AbstractMatrix{Float32}; so::Bool = false, acti
     end
     p4 = max(0f0, min(1f0 - ((5.2f0 - diared) / 5.2f0)^2, 1f0))
     xdia4 = max(0f0, diared)
-    p59 = max(0f0, min(1f0 - ((13.7f0 - diared) / 5.2f0)^2, 1f0))
+    p59 = max(0f0, min(1f0 - ((13.7f0 - diared) / 13.7f0)^2, 1f0))
     big = (p4, p59, p59, p59, p59, p59)
     m5 = mois[1, 5]
     if m5 >= 2f0
         xcons = 0f0
         for il in 4:9; xcons = xcons + (big[il - 3] * burnz[il]); end
-        dfred = 0.537f0 + (0.57f0 * xcons)
+        dfred = 0.537f0 + (0.057f0 * xcons)
     elseif m5 >= 1.25f0 && m5 < 2f0
-        dfred = 0.323f0 + 1.034f0 + sqrt(xdia4)
+        dfred = 0.323f0 + 1.034f0 * sqrt(xdia4)
     elseif m5 >= 0.5f0 && m5 < 1.25f0
-        dfred = 1.323f0 + 1.034f0 + sqrt(xdia4)
+        dfred = 1.323f0 + 1.034f0 * sqrt(xdia4)
     else
-        dfred = 2.323f0 + 1.034f0 + sqrt(xdia4)
+        dfred = 2.323f0 + 1.034f0 * sqrt(xdia4)
     end
-    dfred = algslp(depth, _SO_XDIA2, Float32[dfred * 0.5f0, dfred * 0.5f0, dfred * 0.75f0, dfred * 0.75f0])
+    dfred = algslp(burnz[11] / 12.1f0, _SO_XDIA2, Float32[dfred * 0.5f0, dfred * 0.5f0, dfred * 0.75f0, dfred * 0.75f0])
     p11 = burnz[11] <= 1f-20 ? 0f0 : max(0f0, min((dfred * 12.1f0) / burnz[11], 1f0))
     return ((1f0, 1f0, p3, big..., 1f0, p11), p11 * 100f0)
 end
@@ -184,9 +180,9 @@ HARVYR) selects fmcons.f's activity-fuels fractions.
 """
 function fire_consumption!(fs::FireState, mois::AbstractMatrix{Float32}; psburn::Float32 = 100f0, burncr::Float32 = 0f0,
                            so::Bool = false, activity::Bool = false, fmslop::Float32 = 0f0, fwind::Float32 = 0f0,
-                           depth::Float32 = 0f0, cfim = nothing, psmoke::NTuple{2,Float32} = (0f0, 0f0),
+                           cfim = nothing, psmoke::NTuple{2,Float32} = (0f0, 0f0),
                            pile::Union{Nothing,Vector{Float32}} = nothing)
-    pr0, prduf = fmcons_prburn(fs, mois; so = so, activity = activity, fmslop = fmslop, fwind = fwind, depth = depth, cfim = cfim)
+    pr0, prduf = fmcons_prburn(fs, mois; so = so, activity = activity, fmslop = fmslop, fwind = fwind, cfim = cfim)
     pr = ntuple(i -> pr0[i] * psburn / 100f0, 11)   # PRBURN(1,I)*PSBURN/100 (fmcons.f:197)
     burned = zeros(Float32, 11)
     @inbounds for isz in 1:11

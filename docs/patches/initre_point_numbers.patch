@@ -1,0 +1,48 @@
+--- a/canada/bc/initre.f
++++ b/canada/bc/initre.f
+@@ -182,6 +182,13 @@
+ C  WRITE A HEADER.
+ C----------
+       LNOTRE=.FALSE.
++C
++C     NO POINT NUMBER OF THE STAND BEFORE THIS ONE MAY BE SEEN: INTREE
++C     SETS ONLY THOSE OF THE POINTS WITH TREES.
++C
++      DO I=1,MAXPLT
++        IPVEC(I)=0
++      ENDDO
+       CALL GRINIT
+       CALL OPINIT
+       CALL RANSED(.FALSE.,WK6(1))
+--- a/metric/vbase/initre.f
++++ b/metric/vbase/initre.f
+@@ -178,6 +178,13 @@
+ C  WRITE A HEADER.
+ C----------
+       LNOTRE=.FALSE.
++C
++C     NO POINT NUMBER OF THE STAND BEFORE THIS ONE MAY BE SEEN: INTREE
++C     SETS ONLY THOSE OF THE POINTS WITH TREES.
++C
++      DO I=1,MAXPLT
++        IPVEC(I)=0
++      ENDDO
+       CALL GRINIT
+       CALL OPINIT
+       CALL RANSED(.FALSE.,WK6(1))
+--- a/vbase/initre.f
++++ b/vbase/initre.f
+@@ -176,6 +176,13 @@
+ C  WRITE A HEADER.
+ C----------
+       LNOTRE=.FALSE.
++C
++C     NO POINT NUMBER OF THE STAND BEFORE THIS ONE MAY BE SEEN: INTREE
++C     SETS ONLY THOSE OF THE POINTS WITH TREES.
++C
++      DO I=1,MAXPLT
++        IPVEC(I)=0
++      ENDDO
+       CALL GRINIT
+       CALL OPINIT
+       CALL RANSED(.FALSE.,WK6(1))
