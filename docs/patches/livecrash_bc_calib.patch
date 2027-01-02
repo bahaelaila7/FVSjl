@@ -17,18 +17,17 @@ diff -ru a/canada/bc/dgf.f b/canada/bc/dgf.f
 diff -ru a/canada/bc/htgf.f b/canada/bc/htgf.f
 --- a/canada/bc/htgf.f
 +++ b/canada/bc/htgf.f
-@@ -2098,6 +2098,11 @@
-       D   = DBH * INtoCM
-       DGM = DG  * INtoCM
+@@ -2093,6 +2093,10 @@
  
+       V3HTG = 0.0
+       IF (.NOT. LTH%FIT(ISPC)) RETURN
 +C  GUARD: A ZERO OR NEGATIVE HEIGHT (LEFT BY A NEGATIVE V3 HEIGHT INCREMENT, THE
 +C  DGM**2 TERM OF A LARGE DIAMETER INCREMENT) HAS NO REAL POWER HTM**X;
 +C  GIVE IT ZERO GROWTH.
-+      IF (HTM .LE. 0.0) RETURN
-+
- C  GUARD: FOR AN IMPLAUSIBLY TALL TREE (E.G. A FIRE SPROUT AGED FROM
- C  PBURNYR=-1 IN FMKILL) EXP(COEF*HTM*HTM) OR THE PRODUCT UNDERFLOWS.
- C  THE FACTORS ARE THE STOCK ONES; A PRODUCT BELOW THE SMALLEST NORMAL
++      IF (HT .LE. 0.0) RETURN
+ 
+       HTM = HT  * FTtoM
+       D   = DBH * INtoCM
 diff -ru a/canada/bc/morts.f b/canada/bc/morts.f
 --- a/canada/bc/morts.f
 +++ b/canada/bc/morts.f

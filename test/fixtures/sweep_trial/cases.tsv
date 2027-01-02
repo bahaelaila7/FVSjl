@@ -19,20 +19,20 @@ BM-21-82	BM	ref
 BM-21-93	BM	ref	
 BM-21-94	BM	live	
 CA-21-22	CA	ref	
-CA-21-37	CA	live	
-CA-21-55	CA	live	
+CA-21-37	CA	ref	
+CA-21-55	CA	ref	
 CA-21-7	CA	ref	
-CI-21-14	CI	live	4,2004
+CI-21-14	CI	ref	4,2004
 CI-21-33	CI	ref	3,2024
 CI-21-41	CI	ref	
 CI-21-75	CI	ref	3,1986
-CI-21-84	CI	live	
+CI-21-84	CI	ref	
 CI-21-87	CI	ref	
 CI-21-90	CI	ref	
 CI-21-97	CI	ref	1,2026
 CR-21-103	CR	ref	
 CR-21-106	CR	ref	
-CR-21-152	CR	live	
+CR-21-152	CR	ref	
 CR-21-158	CR	ref	
 CR-21-173	CR	ref	
 CR-21-2	CR	ref	
@@ -92,7 +92,7 @@ NE-21-48	NE	ref
 NE-21-74	NE	ref	7,2003
 NE-21-90	NE	ref	
 OC-21-13	OC	ref	
-OC-21-27	OC	live	
+OC-21-27	OC	ref	
 OC-21-39	OC	ref	3,-1
 OC-21-60	OC	live	5,2023
 OC-21-81	OC	ref	
@@ -119,7 +119,7 @@ TT-21-3	TT	ref
 TT-21-41	TT	ref	1,-1
 UT-21-11	UT	ref	
 UT-21-59	UT	live	
-UT-21-73	UT	live	
+UT-21-73	UT	ref	
 UT-21-83	UT	ref	
 WC-21-44	WC	ref	
 WC-21-45	WC	ref	6,2024
@@ -128,7 +128,7 @@ WC-21-70	WC	ref
 WC-21-78	WC	ref	
 WC-21-96	WC	ref	
 WS-21-14	WS	ref	
-WS-21-20	WS	live	
+WS-21-20	WS	ref	
 WS-21-30	WS	live	
 WS-21-36	WS	ref	
 WS-21-37	WS	live	
@@ -150,7 +150,7 @@ CS-21-17	CS	ref	2,1999
 AK-72-2	AK	ref	2,2010
 BC-72-3	BC	ref	
 CI-72-4	CI	ref	
-EC-72-10	EC	live	
+EC-72-10	EC	ref	
 F-OC-FMIN.POTFSEAS-2z	OC	live	
 F-IE-FMIN.SNAGDCAY-2z	IE	live	
 T-OP-TREE.HTTOPK-200	OP	live	
@@ -276,3 +276,20 @@ CS-potsrate	CS	ref
 IE-cover-2	IE	ref	
 IE-rootoutput-2	IE	ref	
 IE-deadfile	IE	ref	
+BC-00127	BC	ref	3,1993
+BC-00278	BC	ref	2,2001
+BC-00158	BC	ref	
+IE-ins-6	IE	ins	
+KT-ins-6	KT	ins	
+ON-00800	ON	ref	
+IE-00550	IE	ref	
+CR-ins-1	CR	ins	
+EM-ins-9	EM	ins	
+LS-00961	LS	ref	
+NE-00581	NE	ref	
+OC-02421	OC	ref	
+OC-ins-7	OC	ins	
+OP-00561	OP	ref	
+BC-both-0	BC	ins	
+BC-both-1	BC	ins	
+CI-both-0	CI	ins	

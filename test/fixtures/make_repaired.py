@@ -56,8 +56,9 @@ def metric_dbs():
         if [x for x in dump(f'{d}/{s}.db') if x[0] in [y[0] for y in old]] != old: shutil.copy(f'{d}/{s}.db', f'{b}{s}.live.db'); print(s + '.live.db')
 
 def svs_engine():
-    for k in sorted(glob.glob(HERE + '/svs_engine/so/*.key')):
-        s = k[:-4]; n = os.path.basename(s); d = run('so', text(k), [s + '.tre'], n)
+    """The pictures of SO (snags) and the runs of several stands in KT: each stand starts afresh."""
+    for k in sorted(glob.glob(HERE + '/svs_engine/so/*.key') + glob.glob(HERE + '/svs_engine/kt/ms_*.key')):
+        s = k[:-4]; n = os.path.basename(s); v = os.path.basename(os.path.dirname(k)); d = run(v, text(k), [f for f in [s + '.tre'] + glob.glob(os.path.dirname(k) + '/*.db') if os.path.exists(f)], n)
         for o in sorted(glob.glob(f'{s}_*.oracle')):
             q = [p for p in glob.glob(f'{d}/**/{os.path.basename(o)[:-7]}', recursive=True)]; assert len(q) == 1, o
             put(o, text(q[0]), key=lambda t: re.sub(r'\d\d-\d\d-\d{4} +\d\d:\d\d:\d\d', '', t))
