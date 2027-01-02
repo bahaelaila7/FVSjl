@@ -77,7 +77,7 @@ from before the correction of the snag height, and one that compared two switche
 - Ten output and trace texts.
 
 Full suite and tiered suite on the final code (`@@G@@`): @@K@@ checks in @@F@@ test files, all passed. All @@N@@ runs of the trials on the same code: [table](CERTIFICATION_STATUS.md). Web app: @@W@@ checks passed.
-102 reports for the FVS developers were drafted, one for each group of corrections that had none; all patches apply to unchanged upstream FVS (`5fa2d247`).
+102 reports for the FVS developers were drafted, one for each group of corrections that had none; the patches apply to unchanged upstream FVS (`5fa2d247`) and NVEL (`3d9780d`); where a patch needs another one first, its section in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md) names it.
 
 ## Review of the web app, 2026-12-30 (`release-publish`)
 
