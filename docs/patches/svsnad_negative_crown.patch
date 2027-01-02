@@ -1,0 +1,59 @@
+--- a/base/svsnad.f
++++ b/base/svsnad.f
+@@ -167,7 +167,7 @@
+                   FALLDIR(IDEAD) = IFIX(360. *X +.5)
+                   CRNRTO(IDEAD)=99.
+                   OLEN(IDEAD)=HT(IS2F(ISNADD(NSNGS-ISNAG)))*
+-     >                 ICR(IS2F(ISNADD(NSNGS-ISNAG)))*.01
++     >                 ABS(ICR(IS2F(ISNADD(NSNGS-ISNAG))))*.01
+                   SNGLEN(IDEAD)=OLEN(IDEAD)
+                   CHPOS=HT(IS2F(ISNADD(NSNGS-ISNAG)))-
+      >                 OLEN(IDEAD)
+@@ -191,7 +191,8 @@
+                   SNGLEN(IDEAD)=OLEN(IDEAD)
+                   ODIA(IDEAD)=DBH(IS2F(ISNADD(NSNGS-ISNAG)))
+                   SNGDIA(IDEAD)=ODIA(IDEAD)
+-                  CRNRTO(IDEAD)=ICR(IS2F(ISNADD(NSNGS-ISNAG)))
++                  CRNRTO(IDEAD)=
++     >                 ABS(ICR(IS2F(ISNADD(NSNGS-ISNAG))))
+                   CRNDIA(IDEAD)=CRWDTH(IS2F(ISNADD(NSNGS-ISNAG)))
+                   SNGCNWT(IDEAD,0:3)=
+      >                 CROWNW(IS2F(ISNADD(NSNGS-ISNAG)),0:3)
+@@ -342,7 +343,7 @@
+                      FALLDIR(IDEAD) = IFIX(360. *X +.5)
+                      CRNRTO(IDEAD)=99.
+                      OLEN(IDEAD)=HT(IS2F(ISNADD(NSNGS-ISNAG)))*
+-     >                    ICR(IS2F(ISNADD(NSNGS-ISNAG)))*.01
++     >                    ABS(ICR(IS2F(ISNADD(NSNGS-ISNAG))))*.01
+                      SNGLEN(IDEAD)=OLEN(IDEAD)
+                      CHPOS=HT(IS2F(ISNADD(NSNGS-ISNAG)))-
+      >                    OLEN(IDEAD)
+@@ -367,7 +368,8 @@
+                      SNGLEN(IDEAD)=OLEN(IDEAD)
+                      ODIA(IDEAD)=DBH(IS2F(ISNADD(NSNGS-ISNAG)))
+                      SNGDIA(IDEAD)=ODIA(IDEAD)
+-                     CRNRTO(IDEAD)=ICR(IS2F(ISNADD(NSNGS-ISNAG)))
++                     CRNRTO(IDEAD)=
++     >                 ABS(ICR(IS2F(ISNADD(NSNGS-ISNAG))))
+                      CRNDIA(IDEAD)=CRWDTH(IS2F(ISNADD(NSNGS-ISNAG)))
+                      SNGCNWT(IDEAD,0:3)=
+      >                      CROWNW(IS2F(ISNADD(NSNGS-ISNAG)),0:3)
+@@ -555,7 +557,7 @@
+                      FALLDIR(INDEX(IDEAD)) = IFIX(360. *X +.5)
+                      CRNRTO(INDEX(IDEAD))=99.
+                      OLEN(INDEX(IDEAD))=HT(IS2F(ISNADD(NSNGS-ISNAG)))*
+-     >                    ICR(IS2F(ISNADD(NSNGS-ISNAG)))*.01
++     >                    ABS(ICR(IS2F(ISNADD(NSNGS-ISNAG))))*.01
+                      SNGLEN(INDEX(IDEAD))=OLEN(INDEX(IDEAD))
+                      CHPOS=HT(IS2F(ISNADD(NSNGS-ISNAG)))-
+      >                    OLEN(INDEX(IDEAD))
+@@ -588,7 +590,8 @@
+                      SNGCNWT(INDEX(IDEAD),0:3)=
+      >                          CROWNW(IS2F(ISNADD(NSNGS-ISNAG)),0:3)
+                      SNGDIA(INDEX(IDEAD))=ODIA(INDEX(IDEAD))
+-                     CRNRTO(INDEX(IDEAD))=ICR(IS2F(ISNADD(NSNGS-ISNAG)))
++                     CRNRTO(INDEX(IDEAD))=
++     >                 ABS(ICR(IS2F(ISNADD(NSNGS-ISNAG))))
+ 
+                      CRNDIA(INDEX(IDEAD))=
+      >                    CRWDTH(IS2F(ISNADD(NSNGS-ISNAG)))

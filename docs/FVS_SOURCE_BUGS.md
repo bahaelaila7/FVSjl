@@ -4465,6 +4465,76 @@ Runs: SN-potsrate, 0 in place of 16.6 and 7.4 ft/min; CS-potsrate, 0 in place of
 
 **Divergence from stock FVS:** POTSRATE(3) and POTSRATE(4) in SN and CS. Correction for FVS: [fmpofl_spread_rate_sn_cs.patch](patches/fmpofl_spread_rate_sn_cs.patch).
 
+## canada/bc/varget.f — a run that is stopped and restarted loses its background mortality (BC in the zones ESSF, MS and PP; 2027-01-02, repaired in 0.4.4)
+
+The mortality of these zones works with two sets of rates per species, GMULT_C and REIN_C, which `MORCON` computes at the start of a run from the site unit, the forest and
+the site index (canada/bc/morts.f). They are not in the restart file, and `VARGET` does not compute them again, so after a restart both are 0 and no tree dies of anything
+but crowding. The same run without a stop has the mortality; all other variants, and BC in the zones ICH, IDF, SBS and SBPS, continue a stopped run without a change.
+
+Shown by a run: BC-00127 stopped after the cuts of 1993 and restarted has 3,031 trees per hectare in 2003, without the stop 2,307. With the correction both have 2,307,
+and the other years agree too.
+
+**Divergence from stock FVS:** in FVSjl a restarted run gives the results of the run without a stop. Correction for FVS: [bc_restart_mortality_rates.patch](patches/bc_restart_mortality_rates.patch).
+
+## canada/bc/becset.f, canada/bc/varget.f — a run that is stopped and restarted loses the limits of large-tree growth (BC in the zones ESSF, MS and PP; 2027-01-02, repaired in 0.4.4)
+
+In these zones the diameter growth of a tree is reduced between two diameters that depend on the subzone and the species, and is 0 above the second one (`SEIMORT`, called by dgdriv.f). The
+index of the subzone, JBECY, is in a common block of its own (/BECREF/, "need to remember this between calls") that is not in the restart file. After a restart it is 0, and `SEIMORT` then
+returns without a reduction: the largest trees grow on.
+
+Shown by runs: in BC-00278 (MSdk) a tree of 62.48 cm grows by 0.00002 cm in the cycle after the stop point without a stop, and by 0.23 cm after a restart. Four random runs with a stop (BC-00127, BC-00278, BC-00449
+and BC-00669) differ from the same runs without one; with the correction all tables and reports agree.
+
+**Divergence from stock FVS:** in FVSjl a restarted run gives the results of the run without a stop. Correction for FVS: [bc_restart_subzone_index.patch](patches/bc_restart_subzone_index.patch), which finds the
+index again from the name of the site unit, as `BECSET` does.
+
+## base/opadd.f OPCOPY, wsbwe/bwedr.f — an activity that is scheduled in the course of a run has the wrong place in the list (all variants; 2027-01-02, repaired in 0.4.4)
+
+Every activity has a place in the list (1 to 1,000) and a running number (ISEQ). The running number of a finished activity counts from ISEQDN, so that the activity summary
+lists what was done in the order it was done; the change note of 2005-05-05 says so. Two routines do not take the next number. `OPCOPY`, which root disease uses to schedule its
+bark beetles again, sets ISEQ to the place in the list; the budworm model sets no number at all for the year of an outbreak. Such an activity stands in the wrong place of the
+summary, and activities of the same date can change places.
+
+Shown by runs: IE-ins-6, EM-ins-8, KT-00151 and others; the lines of the bark beetles of root disease, and those of the budworm outbreaks, stand ahead of activities that were done earlier.
+With the running number both are in the order of the work. No result of the stand changes.
+
+**Divergence from stock FVS:** in FVSjl such an activity has the next running number. Corrections for FVS: [opcopy_running_number.patch](patches/opcopy_running_number.patch) and, for the
+budworm model, [insects_wsbwe.patch](patches/insects_wsbwe.patch).
+
+## vbase/prtrls.f:97, metric/base/prtrls.f, metric/vbase/prtrls.f — a tree list request takes values of the request before it (all variants; 2027-01-02, repaired in 0.4.4)
+
+A tree list request has up to six values, and a request with fewer leaves the rest of the array TEM as the request before it filled it. So a second TREELIST card of the same year
+without values prints the list of the first card once more: with its dead trees, its format and its unit. `OPGET` only writes the values that an activity has; the other callers
+set the array to 0 before, or look at the number of values.
+
+Shown by a run: ON-00800, with a list of the dead trees and an ordinary one in the same year.
+
+**Divergence from stock FVS:** in FVSjl a request only has its own values. Correction for FVS: [prtrls_values_of_request.patch](patches/prtrls_values_of_request.patch).
+
+## covr/cvin.f:248, :299, :341 — shrubs are calibrated twice (variants with COVER; 2027-01-02, repaired in 0.4.4)
+
+The cover model can be fitted to measured shrubs in two ways: by layer (SHRBLAYR) or by species (SHRUBHT, SHRUBPC). `CVBCAL` takes one of them: when values by species are
+there, it computes the factors from them and leaves the layers alone (covr/cvbcal.f:97). `CVBROW` applies the factors, which stand in the same arrays BHTCF and BPCCF for both methods, once
+for each of the two switches (vcovr/cvbrow.f:851-869). With both kinds of cards in a run both switches are on, and every height and every cover is multiplied by its factor twice: a species
+measured with half the predicted cover gets a quarter of it.
+
+Shown by runs: IE-00550, KT-00041, CI-00741, CI-02361 and EM-00951, which have cards of both kinds.
+
+**Divergence from stock FVS:** in FVSjl the method by species goes ahead of the one by layer, as in `CVBCAL`, and only one is applied. Correction for FVS:
+[cvin_one_calibration_method.patch](patches/cvin_one_calibration_method.patch).
+
+## base/svsnad.f — the picture of a fire does not end when a tree lost its top in the same cycle (all variants with SVS; 2027-01-02, repaired in 0.4.4)
+
+A negative crown ratio is a mark: top kill, pruning, an insect or a fire has set the crown, and `CROWN` must leave it alone. `SVOUT` takes its size for a living tree and says why
+(vbase/svout.f:422: "ICR can be negative when SVOUT is called during a fire or bug model call"). `SVSNAD`, which draws the trees that have died, uses the value with its sign in six places:
+the crown ratio of the dead tree becomes negative, or a killed top gets a negative length. Most pictures then only lack the crown of the tree. During a crown fire, though, `FMSVTREE` draws flames from the base of the crown
+upwards, in steps that depend on the crown ratio; with a ratio under -50 the steps lead downwards, the loop never reaches the top of the tree, and the program does not end.
+
+Shown by runs: CR-ins-0 and CR-ins-1 (budworm or tussock moth and a fire in the same cycle) ran until they were stopped; with the correction they end after 2 seconds. Programs without insect models
+have negative ratios after TOPKILL, HTGSTOP and fires.
+
+**Divergence from stock FVS:** FVSjl takes the size of the crown ratio. Correction for FVS: [svsnad_negative_crown.patch](patches/svsnad_negative_crown.patch).
+
 ## Questions to the developers of FVS (2027-01-01)
 
 Here the source does not decide what is meant. FVSjl gives the result of FVS.

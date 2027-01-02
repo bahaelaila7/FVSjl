@@ -330,7 +330,7 @@ def compose(v, folder, positions, seq, design, each=False, export=True):
         for x in cases:
             if x["form"] == "files" and x["stand"] in files:
                 own, tre = files[x["stand"]]; x["files"] = {**x.get("files", {}), "s.tre": tre}; head = [l for l in own.split("\n") if l and not re.match(r"NUMCYCLE|ECHOSUM|PROCESS|STOP", l)]
-                i = next(n for n, l in enumerate(head) if re.match("TREEFMT|TREEDATA|NOTREES", l)); body = x["key"].split(C.DATABASE + "\n")[1].split("\n"); x["key"] = "\n".join(head[:i] + ["DATABASE\nDSNOUT\nout.db\nEND"] + body[:-4] + head[i:] + body[-4:])
+                i = next(n for n, l in enumerate(head) if re.match("TREEFMT|TREEDATA|NOTREES", l)); body = x["key"].split(C.DATABASE + "\n")[1].split("\n"); x["key"] = "\n".join(head[:i] + ["DATABASE\nDSNOUT\nout.db\nEND"] + body[:-3] + head[i:] + body[-3:])      # the tree cards ahead of PROCESS, STOP
             elif x["form"] == "files": x["form"] = "database"
             h.write(json.dumps(x) + "\n")
     return cases

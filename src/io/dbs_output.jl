@@ -2525,8 +2525,8 @@ writer call (a duplicate request is dropped, prtrls.f:98-122) — and mark them 
 activities (date 0) are copied into every cycle (OPEXPN step04); a cycle's activities are taken in
 date/sequence order. At the pre-projection call (`lstart`, fvs.f:328) FVS has the cycle-1 option pointers
 set (OPCSET(1), fvs.f:179), so `icyc` must be 1 there; field-4 code 1 suppresses the cycle-0 list and
-code 2 marks the request done at cycle 0 (so it does not repeat at the end of cycle 1). TEM is NOT reset
-between requests (OPGET fills only TEM(1:NPRMS)) — reproduced.
+code 2 marks the request done at cycle 0 (so it does not repeat at the end of cycle 1). Values that a request
+does not have are 0 (docs/patches/prtrls_values_of_request.patch).
 """
 function prtrls_requests!(s::StandState, iwho::Integer, icyc::Integer; lstart::Bool = false)
     c = s.control

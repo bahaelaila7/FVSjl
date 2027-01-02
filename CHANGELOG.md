@@ -39,6 +39,11 @@ special keyword. The numbers are from FVS with and without the correction.
 - **Runs with several stands (all variants):** every stand starts afresh and gives the results that it gives in a run of its own. FVS keeps some values of the stand before, and FVSjl did the same: fuel models, moistures and
   down wood of its last fire, habitat code and canopy cover for the first stand picture, growth coefficients of another zone (BC), sample plots, cover tables, switches of the root disease outputs, ORGANON growth (OC, OP), the path of
   the plume in `USECFIM` (BC, ON), and the year of the budworm tables. Of 1,558 later stands in 886 random runs, 13 changed. Settings for the whole run (`RANNSEED`, `TREEFMT`, `SPCODES`, `REUSCORD` and the like) stay, as documented.
+- **BC, zones ESSF, MS and PP: runs that are stopped and restarted** keep their background mortality and the limits of the growth of large trees. In FVS only crowding kills trees after a restart (3,031 instead of 2,307 trees per hectare in a test stand after ten years), and the largest trees grow on.
+- **Shrub calibration:** with `SHRBLAYR` and `SHRUBHT` or `SHRUBPC` in the same run only the values by species count. FVS applies them twice.
+- **Pictures of a fire:** a tree that lost its top or a part of its crown in the same year keeps its crown in the picture when it dies. In FVS it has none, and during a crown fire the program can hang; FVSjl did the same.
+- **Activity summary:** the bark beetles of the root disease model and the budworm outbreaks stand where they were done. In FVS they can stand ahead of earlier activities.
+- **Tree lists:** a second `TREELIST` card of the same year without values is a list of its own. In FVS it repeats the values of the card before it, for example the list of dead trees.
 - **SN and CS: `POTSRATE(3)` and `POTSRATE(4)`,** the total spread rate of the potential fire, have the rate of the surface fire. They were always 0.
 - **Flame length with a given share of crowns burned (`FLAMEADJ`) in a stand without a canopy** comes from the spread rate of the surface fire. It was 0, or came from an earlier fire.
 - **`FIAVBC` with a tree file:** dead trees have the decay code 3, as dead trees without a code in a database. They had 0, or the code of a tree of the stand before.
@@ -124,10 +129,18 @@ height, which is the height of the break for a broken tree, from one tree only. 
 
 ### Changes that can affect results
 
+- **OC: `MISTPINF` with the tallest or the shortest trees first** takes the heights before the growth of the cycle. FVSjl took those after it, which infected other trees in cycles that do not triple the records.
+- **OC: insect models in a run with the fire model.** The dead trees of a cycle with an active insect model become snags with their size before the growth of the cycle, and the torching index and the smoke of the potential fire use
+  the trees before the growth too. FVSjl took the grown trees.
 - **Fires ordered by an event after a thinning:** `SIMFIRE` and `PILEBURN` inside an `IF` that looks at the stand left by the cuts of the same cycle, for example `IF ATPA GT 0`, now give the same fuels, snags, carbon and
   summary as the cards alone, as in FVS. FVSjl decided too early that the cycle had no fire, and burned with the wrong fuels.
 - **Shrubs after a year in which only piles were burned (CA, NC, WS, OC):** the fuel model follows the age of the shrubs as in FVS. FVSjl took the fire for one of the whole stand and could choose another fuel model in the next years.
 - **Stumps after burned piles and a fire in the same year:** no more stumps than trees, as in FVS.
+- **Root disease together with the budworm or the tussock moth:** in a cycle that does not triple the tree records, root disease sees the heights after the top kill of the insects, as in FVS. The spread and the deaths of trees under
+  3.5 inches could differ.
+- **`MINHARV` in BC:** the board feet of the card are ignored, as in FVS.
+- **Structure class of planted bare ground:** a stand with exactly the smallest number of trees (200 per acre unless `STRCLASS` says otherwise) is stand initiation and not bare ground, as in FVS.
+- **Order of two messages:** the warnings of `FERTILIZ` stand ahead of those of a fire in the same cycle.
 - **`TreeAge` after a thinning:** trees of the inventory keep their age.
 - **Root disease report:** `Live_Merch_CuFt` is the merchantable volume. It was a sum of diameter growth in the US variants.
 - **Dead trees:** no tree record loses more trees than it has. After a `FIXMORT` with a rate above 1 and an option above 3 there were too many snags and too much carbon; in ON the last digits of `MortPH` can change, and in very dense stands fewer trees stay alive, as the density limit asks for.

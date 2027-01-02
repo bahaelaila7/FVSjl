@@ -439,4 +439,5 @@ function dbg_rows!(s, r::DbgRows, ord, tail = nothing)
     tail !== nothing && k != 0 && tail(k)
     return
 end
-dbg_saved(s)::Dict{Symbol,Any} = (_mrep(s).dbstk::DbStack).saved
+"The values that only the trace keeps; a run without DEBUG has them too where it collects its text per step (`dbg_cycle!`)."
+dbg_saved(s)::Dict{Symbol,Any} = (m = _mrep(s); m.dbstk isa DbStack ? m.dbstk.saved : get!(() -> Dict{Symbol,Any}(), m.e, :dbg_saved))
