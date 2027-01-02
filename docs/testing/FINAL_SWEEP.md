@@ -102,7 +102,7 @@ same source plus the patches in `docs/patches`, and nothing else that changes a 
 the CHEAPO report keeps its unit. The two results are counted apart, "equal to live FVS" and "equal to the repaired FVS", and each case of the second kind has the name of the patch.
 The goldens of the test suite come from the same build wherever live FVS has a corrected fault; the generators (`make_goldens.py` in each folder of `test/fixtures`) take its folder in `FVS_REPAIRED`. A golden never comes from FVSjl.
 
-**Four classes.** Each case has a row in `results.jsonl`, none is skipped, and `classes.py` counts them:
+**Five classes.** Each case has a row in `results.jsonl`, none is skipped, and `classes.py` counts them:
 
 1. **Equal**: to live FVS, or to the corrected FVS. The two are counted apart.
 2. **FVS cannot run it**: both FVS programs stop, or the program does not contain the model of a card (error FVS11). FVSjl's result is then checked alone: exit status, finite and non-negative values, the same numbers of trees in
@@ -110,7 +110,8 @@ The goldens of the test suite come from the same build wherever live FVS has a c
 3. **Both stop.**
 4. **Different**: FVSjl differs from the corrected FVS, or only FVSjl stops. Each of these gets a cause.
 
-A case whose stand was not read, in which the first year or the trees are missing, is no test. The tool lists it, and it is made again.
+5. **Not read**: the two programs give the same, but the run has no living trees or no projection (a stand with dead trees only, `NOTREES`, a card that ends the run). Such a case says little and is counted apart. A case that differs is
+   never put here.
 
 A file or line may be left out only by a rule in `sweep.py` (`excused`, `LOOSE`, `unset.tsv`): files that FVS leaves behind after a stop, and values that FVS prints from memory it never set. A rule works one way
 only, for something FVS has and FVSjl has not, and `results.jsonl` names it for each case, so that the report can count the cases of each rule. A tree list that two units share is compared in a second run with one unit.

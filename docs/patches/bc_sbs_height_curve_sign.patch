@@ -1,0 +1,13 @@
+diff --git a/canada/bc/regent.f b/canada/bc/regent.f
+--- a/canada/bc/regent.f
++++ b/canada/bc/regent.f
+@@ -891,3 +891,3 @@
+      >       11.8295,               ! Multiplier !SBS only
+-     >       102.4,                 ! HT/CCF     !SBS only
++     >      -102.4,                 ! HT/CCF     !SBS only
+      >       0.5829,                ! CCFS/CCFL  !SBS only
+@@ -955,3 +955,3 @@
+      >       8.8508,                ! Multiplier !SBS only
+-     >       68.3412,               ! HT/CCF     !SBS only
++     >      -68.3412,               ! HT/CCF     !SBS only
+      >      -4.0851,                ! CCFS/CCFL  !SBS only

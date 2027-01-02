@@ -214,3 +214,6 @@ livecrash_cutqfa_empty_classes
 livecrash_on_zakht_cube_root
 bc_on_update_case_row
 livecrash_kt_regent_mean_height
+bc_sbs_height_curve_sign
+bc_sbs_error_units
+bc_sthg_log_error

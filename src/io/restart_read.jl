@@ -82,7 +82,7 @@ FVS still has its values of what the file does not store.
 function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun; case::Int = 1, prev::Union{Nothing,StandState} = nothing, stumps::Vector{CutRecord} = CutRecord[])::KeyRun
     v = lowercase(variant_code(variant))
     kr = KeywordReader(IOBuffer(join(_in_order(() -> stand_cards(c, v), c), '\n') * "\n")); kr.name = _keyfn(r.stem)
-    rd = StandReader(kr, r.stem2, variant, true, nothing, true, case - 1, false, (r.date, r.time), UInt8[], Int32(0))
+    rd = StandReader(kr, r.stem2, variant, true, nothing, true, case - 1, false, (r.date, r.time), UInt8[], Int32(0), nothing)
     lists = ListUnits(kr, r.stem); lists.base = r.stem2
     K = KeyRun(rd, lists, r.key, r.stem, r.stem, :mainout; date = r.date, time = r.time); K.case = case - 1; K.prev = prev
     run_next!(K) === :stand || error("restart file: the stand cannot be made")

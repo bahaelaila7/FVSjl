@@ -46,20 +46,18 @@ const BC_RG_XMAX = fill(4.0f0, 15)
     bc_v3_sthg_sbs(ip, h1_ft, ccfs, ccfl, rhcon, aspect, slope) -> small-tree HTG (ft)
 
 The V3 SBS-zone small-tree height increment (Zumrawi's logistic model, canada/bc/regent.f:1386-1393):
-`HTGRL = (STG%CON + STG%HT·H1m) / (1 + STG%EXPMLT·EXP(STG%HCCFL·H1·FTtoM/MAX(CCFL,36) + STG%CCFSL·CCFS/MAX(CCFL,36)))`,
-then `HTGRL·CMtoFT·EXP(RHCON)` — an increment in cm converted to ft, NOT exponentiated. `ccfs`/`ccfl` are the record's
+`HTGRL = (STG%CON + STG%HT·H1m) / (1 + STG%EXPMLT·EXP(STG%HCCFL·H1·FTtoM/MAX(CCFL,36) + STG%CCFSL·CCFS/MAX(CCFL,36)))`
+with the exponent at most 60 (docs/patches/livecrash_bc_sthgzone.patch), then `HTGRL·CMtoFT·EXP(RHCON)` — an increment in cm converted to ft, NOT exponentiated. `ccfs`/`ccfl` are the record's
 CCF in smaller trees / in the other trees scaled to the subcycle CCF (bc_sbs_ccf). Statement order kept for Float32:
 `STG%HCCFL*H1*FTtoM/X` is ((HCCFL·H1)·FTtoM)/X.
 """
-function bc_v3_sthg_sbs(ip::Integer, h1_ft::Real, ccfs::Real, ccfl::Real, rhcon::Real, aspect::Real, slope::Real;
-                        ccfl_floor::Bool = true)
+function bc_v3_sthg_sbs(ip::Integer, h1_ft::Real, ccfs::Real, ccfl::Real, rhcon::Real, aspect::Real, slope::Real)
     ip < 1 && return 0f0                                    # STG%FIT false
     b = BC_STCOEF[ip]
-    # the calibration's copy (regent.f:1828-1834) divides by CCFL itself: ccfl_floor=false
-    h1 = Float32(h1_ft); x = ccfl_floor ? max(Float32(ccfl), 36f0) : Float32(ccfl)
+    h1 = Float32(h1_ft); x = max(Float32(ccfl), 36f0)       # 36 is the minimum of the data behind the model
     con = bc_stcon(ip, aspect, slope)
     htgrl = (con + b.HT * (h1 * BC_FTtoM)) /
-            (1f0 + b.EXPMLT * fexp((b.HCCFL * h1 * BC_FTtoM) / x + (b.CCFSL * Float32(ccfs)) / x))
+            (1f0 + b.EXPMLT * fexp(min(60f0, (b.HCCFL * h1 * BC_FTtoM) / x + (b.CCFSL * Float32(ccfs)) / x)))
     return (htgrl * BC_CMtoFT) * fexp(Float32(rhcon))
 end
 
@@ -115,6 +113,21 @@ function bc_stcon(ip::Integer, aspect::Real, slope::Real)
     return b.CON + (b.SLP + b.CASP*fcos(asp) + b.SASP*fsin(asp))*slp
 end
 
+"Is set `ip` one of Zumrawi's logistic models (increment in cm, additive error)? The others are Temesgen's for ln(increment), also those that SBS has borrowed from IDF."
+bc_logistic(ip::Integer) = ip > 0 && BC_STCOEF[ip].EXPMLT > 0f0
+
+"The 5-year height growth (ft) of record `i` with set `ip`; `part` = `bc_sbs_ccf` of the stand in the zones with logistic sets."
+bc_v3_growth(sp, ip, i, h1, bal, rdj, part, rhcon, aspect, slope; guard::Bool = true) =
+    bc_logistic(ip) ? bc_v3_sthg_sbs(ip, h1, (part[2][i]*rdj)/part[3], ((part[3] - part[1][i])*rdj)/part[3], rhcon, aspect, slope) :
+                      bc_v3_sthg(sp, ip, h1, bal, rdj, rhcon, aspect, slope; guard)
+
+"The growth of a cycle with its random error, of which the sets have the standard deviation: in feet for the logistic models, of ln(growth) for the others (docs/patches/bc_sthg_log_error.patch)."
+function bc_v3_error(htgr::Float32, zzran::Float32, ip::Integer)
+    ip > 0 || return htgr
+    sd = BC_STCOEF[ip].SD
+    return bc_logistic(ip) ? max(0f0, htgr + zzran * sd) : htgr * fexp(zzran * sd)
+end
+
 const _BC_STHG_OVF = log(Float64(floatmax(Float32)) / Float64(3.28084f0))   # LOG(DBLE(HUGE(1.0))/DBLE(MtoFT))
 
 """
@@ -122,7 +135,7 @@ const _BC_STHG_OVF = log(Float64(floatmax(Float32)) / Float64(3.28084f0))   # LO
 
 Port of the V3 non-SBS small-tree height regression (canada/bc/regent.f:1396-1402). VALIDATED
 91.7% bit-exact. `h1_ft`=working height, `bal`=tree BAL (ft²/ac), `rdj`=RDNEXT (CCF term),
-`rhcon`=RHCON small-tree calib. An SBS-zone stand takes `bc_v3_sthg_sbs` instead.
+`rhcon`=RHCON small-tree calib. The logistic sets take `bc_v3_sthg_sbs` instead (`bc_v3_growth`).
 """
 function bc_v3_sthg(sp::Integer, ip::Integer, h1_ft::Real, bal::Real, rdj::Real, rhcon::Real,
                     aspect::Real, slope::Real; guard::Bool = true)

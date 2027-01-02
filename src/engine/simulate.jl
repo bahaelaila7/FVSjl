@@ -2751,17 +2751,29 @@ function svs_open_index!(K::KeyRun, s)
     return
 end
 
+"The files that the cards of a stand without PROCESS have opened are there, though nothing is written to them. Returns its report."
+function left_open!(K::KeyRun, s)::Vector{UInt8}
+    svs_open_index!(K, s)
+    for x in (s.mpb, s.dfb, s.dftm); x === nothing || x.out.xio === nothing || unit_write!(K.reader.kr, x.out.xpath, String(take!(x.out.xio))); end
+    rpt_on(s) || return UInt8[]
+    mr_left_open!(s, K.reader.kr)
+    return mr_take!(s)
+end
+
 "Reads the next stand: `:stand`, `:skipped` (its keywords ended at STOP or the end of the file; there may be no stand after it) or `:end`."
 function run_next!(K::KeyRun)::Symbol
     s = next_stand!(K.reader)
-    s === nothing && (K.icc = max(K.icc, K.reader.code); return :end)
+    if s === nothing
+        r = K.reader; K.icc = max(K.icc, r.code)
+        r.left === nothing || (rpt_on(r.left) && (_mrep(r.left).e[:units] = K.lists); r.tail = left_open!(K, r.left); r.left = nothing)
+        return :end
+    end
     rpt_on(s) && (_mrep(s).e[:units] = K.lists)
     (rpt_on(s) && K.s !== nothing && rpt_on(K.s)) && (_mrep(s).e[:svs_left] = _tr_svold(K.s))
     K.s !== nothing && K.s.svs isa SVSState && (K.svs_left = K.s.svs)
     run_code!(K); K.svs_nimage = svs_pictures(K); old = K.s; K.s = s; K.run = nothing; K.col = nothing
-    svs_open_index!(K, s)
     if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
-        rpt_on(s) && (mr_left_open!(s, K.reader.kr); write(K.rep, mr_take!(s)))
+        write(K.rep, left_open!(K, s))
         if !s.control.ev_x.kw_found && old !== nothing       # no DBSINIT: CASEID and the open database are the last stand's (dbscase.f:96)
             id = isempty(old.control.dbs_caseid) ? dbs_new_caseid(old, K.case) : old.control.dbs_caseid; p = old.control.dbs_out_file
             if dbs_has_case(p, id)
@@ -2782,6 +2794,7 @@ function run_next!(K::KeyRun)::Symbol
         write_dbs_error!(s.control.dbs_out_file, ucid, usid, s.control.error_msgs[k:end]; sids = s.control.error_sids[k:end])
         return :skipped
     end
+    svs_open_index!(K, s)
     return :stand
 end
 

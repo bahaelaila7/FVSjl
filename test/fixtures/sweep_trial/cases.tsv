@@ -295,7 +295,7 @@ BC-both-1	BC	ins
 CI-both-0	CI	ins	
 AK-21-85	AK	ref	
 BC-43-21	BC	ref	
-BC-51-28	BC	ref	
+BC-51-28	BC	ins	
 BM-21-64	BM	ref	
 CR-21-148	CR	ref	
 IE-32-28	IE	ref	
@@ -311,3 +311,6 @@ BC-51-15m	BC	ref
 ON-21-21m	ON	ref	
 BC-43-15m	BC	ref	
 KT-seed45	KT	ref	
+BC-plant-SBS	BC	ref	
+CR-bare-debug	CR	ref	
+BC-bare-debug	BC	ref	

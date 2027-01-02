@@ -1449,15 +1449,11 @@ TREEDATA
         br = split.(_datarows(FVSjl.run_keyfile(rk; variant = FVSjl.BritishColumbia(), output = :sum)))
         col(rows, c) = [parse(Int, rows[k][c]) for k in 1:11]
         ct, cb, rt, rb = col(bc, 3), col(bc, 4), col(br, 3), col(br, 4)
-        LCT = [2087, 2036, 1959, 1882, 1813, 1746, 1682, 1623, 1566, 1509, 1457]
-        # 2026-10-05 (bc-port): 2030 BA 153 -> 152 — re-measured on the private FVSbc_dbfix oracle (the BC campaign oracle,
-        # ORACLE_SOURCE_AUDIT §7), which prints 152 for this control key and matches jl in all 11 rows; the old pin came
-        # from an earlier BC oracle build. The row moved with a2cbb7fa (BC crown OLDPCT/OLDBA threading).
-        # 2026-12-22 (strict oracles): 2030 back to 153 — FVSbc_strict (upstream + needed patches; BC now links the
-        # metric base/dense.f with #118, i.e. top height on 100 trees/ha) prints 153 for this control key; the RD run is unchanged.
-        LCB = [8, 165, 161, 156, 153, 148, 145, 142, 139, 136, 133]
-        LRT = [2087, 1947, 1875, 1801, 1737, 1672, 1611, 1554, 1502, 1448, 1398]
-        LRB = [8, 154, 150, 146, 143, 139, 136, 133, 131, 128, 126]
+        # FVSbc of test/harness/sweep/reference (with the height growth of small trees in BC, docs/FVS_SOURCE_BUGS.md)
+        LCT = [2087, 2036, 1976, 1919, 1868, 1816, 1764, 1714, 1670, 1625, 1583]
+        LCB = [8, 251, 247, 242, 239, 235, 231, 228, 225, 222, 219]
+        LRT = [2087, 1947, 1890, 1835, 1784, 1734, 1685, 1638, 1593, 1549, 1507]
+        LRB = [8, 233, 230, 226, 223, 219, 216, 212, 210, 207, 202]
         @test (ct, cb) == (LCT, LCB)             # control
         @test (rt, rb) == (LRT, LRB)             # rd: the WRD kill (was +20/ha at 2000)
         @test rt != ct                           # the WRD signal is live

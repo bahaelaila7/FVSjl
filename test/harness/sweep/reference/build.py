@@ -1,10 +1,10 @@
 """build.py <folder> <variants|all> <patch> ...: the reference of the sweep and of the goldens, FVS with the corrections that FVSjl has.
 
-    python3 build.py <folder> all $(cat patches.txt) $PWD/as_live_cheapo_units $PWD/autoestb_echo $PWD/organon_quad_limit
+    python3 build.py <folder> all $(cat patches.txt) $PWD/as_live_cheapo_units $PWD/autoestb_echo $PWD/organon_quad_limit $PWD/bc_sthgzone_by_set
 
 BASE is FVS (upstream 5fa2d247, with the guards of the shared programs FVS<v>_up) with the patches of base_patches.txt, in this order. patches.txt are the
 patches of docs/patches added on top. as_live_cheapo_units takes out a correction of base_patches.txt for which more than one correction is possible: there
-FVSjl follows FVS (docs/FVS_SOURCE_BUGS.md). organon_quad_limit.patch: BASE has the guard of livecrash_organon_quad_underflow.patch with the limit -87. autoestb_echo.patch: BASE has unapplied_bc_on_keyword_echo.patch without its wider field of FORMAT 425 (one hunk "FAILED"). "Reversed (or previously applied)" says that BASE has the hunk already; any other message has to be looked at.
+FVSjl follows FVS (docs/FVS_SOURCE_BUGS.md). bc_sthgzone_by_set.patch: BASE has the first version of livecrash_bc_sthgzone.patch. organon_quad_limit.patch: BASE has the guard of livecrash_organon_quad_underflow.patch with the limit -87. autoestb_echo.patch: BASE has unapplied_bc_on_keyword_echo.patch without its wider field of FORMAT 425 (one hunk "FAILED"). "Reversed (or previously applied)" says that BASE has the hunk already; any other message has to be looked at.
 The patched files go to <folder>/f, the programs to <folder>/FVS<v>, the names of the patches with their SHA-256 to <folder>/patches.txt (sweep.py compares it with that of
 the clean reference, clean.sh). insects.sh builds the same programs with the insect and blister rust models, and applies the patches of the list for these models, which are
 passed over here. Only variants that compile a touched file are built (with 'all'); with 'none' only the files are written."""

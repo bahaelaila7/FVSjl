@@ -1347,20 +1347,12 @@ The FMKILL-sprout guard at :1401 (livecrash_bc_htgf_sproutage, previous sections
 by giving every small FD/SX/PL/AT in the zone 0 growth, and small BL still traps at :1444. It hides the mis-route and does
 not fix it.
 
-PATCH (docs/patches/livecrash_bc_sthgzone.patch, against stock; it composes with livecrash_bc_htgf_sproutage.patch:
-stock + both = the private src/canada/bc/regent.f, checked with `patch`):
-- Each of the five zone tests (:1252, :1343, :1386, :1755, :1831) becomes
-  `INDEX(BEC%Zone,'SBS') .GT. 0 .OR. INDEX(BEC%Zone,'SBPS') .GT. 0`, the becset.f idiom. SBPS now takes the logistic form
-  its coefficient sets were fitted for, over the SBSCC partition.
-- Logistic underflow guard, at both the subcycle copy and the calibration copy. `SBSX` is computed with the exact stock
-  sub-expression (same operation order).
-  - If `SBSX .LT. -87.33654`: `HTGRL` (or `EDH`) = `STG%CON + STG%HT·(H·FTtoM)`. This is the numerator, i.e. denominator
-    1.0.
-  - Otherwise the untouched stock statement runs.
-  - −87.33654 (REAL −87.3365402) is the smallest REAL whose glibc expf is normal. The next REAL down gives a subnormal with
-    FE_UNDERFLOW (verified by enumerating the neighbouring floats).
-  - So the guard fires exactly where stock traps. It returns the IEEE value: every EXPMLT is ≤ 22.6 and EXP < 2^-126, so
-    `1+EXPMLT·EXP` rounds to 1.0, and num/1.0 = num.
+PATCH (docs/patches/livecrash_bc_sthgzone.patch, against stock; new version of 2027-01-02):
+- The zone tests of the CCF partition (:1252, :1343, :1755) become `INDEX(BEC%Zone,'SBS') .GT. 0 .OR. INDEX(BEC%Zone,'SBPS') .GT. 0`, the becset.f idiom.
+- The form of the model (:1386, :1831) is decided by the set, `STG%EXPMLT(ISPC) .GT. 0.0`, and no longer by the zone. SBPS takes the logistic form its sets were fitted for, and the log-linear sets that SBS borrowed from IDF take the log-linear one (section "height growth of small trees in BC" below).
+- The exponent SBSX is the same in the subcycles and in the calibration, with CCFL >= 36. Below -87.33654 (the smallest REAL whose EXP is normal) the denominator is 1.0, which is what IEEE arithmetic gives; above 60 the growth is 0.
+
+The measurements below are those of the first version, which only had the routing of SBPS and the lower limit.
 
 Why route rather than guard SBPS: a value guard (0 growth, as at :1401) would freeze every small conifer in the zone, and
 it would leave BL trapping. The data blocks say explicitly that these SBPS subzones use the logistic sets. Because every
@@ -4593,6 +4585,41 @@ The first two corrections: upstream draft fvs-268.
 
 **Divergence from stock FVS:** only where stock stops.
 
+## canada/bc/regent.f — height growth of small trees in BC (zones SBS and SBPS, and the errors in IDF and ICH; 2027-01-02, repaired in 0.4.4)
+
+In the version 3 zones of BC the height growth of a small tree comes from one of 27 sets of coefficients (`ST_COEF`). Sets 1-15, 19 and 20 are Temesgen's models for ln(growth), sets 16-18 and 21-27 Zumrawi's logistic models for the growth in cm:
+`(CON + HT*H) / (1 + EXPMLT*EXP(HCCFL*H/CCFL + CCFSL*CCFS/CCFL))`. Five things were wrong:
+
+1. **Lost minus signs (sets 21 and 23).** Set 21 (Douglas-fir) is set 16 again, and set 23 (spruce) is set 18: all other coefficients are the same, and the comments show that it is the same fit (n=55, MSE 266.7 cm**2, whose root is 16.33 cm; n=77, MSE 655.1, root 25.59 cm).
+   Only HCCFL has another sign: 102.4 and 68.3412 in place of -102.4 and -68.3412. With the plus the growth goes to 0 as a tree gets taller: a Douglas-fir of 2 m in the open grows 0.0 cm in 5 years, with the minus 162 cm. The second sets for the same two species (22, 24) and the
+   set for fir (26) have the minus. Patch: [bc_sbs_height_curve_sign.patch](patches/bc_sbs_height_curve_sign.patch).
+2. **Centimetres taken as feet (sets 21-27).** The random error `ZZRAN*STG%SD` is added to a growth in feet. Sets 16-18 have their standard deviation in feet (0.536 ft = 16.33 cm, 0.643 = 19.6 cm, 0.840 = 25.59 cm), sets 21-27 have it in cm: 16.33 to 78.89. So a tree gained up to 16 to 79 feet in one cycle by chance, or nothing.
+   This hid the first fault, because the trees did grow. Patch: [bc_sbs_error_units.patch](patches/bc_sbs_error_units.patch).
+3. **The zone decides on the form of the model, not the set.** SBS has borrowed sets for pine and hardwoods from IDF (6, 19, 20; the comments say so). They are models for ln(growth), but in an SBS zone they went through the logistic formula: with EXPMLT = 0 that is `CON + HT*H` centimetres,
+   -1.2 cm for pine and -0.2 cm for aspen. These trees did not grow. This is the other half of the fault in SBPS zones, whose logistic sets went through EXP() (section "V3 small-tree height" above). Now the set decides: a logistic one has a multiplier. Patch: [livecrash_bc_sthgzone.patch](patches/livecrash_bc_sthgzone.patch), new version.
+4. **The error of the models for ln(growth).** REGENT adds `ZZRAN*SD` in feet for all sets. The comment at the coefficients says that the error term of Temesgen's models "is applied before exponentiation" and that Zumrawi's are "additive to the predicted height growth"; the one at the error says that "V3 SBS uses additive error".
+   The standard deviations of the sets 1-15 are those of ln(growth), and the formula that these sets replaced (SEISTHG, still in the source) has its error inside the exponent as well. Now `HTGR1*EXP(ZZRAN*SD)`, as in the version 2 zones. Patch: [bc_sthg_log_error.patch](patches/bc_sthg_log_error.patch).
+5. **The calibration uses another formula than the growth.** The growth has CCFL >= 36, "the minimum from the modelling dataset" (comment at :1334). The calibration, which compares the measured growth with the growth of the same model, divides by CCFL itself. Same patch as 3, as is an upper limit of the exponent, where
+   EXP overflowed for tall aspen and the run stopped.
+
+Shown by runs: 1,500 trees per hectare planted on bare ground at 0.3 m, mean height in m after 5 and 25 years, in brackets the tallest tree.
+
+| Zone | Species | FVS, 5 years | FVS, 25 years | corrected, 5 years | corrected, 25 years |
+|---|---|---:|---:|---:|---:|
+| SBSdw1/01 | lodgepole pine | 5.6 (22.9) | 17.0 (26.9) | 1.7 (2.7) | 6.8 (9.0) |
+| SBSdw1/01 | aspen | 6.3 (25.9) | 17.2 (43.2) | 2.0 (3.1) | 8.2 (9.9) |
+| SBSdw1/01 | spruce | 2.0 (8.1) | 7.5 (13.9) | 0.5 (1.2) | 3.7 (6.5) |
+| SBSdw1/01 | Douglas-fir | 1.4 (5.3) | 5.6 (12.5) | 0.6 (1.2) | 5.2 (7.5) |
+| SBSmk1/01 | Douglas-fir | 0.6 (1.2) | 5.2 (7.5) | the same | the same |
+| SBSmk1/01 | lodgepole pine | 0.3 (0.6) | 0.3 (0.6) | 0.7 (1.0) | 2.6 (2.9) |
+| SBSmk1/01 | aspen | 0.3 (0.7) | 0.4 (0.9) | 1.4 (2.3) | 6.1 (8.5) |
+| IDFdk1/01 | lodgepole pine | 1.6 (2.0) | 8.2 (8.9) | 1.6 (2.7) | 8.2 (10.7) |
+| ICHmw2/01 | Douglas-fir | 1.5 (1.9) | 8.6 (9.6) | 1.5 (2.5) | 8.4 (11.8) |
+
+(For aspen in SBSdw1 the first columns are FVS with the guards of this folder; the official program stops with SIGFPE.) With the corrections Douglas-fir and spruce grow alike in SBSdw1/01 and SBSmk1/01, whose sets are the same model. In IDF and ICH the mean hardly changes, and the trees of a stand differ more.
+
+**Divergence from stock FVS:** heights of trees up to 4 inches in BC's zones SBS, SBPS, IDF and ICH, and everything that follows from them. The zones ESSF, MS and PP do not change. Upstream draft: fvs-271. Four points of the same table are not clear and stay as in FVS: see the questions below.
+
 ## Questions to the developers of FVS (2027-01-01)
 
 Here the source does not decide what is meant. FVSjl gives the result of FVS.
@@ -4607,3 +4634,9 @@ Here the source does not decide what is meant. FVSjl gives the result of FVS.
 | base/apisubs.f:1183 (`fvsAddActivity`) | When a caller gives fewer values than the activity has, the routine that reads them keeps for the others what it read last (`MORTMULT` with two of four values: ca/morts.f:146-152). Should the call be refused, or the values of blank fields be taken? FVSjl takes 0. |
 | canada/bc/initre.f, metric/vbase/initre.f, options 112, 129 and 141 | THINSDI, THINPT (with SETPTHIN 3) and, in BC, THINQFA pass a target given as stand density index on without a conversion, while `SDIMAX` and the reports of BC and ON have the index per hectare; ON multiplies that of THINQFA by 2.471. THINPT has no conversion for a relative density either. In which unit is the target given? |
 | vdbsqlite/dbssumry.f:526-527 | In the row after a thinning `SDIMax` is the maximum after the thinning (ATSDIX), and `RDSDI` is the density after the thinning over the maximum before it (BTSDIX). Is the relative density meant to be over the maximum of the same row? |
+| canada/bc/regent.f, ST_COEF(25) and (27) | Height growth of lodgepole pine and aspen in SBS and SBPS: HCCFL is +4.3821 and +273.3, while it is negative in all sets that can be compared (two others with a plus had lost their minus). With +273.3 a dominant aspen with no trees below it does not grow. Has the minus been lost here too? |
+| canada/bc/regent.f, ST_COEF(21) to (24) | There are two sets each for Douglas-fir and spruce ("TODO: Model Set 1", "Model Set 2"). The first is used. Which one is meant? |
+| canada/bc/regent.f:1345, :1833 | The comment says that the SBS models use the CCF in larger and in smaller trees. CCFL is the CCF of all other trees, the smaller ones included. Which one was the model fitted with? |
+| canada/bc/regent.f, ST_COEF(6) and (19) | Both are for lodgepole pine in SBS. The first one is found first, so the one with the comment "SBS - borrowed from IDF (PL Intol)" is never used. Which one is meant? |
+| canada/on/onsthg.f, groups 13, 21, 22 and 23 (white cedar; beech; ironwood and blue beech; black cherry) | The growth is a power of the height (exponents of 2.7 to 6.1), which gives practically nothing below breast height: planted at 1 foot, these five species have 2.2 to 3.0 feet after 55 years (0.1 foot per cycle, the lower limit in REGENT). Was the equation fitted to trees of 1.3 m and more, and what should smaller ones grow by? |
+| wc/dgf.f, red fir | The comment in pn/dgf.f says "RED FIR EQUATION IS BAD (RESULTS IN 3" TREES 150' TALL)"; PN and OP have used the equation of noble fir since 2002. WC still has the old one: planted red fir is 52 to 57 feet tall with 3.3 to 3.9 inches after 55 years. Should WC change as well? |

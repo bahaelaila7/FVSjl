@@ -1362,8 +1362,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             ba_c = _bc_bd_ba; relden_c = _bc_bd_relden; _bc_pct = _bc_bd_pct
             scale3 = s.control.growth_finth > 0f0 ? 5f0 / s.control.growth_finth : 1f0
             ipst, rhcon = bc_regcons!(s)
-            sbs = bc_sthg_logistic(_bc_zone)                  # :1755/:1831 SBS (+ SBPS, the patched routing)
-            sbscc1, sbscc2, sbsccf = sbs ? bc_sbs_ccf(s, t.n) : (Float32[], Float32[], 0f0)
+            part = bc_sthg_logistic(_bc_zone) ? bc_sbs_ccf(s, t.n) : (Float32[], Float32[], 0f0)
             asp = s.plot.aspect; slp = s.plot.slope
             @inbounds for sp in 1:min(MAXSP, length(ipst))
                 _rgt && t.n > 0 && sp <= 15 && rptl(s, "REGENT: BEFORE GOTO 90 TEST")      # regent.f:1705 (no trees)
@@ -1382,15 +1381,9 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                     _rgt && bc_rg_cal_rec!(s, i, hk)
                     for j in 1:_bc_nper
                         rdj = _bc_rdnext[j]
-                        hk += if sbs                              # :1828-1835 CCFS/CCFL with RDJ = RDNEXT(J)
-                            bc_v3_sthg_sbs(ipst[sp], h_bd, (sbscc2[i]*rdj)/sbsccf,
-                                           ((sbsccf - sbscc1[i])*rdj)/sbsccf, rhcon[sp], asp, slp; ccfl_floor = false)
-                        else                                      # :1823 BAL=(1-PCT/100)·BAJ
-                            bc_v3_sthg(sp, ipst[sp], h_bd, (1f0 - _bc_pct[i] / 100f0) * _bc_banext[j], rdj, rhcon[sp],
-                                       asp, slp; guard = false)
-                        end
-                        _rgt && bc_rg_cal_edh!(s, sp, ipst[sp], h_bd, _bc_banext[j], rdj, (1f0 - _bc_pct[i] / 100f0) * _bc_banext[j], rhcon[sp],
-                                               sbs ? bc_v3_sthg_sbs(ipst[sp], h_bd, (sbscc2[i]*rdj)/sbsccf, ((sbsccf - sbscc1[i])*rdj)/sbsccf, rhcon[sp], asp, slp; ccfl_floor = false) : nothing)
+                        bal = (1f0 - _bc_pct[i] / 100f0) * _bc_banext[j]      # :1823
+                        dh = bc_v3_growth(sp, ipst[sp], i, h_bd, bal, rdj, part, rhcon[sp], asp, slp; guard = false); hk += dh
+                        _rgt && bc_rg_cal_edh!(s, sp, ipst[sp], h_bd, _bc_banext[j], rdj, bal, rhcon[sp], bc_logistic(ipst[sp]) ? dh : nothing)
                     end
                     edh = hk - h_bd                               # HK=HK+EDH (:1862); EDH=HK-H (:1865)
                     snp += t.tpa[i]
@@ -1956,7 +1949,7 @@ function triple_records!(s::StandState, stash)
         kk = t.sort_key[i]
         t.sort_key[u] = 3 * kk; t.sort_key[i] = 3 * kk + 1; t.sort_key[l] = 3 * kk + 2
     end
-    s.variant isa BritishColumbia && dbg_line!(s, :triple, "(' CALLING REASS, CYCLE=',I2)", dbg_icyc(s))      # behind the MISPUT of the copies
+    s.variant isa BritishColumbia && nlive > 0 && dbg_line!(s, :triple, "(' CALLING REASS, CYCLE=',I2)", dbg_icyc(s))      # behind the MISPUT of the copies
     t.n = 3 * nlive
     s.wpbr === nothing || wpbr_brtrip!(s, nlive)   # triple.f BRTRIP (WPBR per-slot state; inert w/o BRUST)
     organon_orgtrip!(s, nlive)                     # triple.f:103 ORGTRIP (OC, OP)

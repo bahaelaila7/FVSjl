@@ -527,7 +527,7 @@ mr_fiavbc_warn!(s) = (_mrep(s) !== nothing && s.control.fvb.sumdb != 0 && !s.con
 function mr_fmcba_warn!(s; once::Bool = false)
     m = _mrep(s); m === nothing && return
     once && (get(m.e, :fmcba_told, false)::Bool && return; m.e[:fmcba_told] = true)         # the trace runs FMMAIN's first year on a copy as well
-    haskey(m.e, :displayed) || (m.e[:fmcba] = true; return)               # SVSTART (fvs.f:343) and FMMAIN come after the inventory's DISPLY
+    haskey(m.e, :displayed) || (dbg_any(s) && s.control.svs_on) || (m.e[:fmcba] = true; return)      # SVSTART (fvs.f:343) and FMMAIN come after the inventory's DISPLY; with DEBUG the text of SVSTART waits as a whole
     v = s.variant
     east = v isa Southern || v isa CentralStates || v isa LakeStates || v isa Northeast || v isa Ontario      # ON links ls/fmcba.f
     cov = v isa SoutheastAlaska ? "WESTERN HEMLOCK" : (v isa Southern || v isa CentralStates) ? "RED OAK" : (v isa LakeStates || v isa Ontario) ? "RED PINE" :
