@@ -5,8 +5,8 @@ runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.4 and so on.
 
 ## 0.4.4
 
-FVSjl 0.4.4 corrects the differences from FVS that a large trial found: @@N@@ runs with random combinations of stands, keywords, reports and extensions in all 24 variants, each compared with FVS in every table, report,
-tree list and picture. All @@E@@ runs that both programs can complete are equal. The update is recommended for all users. Results can change; please read the next four sections before you compare them with earlier runs.
+FVSjl 0.4.4 corrects the differences from FVS that a large trial found: 6,508 runs with random combinations of stands, keywords, reports and extensions in all 24 variants, each compared with FVS in every table, report,
+tree list and picture. All 6,471 runs that both programs can complete are equal: 1,561 to the official FVS programs, and 4,910 to FVS with the corrections listed below and in [FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md). The update is recommended for all users. Results can change; please read the next four sections before you compare them with earlier runs.
 
 **Not certified yet.** This version comes before the final certification sweep, which tests all functions of FVS on a frozen version. Faults that the sweep finds will be corrected in the next versions.
 [CERTIFICATION_STATUS.md](docs/status/CERTIFICATION_STATUS.md) has the numbers.

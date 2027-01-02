@@ -176,7 +176,7 @@ are implemented as methods of common functions rather than as copies of source f
 
 ## Roadmap
 
-✅ done · 🔄 in progress · ⬜ not started (updated 2027-01-01; details in [docs/status/ROADMAP.md](docs/status/ROADMAP.md))
+✅ done · 🔄 in progress · ⬜ not started (updated 2027-01-02; details in [docs/status/ROADMAP.md](docs/status/ROADMAP.md))
 
 | | Phase | Status |
 |:---:|---|---|
@@ -188,7 +188,7 @@ are implemented as methods of common functions rather than as copies of source f
 | ✅ | 4b. Completion of the remaining 135 code items: findings of the initial sweep, the main text report (`.out`) and the DEBUG trace compared line by line, blister rust text files, complete landscape runs (PPE), repaired insect models, the command line with stop points and restart, shared libraries | done 2026-12-29 |
 | ✅ | 4c. Full test suite and tiered suite on the final code | done 2026-12-29; again for 0.4.4 on 2027-01-02 |
 | ✅ | 4d. Pilot of the final sweep: 2,400 stands with random mixes of keywords in all variants; its findings are repaired | done 2026-12-29 |
-| 🔄 | 4e. Final certification sweep of the FIA stands on the frozen code | trial extended to @@N@@ runs and repeated on the code of 0.4.4: all @@E@@ that both programs can complete are equal |
+| 🔄 | 4e. Final certification sweep of the FIA stands on the frozen code | trial extended to 6,508 runs and repeated on the code of 0.4.4: all 6,471 that both programs can complete are equal to FVS, or to FVS with the documented corrections |
 | ⬜ | 4f. Resolution of the findings, review of the documented numerical differences, certification | not started |
 | ⬜ | **5. Refactor** to a cleaner design, with the tiered suite as the safety net | after certification |
 

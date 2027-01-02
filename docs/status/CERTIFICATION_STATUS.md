@@ -4,7 +4,7 @@ _Last updated 2027-01-02. Method: [DOCTRINE.md](../design/DOCTRINE.md). What is 
 changed: [INTEGRATION_HISTORY.md](INTEGRATION_HISTORY.md)._
 
 **In short.** All 24 variants are ported and equal FVS in every compared cell of the test fixtures: the official programs, or FVS with the corrections of [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md) where FVSjl departs from them. The main text report
-(`.out`) and the DEBUG trace are ported and compared as well. The full test suite passed on 2027-01-02 on the code of version 0.4.4 (@@K@@ checks in @@F@@ test files,
+(`.out`) and the DEBUG trace are ported and compared as well. The full test suite passed on 2027-01-02 on the code of version 0.4.4 (200,775 checks in 450 test files,
 with the tiered suite of all variants). No variant is certified yet: one last sweep of the FIA (Forest Inventory and Analysis) stands comes first.
 
 ## What "certified" means here
@@ -84,19 +84,19 @@ repairs where live FVS has no defined answer. [TEST_MAP.md](../testing/TEST_MAP.
 been traced: the faults of FVSjl are repaired, and the remaining differences are values that FVS never sets, or faults of FVS (listed in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md)). 52 of the stands are now a permanent test
 (`test/integration/test_pilot_cases.jl`). All 2,400 have not yet been repeated on the final code.
 
-**Trial of the final sweep (2026-12-30, extended and repeated 2027-01-02).** @@N@@ runs with new random combinations of stands, keywords, reports and extensions, in all variants, compared in every output file. All of them were run on the final code of 0.4.4.
+**Trial of the final sweep (2026-12-30, extended and repeated 2027-01-02).** 6,508 runs with new random combinations of stands, keywords, reports and extensions, in all variants, compared in every output file. All of them were run on the final code of 0.4.4.
 4,291 are the first trial. The others put more into one run: several stands one after the other, two and more extensions in one stand, the insect models, all zones of British Columbia, blister rust together with root disease, and the stands of BC and ON in metric units.
 
 | Result | Runs |
 |---|---:|
-| Equal to the official FVS programs | @@L@@ |
-| Equal to FVS with the corrections of [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md) | @@R@@ |
-| FVS stops, FVSjl does not | @@S@@ |
-| Both stop | @@B@@ |
-| No program of FVS can run the input as it is meant | @@C@@ |
-| Different | @@D@@ |
+| Equal to the official FVS programs | 1,561 |
+| Equal to FVS with the corrections of [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md) | 4,910 |
+| FVS stops, FVSjl does not | 16 |
+| Both stop | 10 |
+| No program of FVS can run the input as it is meant | 11 |
+| Different | 0 |
 
-In @@U@@ of the equal runs the stand has no living trees or is not projected, so that they say little about growth.
+In 136 of the equal runs the stand has no living trees or is not projected, so that they say little about growth.
 
 Of the 1,516 combined runs that were added last, 1,447 were equal at once. The others led to corrections, most of them in FVSjl, and are equal now. The largest was the order of two models: in a stand with blister rust and root disease FVSjl let the root disease act
 first, which changed 21 of 41 test runs.

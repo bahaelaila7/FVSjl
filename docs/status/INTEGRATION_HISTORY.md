@@ -4,7 +4,7 @@
 > current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md). Moved here unchanged from
 > those two files on 2026-12-27.
 
-## Version 0.4.4 of 2027-01-01 (`final-sweep`, `merch-vol`, `release-publish`)
+## Version 0.4.4 of 2027-01-02 (`final-sweep`, `merch-vol`, `release-publish`)
 
 The trials of the final sweep: 4,291 runs with random mixes of stands, keywords, reports and extensions, 4,180 of the 4,188 that both programs completed are equal. 2,357 of them were repeated with the later corrections: 2,280 equal and the same 8
 different. New cases in BC and ON: 114 of 118 equal. A search over the limits of every input field (16,286 runs) is closed and will not be repeated.
@@ -76,7 +76,7 @@ from before the correction of the snag height, and one that compared two switche
   and names the record and the columns. In the eighth FVSjl had not made an output file that a card opens.
 - Ten output and trace texts.
 
-Full suite and tiered suite on the final code (`@@G@@`): @@K@@ checks in @@F@@ test files, all passed. All @@N@@ runs of the trials on the same code: [table](CERTIFICATION_STATUS.md). Web app: @@W@@ checks passed.
+Full suite and tiered suite on the final code (`917512014`): 200,775 checks in 450 test files, all passed; 16 of them, in three files with BC stands, after their expected values were renewed from the corrected FVS. All 6,508 runs of the trials on the same code: [table](CERTIFICATION_STATUS.md). Web app: 306 checks passed.
 102 reports for the FVS developers were drafted, one for each group of corrections that had none; the patches apply to unchanged upstream FVS (`5fa2d247`) and NVEL (`3d9780d`); where a patch needs another one first, its section in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md) names it.
 
 ## Review of the web app, 2026-12-30 (`release-publish`)
